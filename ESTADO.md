@@ -97,3 +97,9 @@
 - Asignar escuela a los 29 docentes sin ella; completar 20 DNI; rehacer los cambios de estado reales (cuatro cambios de estado hechos al probar: una jubilación y tres bajas, si eran reales).
 - Horas Planta FINAL (horas por escuela, observaciones), ex-docentes de las listas e ingreso/baja deducidos de las listas.
 - Posible mejora: generar los libros en local y copiar a la red (tarda).
+
+## 2026-11-24 (noche, 5): generar uno a uno, con avance y cancelar
+- Pedido del usuario: generar los 119 libros de una era inservible (~5 min, sin cancelar); trabaja de a uno.
+- Hecho: casillas por docente + filtro + «Seleccionar todos» en la lista del año; libro individual desde la ficha; generación en segundo plano (`trabajos.py`) con barra de avance, Cancelar y resultado con carpeta clicable; constancias igual. Una generación a la vez. 170 pruebas.
+- Medición: ~2 s por libro, es CPU (docxtpl), no la red; por eso no se aceleró, se evita generar de más.
+- Instalado en la carpeta de red; el usuario lo probó y dice «todo ok».
