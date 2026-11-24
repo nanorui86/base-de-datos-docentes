@@ -22,6 +22,8 @@
     <div><label for="telefono2">Teléfono 2</label><input type="text" id="telefono2" name="telefono2" value="{{ d['telefono2'] or '' }}"></div>
     <div><label for="fecha_nacimiento">Fecha de nacimiento</label><input type="date" id="fecha_nacimiento" name="fecha_nacimiento" value="{{ d['fecha_nacimiento'] or '' }}"></div>
     <div><label for="fecha_ingreso">Fecha de ingreso</label><input type="date" id="fecha_ingreso" name="fecha_ingreso" value="{{ d['fecha_ingreso'] or '' }}"></div>
+    <div><label for="institucion_id">Escuela</label>
+      <select id="institucion_id" name="institucion_id"><option value="">Sin asignar (sale con la primera)</option>{% for s in escuelas() %}<option value="{{ s['id'] }}" {{ 'selected' if d['institucion_id'] == s['id'] }}>{{ s['escuela'] or 'Escuela sin nombre' }}</option>{% endfor %}</select></div>
     {% for x in extras %}
     <div><label for="extra_{{ x['id'] }}">{{ x['nombre'] }}</label><input type="text" id="extra_{{ x['id'] }}" name="extra_{{ x['id'] }}" value="{{ x['valor'] }}"></div>
     {% endfor %}

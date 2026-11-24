@@ -1,27 +1,47 @@
 {% extends "base.html" %}
 {% block titulo %}Plantillas{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Plantillas</h1></div>
+<div class="cabecera"><h1>Plantillas de Word</h1></div>
+<p class="tenue">Una plantilla es un documento de Word con «huecos». Cuando emitís constancias, la app copia la plantilla una vez por cada docente y completa los huecos con sus datos (nombre, DNI, escuela, fecha…). Si algún día cambia el diseño de la constancia, o necesitás otro tipo de constancia, se cambia la plantilla y no hay que tocar nada más.</p>
 <div class="dos">
 <div>
-  <form method="post" enctype="multipart/form-data" class="tarjeta">
+  <div class="tarjeta">
+    <h2>Las que ya trae la app</h2>
+    <table class="tabla"><tbody>
+    {% for archivo, nombre in base.items() %}
+      <tr><td><strong>{{ nombre }}</strong><br><span class="pequeno tenue">{% if archivo.startswith('constancia') %}Se usa al emitir constancias de una jornada.{% else %}Se usa en «Lista por año» → «Generar el libro de asistencia de cada docente».{% endif %}</span></td>
+      <td><a class="btn" href="{{ url_for('plantilla_base', nombre=archivo) }}">Bajar para editarla</a></td></tr>
+    {% endfor %}
+    </tbody></table>
+  </div>
+  <div class="tarjeta">
+    <h2>Cómo hacer un modelo nuevo, paso a paso</h2>
+    <ol class="pasos">
+      <li><strong>Armá el Word.</strong> Lo más fácil: tocá «Bajar para editarla» arriba, o abrí una constancia tuya y guardala como <code>.docx</code> (Word moderno).</li>
+      <li><strong>Marcá los huecos.</strong> En cada lugar donde cambia un dato, borrá el texto y escribí el marcador entre llaves dobles. Por ejemplo, donde iba el nombre del docente escribí <code>{{ '{{ nombre_completo }}' }}</code> y donde iba el DNI, <code>{{ '{{ dni }}' }}</code>. La lista completa está a la derecha.</li>
+      <li><strong>Escribí cada marcador de corrido.</strong> Sin cambiar la letra a la mitad (por ejemplo, no pongas solo una parte en negrita). Si el marcador no se completa al emitir, borralo y escribilo de nuevo.</li>
+      <li><strong>Guardá y subilo</strong> en el formulario de abajo, con un nombre que lo identifique (por ejemplo «Constancia de curso»).</li>
+      <li><strong>Usalo.</strong> En <em>Jornadas y constancias</em> → abrí una jornada → en «Modelo de constancia» elegí el nuevo.</li>
+    </ol>
+    <p class="aviso pequeno">Probá siempre con una sola persona antes de emitir todas: marcá un solo presente, emití y abrí el Word para ver cómo quedó.</p>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="tarjeta" data-ocupado="Subiendo la plantilla…">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <h2>Agregar una plantilla de Word</h2>
+    <h2>Subir un modelo nuevo</h2>
     <div class="rejilla">
       <div><label for="nombre">Nombre</label><input type="text" id="nombre" name="nombre" placeholder="Ej.: Constancia de curso" required></div>
-      <div><label for="tipo">Tipo</label><select id="tipo" name="tipo"><option value="constancia">Constancia</option><option value="lista">Lista</option><option value="otro">Otro</option></select></div>
-      <div class="ancho"><label for="archivo">Archivo Word (.docx)</label><input type="file" id="archivo" name="archivo" accept=".docx" required></div>
+      <div><label for="archivo">Archivo Word (.docx)</label><input type="file" id="archivo" name="archivo" accept=".docx" required></div>
     </div>
-    <p class="tenue pequeno">En el Word escribí los marcadores entre llaves dobles, por ejemplo <code>{{ '{{ nombre_completo }}' }}</code>. La lista de marcadores está a la derecha.</p>
-    <div class="acciones"><button class="btn primario" type="submit">Agregar plantilla</button></div>
+    <div class="acciones"><button class="btn primario" type="submit">Subir plantilla</button></div>
   </form>
   <div class="tarjeta">
-    <h2>Plantillas agregadas</h2>
-    {% if filas %}<table class="tabla"><tbody>{% for f in filas %}<tr><td>{{ f['nombre'] }}</td><td class="tenue">{{ f['tipo'] }}</td></tr>{% endfor %}</tbody></table>
-    {% else %}<p class="tenue">Solo está la constancia de jornada que viene con la app.</p>{% endif %}
+    <h2>Modelos que subiste</h2>
+    {% if filas %}<table class="tabla"><tbody>{% for f in filas %}<tr><td>{{ f['nombre'] }}</td><td class="tenue pequeno">Aparece en «Modelo de constancia»</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="tenue">Todavía no subiste ninguno. Mientras tanto se usa la constancia de jornada que viene con la app.</p>{% endif %}
   </div>
 </div>
-<div class="tarjeta"><h2>Marcadores disponibles</h2>
+<div class="tarjeta"><h2>Marcadores que podés usar</h2>
+  <p class="pequeno tenue">Copialos tal cual, con las llaves.</p>
   <table class="tabla"><tbody>{% for m, d in marcadores %}<tr><td><code>{{ '{{ ' ~ m ~ ' }}' }}</code></td><td class="pequeno tenue">{{ d }}</td></tr>{% endfor %}</tbody></table>
 </div>
 </div>

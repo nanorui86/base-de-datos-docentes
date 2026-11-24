@@ -18,7 +18,8 @@
     ("plantillas", "Plantillas", url_for('plantillas'), "plantilla"),
     ("importar", "Importar listas", url_for('importar'), "respaldo"),
     ("respaldos", "Respaldos", url_for('respaldos'), "respaldo"),
-    ("escuela", "Datos de la escuela", url_for('escuela'), "escuela"),
+    ("escuela", "Escuelas", url_for('escuela'), "escuela"),
+    ("carpetas", "Carpetas", url_for('carpetas'), "carpeta"),
     ("campos", "Campos extra", url_for('campos'), "campo"),
     ("ayuda", "Ayuda", url_for('ayuda'), "ayuda")] %}
   <nav aria-label="Secciones">
@@ -38,5 +39,37 @@
   {% endwith %}
   {% block contenido %}{% endblock %}
 </main>
+<div id="ocupado" class="ocupado" role="alert" aria-live="assertive" hidden>
+  <div class="caja"><div class="rueda" aria-hidden="true"></div><p id="ocupado-texto">Trabajando…</p><p class="tenue pequeno">No cierres esta ventana ni toques Word hasta que termine.</p></div>
+</div>
+<script>
+(function () {
+  var capa = document.getElementById('ocupado'), texto = document.getElementById('ocupado-texto');
+  var token = document.querySelector('meta[name=csrf]').content;
+  function mostrar(msg) { texto.textContent = msg; capa.hidden = false; }
+  // Acciones lentas (Word tarda): se muestra el cartel y no se deja enviar dos veces.
+  document.querySelectorAll('form[data-ocupado]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (f.dataset.enviando) { e.preventDefault(); return; }
+      f.dataset.enviando = '1';
+      mostrar(f.dataset.ocupado);
+    });
+  });
+  window.addEventListener('pageshow', function () {   // volver atrás con el navegador
+    capa.hidden = true;
+    document.querySelectorAll('form[data-enviando]').forEach(function (f) { delete f.dataset.enviando; });
+  });
+  // Un clic en una ruta abre esa carpeta en el Explorador de esta PC.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-abrir]');
+    if (!a) return;
+    e.preventDefault();
+    var datos = new URLSearchParams({csrf: token, ruta: a.dataset.abrir});
+    fetch('{{ url_for("abrir") }}', {method: 'POST', body: datos}).then(function (r) {
+      if (!r.ok) alert('No se pudo abrir la carpeta. Si es una carpeta de red, revisá que esté conectada.');
+    });
+  });
+})();
+</script>
 </body>
 </html>

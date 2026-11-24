@@ -7,7 +7,7 @@ from .db import sin_tildes
 ESTADOS = ("activo", "baja", "jubilado")
 CAMPOS = {
     "apellido", "nombre", "tratamiento", "cohorte", "email", "telefono",
-    "telefono2", "fecha_nacimiento", "cargo", "turno", "fecha_ingreso", "fecha_baja",
+    "telefono2", "fecha_nacimiento", "cargo", "turno", "fecha_ingreso", "fecha_baja", "institucion_id",
     "observaciones",
 }
 

@@ -13,7 +13,8 @@ from . import db, respaldo
 CAIDO_DESPUES_DE = 600   # segundos sin latido: se considera que esa copia se cerró mal
 LATIDO = 60
 POR_DEFECTO = {"salida": "Documentos", "respaldos": "respaldos",
-               "plantillas": "plantillas_usuario", "carpeta_firmas": ""}
+               "plantillas": "plantillas_usuario", "listas": "Listas guardadas",
+               "carpeta_firmas": ""}
 
 
 def carpeta_base() -> str:
@@ -43,7 +44,7 @@ def preparar(base: str, respaldar: bool = True) -> dict:
         with open(ruta_cfg, "w", encoding="utf-8") as f:
             json.dump(POR_DEFECTO, f, ensure_ascii=False, indent=2)
     cfg = {**POR_DEFECTO, **guardado}
-    for clave in ("salida", "respaldos", "plantillas"):
+    for clave in ("salida", "respaldos", "plantillas", "listas"):
         cfg[clave] = os.path.join(base, cfg[clave])  # una ruta absoluta se respeta tal cual
         try:
             os.makedirs(cfg[clave], exist_ok=True)

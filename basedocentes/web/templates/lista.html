@@ -5,36 +5,35 @@
   <h1>Docentes</h1>
   <a class="btn primario" href="{{ url_for('docente_nuevo') }}">{{ icono('mas') }}Nuevo docente</a>
 </div>
-<div class="barra">
-  <form method="get">
-    <input type="search" name="q" value="{{ q }}" placeholder="Buscar por apellido, nombre o DNI" aria-label="Buscar">
-    {% if estado %}<input type="hidden" name="estado" value="{{ estado }}">{% endif %}
-    <button class="btn" type="submit">Buscar</button>
-  </form>
-  <div class="chips">
-    <a class="chip {{ 'on' if not estado }}" href="{{ url_for('lista', q=q) }}">Todos ({{ total }})</a>
-    {% for clave, texto in ESTADOS.items() %}
-    <a class="chip {{ 'on' if estado == clave }}" href="{{ url_for('lista', q=q, estado=clave) }}">{{ texto }}s ({{ cuentas[clave] }})</a>
-    {% endfor %}
-  </div>
-</div>
-<div class="tarjeta">
-  {% if filas %}
-  <table class="tabla">
-    <thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th><th>Estado</th></tr></thead>
-    <tbody>
-    {% for f in filas %}
-      <tr>
-        <td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a></td>
-        <td class="num">{% if f['dni'] %}{{ f['dni'] | dni }}{% else %}<span class="insignia aviso">Sin DNI</span>{% endif %}</td>
-        <td>{{ f['cohorte'] }}</td>
-        <td><span class="insignia {{ f['estado'] }}">{{ ESTADOS[f['estado']] }}</span></td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <div class="vacio">{% if q or estado %}No hay docentes que coincidan con la búsqueda.{% else %}Todavía no hay docentes. Agregá el primero con «Nuevo docente».{% endif %}</div>
-  {% endif %}
-</div>
+<form method="get" class="barra" id="buscador" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Escribí para buscar por apellido, nombre o DNI" aria-label="Buscar" autocomplete="off" autofocus>
+  <input type="hidden" name="estado" value="{{ estado }}">
+</form>
+<div id="resultado">{% include "_resultado_docentes.html" %}</div>
+<script>
+(function () {
+  var form = document.getElementById('buscador'), caja = form.q, estado = form.estado;
+  var destino = document.getElementById('resultado'), espera = null, ultimo = 0;
+  function buscar() {
+    var n = ++ultimo, pars = new URLSearchParams({q: caja.value, estado: estado.value});
+    fetch('{{ url_for("lista") }}?parcial=1&' + pars)
+      .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+      .then(function (html) {
+        if (n !== ultimo) return;            // llegó tarde: ya hay una búsqueda más nueva
+        destino.innerHTML = html;
+        history.replaceState(null, '', '?' + pars);
+      })
+      .catch(function () { form.submit(); });  // sin JS que funcione, búsqueda normal
+  }
+  caja.addEventListener('input', function () { clearTimeout(espera); espera = setTimeout(buscar, 150); });
+  form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(espera); buscar(); });
+  destino.addEventListener('click', function (e) {
+    var chip = e.target.closest('a.chip');
+    if (!chip) return;
+    e.preventDefault();
+    estado.value = chip.dataset.estado || '';
+    buscar();
+  });
+})();
+</script>
 {% endblock %}

@@ -2,7 +2,7 @@
 import datetime
 from pathlib import Path
 
-from . import documentos
+from . import documentos, instituciones
 
 PLANTILLA_CONSTANCIA = str(
     Path(__file__).resolve().parent.parent / "plantillas" / "constancia_jornada.docx")
@@ -36,14 +36,15 @@ def _nombre_archivo(apellido: str, nombre: str) -> str:
 
 
 def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
-                       plantilla: str = PLANTILLA_CONSTANCIA) -> ResultadoLote:
+                       plantilla: str = PLANTILLA_CONSTANCIA,
+                       institucion_id: int | None = None) -> ResultadoLote:
     """Una constancia por presente. Si un archivo falla, se informa y el lote sigue."""
     evento = con.execute("SELECT * FROM evento WHERE id = ?", (evento_id,)).fetchone()
-    inst = con.execute("SELECT * FROM institucion").fetchone()
     fecha = datetime.date.fromisoformat(evento["fecha"])
     filas = con.execute(
         "SELECT d.* FROM docente d JOIN asistencia a ON a.docente_id = d.id "
         "WHERE a.evento_id = ? ORDER BY d.busqueda", (evento_id,)).fetchall()
     return documentos.lote(
         filas, plantilla, carpeta,
-        lambda d: documentos.contexto(d, inst, evento, fecha), firma)
+        lambda d: documentos.contexto(
+            d, instituciones.para_docente(con, d, institucion_id), evento, fecha), firma)

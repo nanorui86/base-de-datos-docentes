@@ -115,3 +115,24 @@ code { background: var(--indigo-suave); padding: 1px 6px; border-radius: 3px; fo
   .dos { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: no-preference) { .btn, .chip { transition: background .15s; } }
+
+/* Búsqueda en vivo, cartel de espera, rutas que abren la carpeta, pasos */
+.barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.barra form { margin: 0; }
+#buscador { margin-bottom: 12px; } #buscador input[type=search] { max-width: 460px; }
+.ocupado { position: fixed; inset: 0; background: rgba(33,33,33,.55); display: flex;
+  align-items: center; justify-content: center; z-index: 50; }
+.ocupado[hidden] { display: none; }
+.ocupado .caja { background: var(--tarjeta); border-radius: 8px; padding: 28px 34px; max-width: 420px;
+  text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.ocupado p { margin: 12px 0 0; }
+.rueda { width: 44px; height: 44px; margin: 0 auto; border: 5px solid var(--indigo-suave);
+  border-top-color: var(--indigo); border-radius: 50%; animation: gira 0.9s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rueda { animation-duration: 3s; } }
+a.ruta { text-decoration: underline; cursor: pointer; }
+a.ruta code { background: var(--indigo-suave); }
+.pasos { padding-left: 22px; } .pasos li { margin-bottom: 10px; line-height: 1.5; }
+.campos-carpeta { display: grid; gap: 18px; }
+.campos-carpeta input { width: 100%; }
+.campos-carpeta label { display: block; margin-bottom: 4px; }

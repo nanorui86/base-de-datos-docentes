@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Carpetas{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Carpetas</h1></div>
+<p class="tenue">Dónde guarda la app lo que emite. Podés usar una carpeta de esta PC o una de la red (por ejemplo, la carpeta compartida de la escuela). Escribí la ruta completa, como la ves en el Explorador de archivos: <code>C:\Users\...</code> o <code>\\Servidor\Carpeta</code>. Si escribís solo un nombre, se crea dentro de la carpeta del programa. Los cambios se usan al instante.</p>
+<form method="post" class="tarjeta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="campos-carpeta">
+    <div><label for="salida">Constancias y libros de asistencia</label>
+      <input type="text" id="salida" name="salida" value="{{ valores['salida'] }}" required>
+      <span class="pequeno tenue">Se crean subcarpetas solas: «Constancias 2026\Nombre de la jornada» y «Planillas 2026». Hoy: <a href="#" class="ruta" data-abrir="{{ actuales['salida'] }}">abrir</a></span></div>
+    <div><label for="listas">Listas de personal guardadas</label>
+      <input type="text" id="listas" name="listas" value="{{ valores['listas'] }}" required>
+      <span class="pequeno tenue">Las listas viejas que importás y las que guardás desde «Lista por año». Una subcarpeta por año. Hoy: <a href="#" class="ruta" data-abrir="{{ actuales['listas'] }}">abrir</a></span></div>
+    <div><label for="plantillas">Plantillas que subís</label>
+      <input type="text" id="plantillas" name="plantillas" value="{{ valores['plantillas'] }}" required>
+      <span class="pequeno tenue">Los modelos de Word que agregás en «Plantillas».</span></div>
+    <div><label for="respaldos">Respaldos de la base</label>
+      <input type="text" id="respaldos" name="respaldos" value="{{ valores['respaldos'] }}" required>
+      <span class="pequeno tenue">Las copias automáticas de la base de docentes. Conviene que sea otra carpeta (o disco) que la de la base. Los respaldos anteriores quedan donde estaban.</span></div>
+    <div><label for="carpeta_firmas">Firmas y sellos</label>
+      <input type="text" id="carpeta_firmas" name="carpeta_firmas" value="{{ valores['carpeta_firmas'] }}">
+      <span class="pequeno tenue">Carpeta con las imágenes (.png, .jpg) para las constancias. Se puede dejar vacía si no usás firma.</span></div>
+  </div>
+  <div class="acciones"><button class="btn primario" type="submit">Guardar carpetas</button></div>
+</form>
+<p class="pequeno tenue">Los cambios quedan escritos en el archivo <code>config.json</code> junto al programa. Si la carpeta es de red y esa PC no la ve, la app te avisa y no cambia nada.</p>
+{% endblock %}

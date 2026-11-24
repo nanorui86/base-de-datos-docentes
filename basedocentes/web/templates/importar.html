@@ -2,8 +2,17 @@
 {% block titulo %}Importar listas{% endblock %}
 {% block contenido %}
 <div class="cabecera"><h1>Importar una lista vieja</h1></div>
-<p class="tenue">Subí una lista de personal de un año anterior (Word o Excel) para reconstruir el historial. Primero se muestra qué cambiaría; no se modifica nada hasta que confirmes.</p>
-<form method="post" enctype="multipart/form-data" class="tarjeta">
+<div class="tarjeta">
+  <h2>¿Para qué sirve? ¿Pisa lo que ya está cargado?</h2>
+  <p><strong>No pisa nada.</strong> Una lista de un año anterior (por ejemplo, «Lista de personal 2018») sirve solo para anotar que esos docentes trabajaron ese año. La app:</p>
+  <ul>
+    <li><strong>no cambia</strong> los datos actuales de nadie (DNI, cohorte, estado, etc.);</li>
+    <li><strong>no crea</strong> docentes nuevos: los que figuran en la lista y no están en la base te los muestra para que los cargues a mano;</li>
+    <li>solo le suma a cada docente que ya está en la base ese año en su historial, así «Lista por año» de ese año sale completa.</li>
+  </ul>
+  <p>Antes de tocar nada te muestra qué encontró. Recién cuando apretás «Aplicar» se anota. Después queda una copia de la lista original en la carpeta de listas guardadas (abajo), así no hay que volver a buscarla.</p>
+</div>
+<form method="post" enctype="multipart/form-data" class="tarjeta" data-ocupado="Leyendo la lista… las listas en Word viejo (.doc) tardan un poco.">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="rejilla">
     <div><label for="anio">Año de la lista</label><input type="number" id="anio" name="anio" value="{{ anio_lista }}" min="1990" max="2100" required></div>
@@ -19,10 +28,21 @@
   {% if resumen.nuevos %}<details><summary>No están en la base (hay que cargarlos a mano)</summary><ul>{% for n in resumen.nuevos %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
   {% if resumen.ambiguos %}<details><summary>Hay más de un docente con el mismo nombre</summary><ul>{% for n in resumen.ambiguos %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
   {% if resumen.ausentes %}<details><summary>Están en la base como activos ese año pero no en la lista ({{ resumen.ausentes | length }})</summary><ul>{% for n in resumen.ausentes %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
-  <form method="post" action="{{ url_for('importar_aplicar') }}" class="acciones">
+  <form method="post" action="{{ url_for('importar_aplicar') }}" class="acciones" data-ocupado="Anotando el año en el historial…">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="anio" value="{{ anio_lista }}">
     <button class="btn primario" type="submit">Aplicar: sumar {{ anio_lista }} al historial de los {{ resumen.coinciden }}</button>
   </form>
 </div>
 {% endif %}
+<div class="tarjeta">
+  <h2>Listas guardadas</h2>
+  {% if guardadas %}
+  {% for anio, archivos in guardadas %}
+    <p><strong>{{ anio }}</strong>: {{ archivos | join(', ') }}</p>
+  {% endfor %}
+  <p class="pequeno tenue">La carpeta se elige en «Carpetas». Ahí también quedan las listas que guardás desde «Lista por año».</p>
+  {% else %}
+  <p class="tenue">Todavía no hay listas guardadas. Cada lista que importes, y cada una que guardes desde «Lista por año», queda en la carpeta de listas.</p>
+  {% endif %}
+</div>
 {% endblock %}

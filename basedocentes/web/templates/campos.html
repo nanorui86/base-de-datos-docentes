@@ -2,14 +2,19 @@
 {% block titulo %}Campos extra{% endblock %}
 {% block contenido %}
 <div class="cabecera"><h1>Campos extra</h1></div>
-<p class="tenue">Sumá datos propios a la ficha de los docentes (por ejemplo, título habilitante). Aparecen en la ficha de todos.</p>
+<div class="tarjeta">
+  <h2>¿Para qué sirven?</h2>
+  <p>La ficha de cada docente ya trae los datos comunes (apellido, nombre, DNI, cohorte, email, teléfonos, cargo…). Si necesitás guardar <strong>otro dato que no está</strong> (por ejemplo «Título habilitante», «Legajo» o «Antigüedad»), lo agregás acá <strong>una sola vez</strong> con su nombre.</p>
+  <p><strong>Dónde aparece:</strong> en la ficha de <em>todos</em> los docentes (Docentes → tocar un nombre), al final de los datos y antes de «Observaciones», como una casilla más para completar. Se completa docente por docente.</p>
+  <p class="aviso pequeno">Por ahora el dato queda guardado en la ficha, pero <strong>no sale solo en las constancias ni en las listas</strong>. Si lo necesitás ahí, avisá a quien mantiene la app.</p>
+</div>
 <form method="post" class="tarjeta">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label for="nombre">Nombre del campo nuevo</label>
-  <input type="text" id="nombre" name="nombre" required style="max-width:380px">
+  <label for="nombre">Nombre del dato nuevo</label>
+  <input type="text" id="nombre" name="nombre" placeholder="Ej.: Título habilitante" required style="max-width:380px">
   <div class="acciones"><button class="btn primario" type="submit">Agregar campo</button></div>
 </form>
-<div class="tarjeta"><h2>Campos actuales</h2>
-  {% if filas %}<ul>{% for f in filas %}<li>{{ f['nombre'] }}</li>{% endfor %}</ul>{% else %}<p class="tenue">Todavía no agregaste campos.</p>{% endif %}
+<div class="tarjeta"><h2>Campos que ya agregaste</h2>
+  {% if filas %}<ul>{% for f in filas %}<li>{{ f['nombre'] }}</li>{% endfor %}</ul>{% else %}<p class="tenue">Todavía no agregaste ninguno.</p>{% endif %}
 </div>
 {% endblock %}

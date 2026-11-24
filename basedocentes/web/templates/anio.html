@@ -5,21 +5,37 @@
   <h1>Lista de personal {{ anio }}</h1>
   <a class="btn" href="{{ url_for('anio', anio=anio - 1) }}">‹ {{ anio - 1 }}</a>
   <a class="btn" href="{{ url_for('anio', anio=anio + 1) }}">{{ anio + 1 }} ›</a>
-  <a class="btn primario" href="{{ url_for('anio_docx', anio=anio) }}">Bajar en Word</a>
-  <a class="btn primario" href="{{ url_for('anio_xlsx', anio=anio) }}">Bajar en Excel</a>
 </div>
 <p class="tenue">Docentes que estuvieron en actividad durante {{ anio }}, según sus fechas de ingreso y baja.</p>
+<div class="barra">
+  <a class="btn" href="{{ url_for('anio_docx', anio=anio) }}">Bajar en Word</a>
+  <a class="btn" href="{{ url_for('anio_xlsx', anio=anio) }}">Bajar en Excel</a>
+  <form method="post" action="{{ url_for('anio_guardar', anio=anio) }}" data-ocupado="Guardando la lista…">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn primario" type="submit" title="Deja el Word y el Excel en la carpeta de listas">Guardar en la carpeta de listas</button>
+  </form>
+</div>
+{% if guardada %}
+<div class="tarjeta">
+  <h2>Lista guardada</h2>
+  <p>Está en <a href="#" class="ruta" data-abrir="{{ guardada.carpeta }}" title="Abrir esta carpeta"><code>{{ guardada.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
+  <ul>{% for a in guardada.archivos %}<li>{{ a }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
 {% if resultado %}
 <div class="tarjeta">
   <h2>{{ resultado.generados | length }} libros de asistencia listos</h2>
-  <p class="tenue pequeno">Carpeta: <code>{{ resultado.carpeta }}</code></p>
+  <p>Guardados en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta"><code>{{ resultado.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
   {% if resultado.fallidos %}<div class="mensaje error"><strong>No se pudieron generar:</strong><ul>{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Cerrá esos archivos en Word y volvé a generar.</div>{% endif %}
   <ul>{% for r in resultado.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 {% if filas %}
-<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" class="barra">
+<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" class="barra" data-ocupado="Generando un libro de asistencia por docente… puede tardar un minuto.">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if escuelas() | length > 1 %}
+  <select name="institucion" aria-label="Escuela que figura"><option value="">Escuela de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select>
+  {% endif %}
   <button class="btn" type="submit">Generar el libro de asistencia de cada docente ({{ filas | length }})</button>
 </form>
 {% endif %}

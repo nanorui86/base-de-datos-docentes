@@ -30,7 +30,7 @@ Usá el botón **Cerrar la app** de la barra lateral izquierda. Cerrar solo la p
 Si todavía no tenés el DNI, dejalo vacío y completalo después: en la lista aparece una marca amarilla «Sin DNI» para que no se olvide.
 
 ### Editar los datos de un docente
-Buscá a la persona (por apellido, nombre o DNI; no importan las tildes ni las mayúsculas), tocá su nombre, cambiá lo que haga falta y **Guardar cambios**.
+Buscá a la persona: la lista se va filtrando mientras escribís (por apellido, nombre o DNI; no importan las tildes ni las mayúsculas). Tocá su nombre, cambiá lo que haga falta y **Guardar cambios**.
 
 La **cohorte** es texto libre: escribí, por ejemplo, `SEGUNDA COHORTE`.
 
@@ -56,22 +56,27 @@ En **Lista por año**, tocá **Generar el libro de asistencia de cada docente**.
 
 Si algún archivo estaba abierto en Word, la pantalla lo avisa: cerralo y volvé a emitir.
 
-## Datos de la escuela
-En **Datos de la escuela** se cargan una sola vez el nombre, el CUE, el distrito, la región y el nivel. Salen en todas las constancias.
+## Escuelas
+En **Escuelas** se cargan las escuelas del establecimiento (nombre, CUE, DIEGEP, distrito, región, nivel). Cada docente tiene su escuela en la ficha, y su constancia sale con los datos de esa escuela. Un docente sin escuela asignada sale con la primera de la lista. Al emitir constancias o libros también se puede elegir que todos salgan con una escuela puntual.
+
+## Carpetas
+En **Carpetas** se elige dónde se guarda lo que emite la app: constancias y libros, listas de personal, plantillas, respaldos y la carpeta de firmas y sellos. Puede ser una carpeta de esta PC o de la red. Los cambios valen al instante y quedan escritos en `config.json`. En las pantallas que dicen «Guardadas en…», tocar la ruta abre esa carpeta.
 
 ## Plantillas nuevas
-Para sumar otro modelo (por ejemplo, una constancia de curso):
+Una plantilla es un Word con «huecos» que la app completa con los datos de cada docente. Para sumar otro modelo (por ejemplo, una constancia de curso):
 
-1. Armá el documento en Word.
-2. Donde tenga que ir un dato, escribí un marcador entre llaves dobles, por ejemplo `{{ nombre_completo }}` o `{{ dni }}`.
-3. En **Plantillas** subí el archivo `.docx`. La pantalla muestra la lista completa de marcadores.
-4. Al emitir constancias de una jornada vas a poder elegir ese modelo.
+1. En **Plantillas** tocá **Bajar para editarla** (o abrí una constancia tuya y guardala como `.docx`).
+2. En el Word, reemplazá cada dato que cambia por un marcador entre llaves dobles, por ejemplo `{{ nombre_completo }}` o `{{ dni }}`. Escribilo de corrido, sin cambiar la letra a la mitad.
+3. Subí el archivo en **Subir un modelo nuevo**. A la derecha está la lista completa de marcadores.
+4. Al emitir constancias de una jornada, elegí ese modelo en «Modelo de constancia». Probá primero con una sola persona.
 
 ## Importar listas viejas
-En **Importar listas** subí una lista de personal de un año anterior (Word o Excel) y el año. Primero el programa muestra qué encontró y qué faltaría cargar. Recién cuando tocás **Aplicar** se suma ese año al historial de cada docente que figura. No crea docentes nuevos: los que no están en la base hay que cargarlos a mano.
+En **Importar listas** subí una lista de personal de un año anterior (Word o Excel) y el año. **No pisa los datos actuales**: no cambia nada de nadie ni crea docentes. Primero el programa muestra qué encontró y qué faltaría cargar. Recién cuando tocás **Aplicar** se anota ese año en el historial de cada docente que ya está en la base. Los que no están hay que cargarlos a mano. La lista original queda guardada en la carpeta de listas (una subcarpeta por año), y se ve al final de la pantalla.
+
+En **Lista por año** el botón **Guardar en la carpeta de listas** deja el Word y el Excel de ese año en la misma carpeta, así no hace falta bajarlos cada vez.
 
 ## Campos extra
-Si necesitás un dato que la ficha no tiene (por ejemplo, título habilitante), agregalo en **Campos extra**. Aparece en la ficha de todos.
+Si necesitás guardar un dato que la ficha no tiene (por ejemplo, título habilitante), agregalo una vez en **Campos extra**. Aparece como una casilla más en la ficha de todos los docentes. Por ahora ese dato queda en la ficha y no sale en las constancias.
 
 ## Respaldos
 

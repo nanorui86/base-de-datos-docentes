@@ -1,0 +1,26 @@
+<div class="chips">
+  <a class="chip {{ 'on' if not estado }}" href="{{ url_for('lista', q=q) }}">Todos ({{ total }})</a>
+  {% for clave, texto in ESTADOS.items() %}
+  <a class="chip {{ 'on' if estado == clave }}" href="{{ url_for('lista', q=q, estado=clave) }}" data-estado="{{ clave }}">{{ texto }}s ({{ cuentas[clave] }})</a>
+  {% endfor %}
+</div>
+<div class="tarjeta">
+  {% if filas %}
+  <table class="tabla">
+    <thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th>{% if nombres | length > 1 %}<th>Escuela</th>{% endif %}<th>Estado</th></tr></thead>
+    <tbody>
+    {% for f in filas %}
+      <tr>
+        <td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a></td>
+        <td class="num">{% if f['dni'] %}{{ f['dni'] | dni }}{% else %}<span class="insignia aviso">Sin DNI</span>{% endif %}</td>
+        <td>{{ f['cohorte'] }}</td>
+        {% if nombres | length > 1 %}<td class="pequeno">{{ nombres.get(f['institucion_id']) or '—' }}</td>{% endif %}
+        <td><span class="insignia {{ f['estado'] }}">{{ ESTADOS[f['estado']] }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="vacio">{% if q or estado %}No hay docentes que coincidan con la búsqueda.{% else %}Todavía no hay docentes. Agregá el primero con «Nuevo docente».{% endif %}</div>
+  {% endif %}
+</div>

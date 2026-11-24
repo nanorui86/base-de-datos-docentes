@@ -1,5 +1,5 @@
 """Migración única desde la tabla LISTA PROF ACTUALIZAR del Access."""
-from . import docentes
+from . import docentes, instituciones
 from .db import sin_tildes
 
 MAPA = {
@@ -24,7 +24,6 @@ def _texto(valor) -> str:
 def importar_filas(con, filas: list[dict]) -> dict:
     """Importa filas del Access. Devuelve importados, existentes y omitidos."""
     importados, existentes, omitidos, sin_dni = 0, 0, [], []
-    institucion_cargada = False
     for f in filas:
         v = {destino: _texto(f.get(origen)) for origen, destino in MAPA.items()}
         etiqueta = f"{v['apellido']}, {v['nombre']}".strip(", ")
@@ -37,20 +36,14 @@ def importar_filas(con, filas: list[dict]) -> dict:
                 existentes += 1  # ya se importó antes: no se duplica
                 continue
             sin_dni.append(etiqueta)
-        if not institucion_cargada:
-            datos = {d: _texto(f.get(o)) for o, d in INSTITUCION.items()}
-            if any(datos.values()):
-                sets = ", ".join(f"{c} = ?" for c in datos)
-                con.execute(f"UPDATE institucion SET {sets} WHERE id = 1",
-                            list(datos.values()))
-                con.commit()
-                institucion_cargada = True
+        institucion_id = instituciones.buscar_o_crear(
+            con, {d: _texto(f.get(o)) for o, d in INSTITUCION.items()})
         apellido, nombre, dni = v.pop("apellido"), v.pop("nombre"), v.pop("dni")
         if sin_tildes(v["tratamiento"]) in (sin_tildes(f"{apellido}, {nombre}"),
                                             sin_tildes(f"{nombre} {apellido}")):
             v["tratamiento"] = ""  # el Access guarda ahí el nombre completo
         try:
-            docentes.crear(con, apellido, nombre, dni, **v)
+            docentes.crear(con, apellido, nombre, dni, institucion_id=institucion_id, **v)
             importados += 1
         except ValueError as e:
             if "Ya existe" in str(e):

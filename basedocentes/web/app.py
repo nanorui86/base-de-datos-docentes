@@ -1,9 +1,11 @@
 """Interfaz web local de la base de docentes (Flask). Solo escucha en 127.0.0.1."""
 import datetime
 import io
+import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request,
 from openpyxl import Workbook
 
 from .. import (db, docentes, documentos, eventos, historial, importar_listas,
-                planillas as libros, respaldo)
+                instituciones, planillas as libros, respaldo)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
@@ -29,7 +31,11 @@ MARCADORES = [
 ]
 CAMPOS_FORM = ["apellido", "nombre", "tratamiento", "dni", "cohorte", "email",
                "telefono", "telefono2", "fecha_nacimiento", "cargo", "turno",
-               "fecha_ingreso", "observaciones"]
+               "fecha_ingreso", "institucion_id", "observaciones"]
+OPCIONALES = ("fecha_nacimiento", "fecha_ingreso", "institucion_id")
+CARPETAS = ("salida", "respaldos", "plantillas", "listas")
+PLANTILLAS_BASE = {"constancia_jornada.docx": "Constancia de jornada",
+                   "libro_asistencia.docx": "Libro de asistencia individual"}
 
 
 def _nombre_seguro(nombre: str) -> str:
@@ -51,7 +57,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
     app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
     LOCALES = {"127.0.0.1", "localhost"}
-    for clave in ("salida", "respaldos", "plantillas"):
+    config.setdefault("listas", os.path.join(os.path.dirname(config["salida"]),
+                                             "Listas guardadas"))
+    app.config["ABRIR"] = getattr(os, "startfile", None)
+    for clave in CARPETAS:
         os.makedirs(config[clave], exist_ok=True)
     db.conectar(ruta_db).close()  # crea el esquema si hace falta
     carpeta_importar = os.path.join(config["salida"], "_importar")
@@ -87,6 +96,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     @app.context_processor
     def comunes():
         return {"csrf": session.get("csrf", ""), "ESTADOS": ESTADOS,
+                "escuelas": lambda: instituciones.listar(con()),
                 "anio_actual": datetime.date.today().year, "endpoint": request.endpoint}
 
     @app.template_filter("fecha")
@@ -108,7 +118,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         q, estado = request.args.get("q", ""), request.args.get("estado", "")
         filas = docentes.buscar(con(), q, estado or None)
         cuentas = {e: len(docentes.buscar(con(), q, e)) for e in ESTADOS}
-        return render_template("lista.html", filas=filas, q=q, estado=estado,
+        nombres = {i["id"]: i["escuela"] for i in instituciones.listar(con())}
+        plantilla = "_resultado_docentes.html" if request.args.get("parcial") else "lista.html"
+        return render_template(plantilla, filas=filas, q=q, estado=estado, nombres=nombres,
                                cuentas=cuentas, total=sum(cuentas.values()))
 
     def _extras(docente_id=None):
@@ -128,7 +140,18 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         con().commit()
 
     def _form_docente():
-        return {c: request.form.get(c, "").strip() for c in CAMPOS_FORM}
+        datos = {c: request.form.get(c, "").strip() for c in CAMPOS_FORM}
+        for k in OPCIONALES:
+            datos[k] = datos[k] or None
+        if datos["institucion_id"] is not None:
+            if not datos["institucion_id"].isdigit():
+                abort(400, "Esa escuela no existe.")
+            try:
+                instituciones.obtener(con(), int(datos["institucion_id"]))
+            except KeyError:
+                abort(400, "Esa escuela no existe.")
+            datos["institucion_id"] = int(datos["institucion_id"])
+        return datos
 
     @app.route("/docente/nuevo", methods=["GET", "POST"])
     def docente_nuevo():
@@ -136,8 +159,6 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         if request.method == "POST":
             try:
                 d = {k: v for k, v in datos.items() if k not in ("apellido", "nombre", "dni")}
-                d = {k: (v or None) if k in ("fecha_nacimiento", "fecha_ingreso") else v
-                     for k, v in d.items()}
                 nuevo = docentes.crear(con(), datos["apellido"], datos["nombre"],
                                        datos["dni"], **d)
                 _guardar_extras(nuevo)
@@ -156,8 +177,6 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(404)
         if request.method == "POST":
             datos = _form_docente()
-            datos = {k: (v or None) if k in ("fecha_nacimiento", "fecha_ingreso") else v
-                     for k, v in datos.items()}
             try:
                 docentes.actualizar(con(), id, **datos)
                 _guardar_extras(id)
@@ -186,19 +205,41 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     # ---------- Listas por año ----------
     @app.get("/anio/<int:anio>")
     def anio(anio):
-        return render_template("anio.html", anio=anio, resultado=None,
+        return render_template("anio.html", anio=anio, resultado=None, guardada=None,
                                filas=historial.activos_en(con(), anio))
+
+    def _escuela_elegida():
+        v = request.form.get("institucion", "")
+        if not v:
+            return None
+        try:
+            return instituciones.obtener(con(), int(v))["id"] if v.isdigit() else None
+        except KeyError:
+            pass
+        abort(400, "Esa escuela no existe.")
 
     @app.post("/anio/<int:anio>/libros")
     def anio_libros(anio):
         carpeta = os.path.join(config["salida"], f"Planillas {anio}")
-        r = libros.generar_libros(con(), anio, carpeta)
+        r = libros.generar_libros(con(), anio, carpeta, institucion_id=_escuela_elegida())
         return render_template("anio.html", anio=anio, filas=historial.activos_en(con(), anio),
                                resultado={"carpeta": carpeta, "generados": r.generados,
-                                          "fallidos": r.fallidos})
+                                          "fallidos": r.fallidos}, guardada=None)
 
-    @app.get("/anio/<int:anio>.xlsx")
-    def anio_xlsx(anio):
+    @app.post("/anio/<int:anio>/guardar")
+    def anio_guardar(anio):
+        carpeta = os.path.join(config["listas"], str(anio))
+        os.makedirs(carpeta, exist_ok=True)
+        archivos = []
+        for nombre, armar in ((f"Lista de personal {anio}.docx", _docx_anio),
+                              (f"Lista de personal {anio}.xlsx", _xlsx_anio)):
+            with open(os.path.join(carpeta, nombre), "wb") as f:
+                f.write(armar(anio).getvalue())
+            archivos.append(nombre)
+        return render_template("anio.html", anio=anio, filas=historial.activos_en(con(), anio),
+                               resultado=None, guardada={"carpeta": carpeta, "archivos": archivos})
+
+    def _xlsx_anio(anio):
         wb = Workbook()
         ws = wb.active
         ws.title = f"Personal {anio}"
@@ -210,10 +251,14 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
-        return send_file(buf, as_attachment=True, download_name=f"Lista de personal {anio}.xlsx")
+        return buf
 
-    @app.get("/anio/<int:anio>.docx")
-    def anio_docx(anio):
+    @app.get("/anio/<int:anio>.xlsx")
+    def anio_xlsx(anio):
+        return send_file(_xlsx_anio(anio), as_attachment=True,
+                         download_name=f"Lista de personal {anio}.xlsx")
+
+    def _docx_anio(anio):
         doc = Document()
         doc.add_heading(f"Lista de personal {anio}", level=1)
         filas = historial.activos_en(con(), anio)
@@ -229,7 +274,12 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         buf = io.BytesIO()
         doc.save(buf)
         buf.seek(0)
-        return send_file(buf, as_attachment=True, download_name=f"Lista de personal {anio}.docx")
+        return buf
+
+    @app.get("/anio/<int:anio>.docx")
+    def anio_docx(anio):
+        return send_file(_docx_anio(anio), as_attachment=True,
+                         download_name=f"Lista de personal {anio}.docx")
 
     # ---------- Jornadas y constancias ----------
     def _plantillas(tipo="constancia"):
@@ -305,7 +355,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             plantilla = os.path.join(config["plantillas"], p["archivo"])
         carpeta = os.path.join(config["salida"], f"Constancias {e['fecha'][:4]}",
                                _nombre_seguro(e["titulo"]))
-        r = eventos.emitir_constancias(con(), id, carpeta, ruta_firma, plantilla)
+        r = eventos.emitir_constancias(con(), id, carpeta, ruta_firma, plantilla,
+                                       institucion_id=_escuela_elegida())
         fallidos = list(r.fallidos)
         if request.form.get("formato") == "pdf":
             for ruta in list(r.generados):
@@ -329,8 +380,6 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             cabecera = archivo.stream.read(4) if archivo else b""
             if archivo:
                 archivo.stream.seek(0)
-            if request.form.get("tipo", "constancia") not in ("constancia", "lista", "otro"):
-                abort(400, "Ese tipo de plantilla no existe.")
             if not nombre or not archivo or not archivo.filename.lower().endswith(".docx") \
                     or cabecera != b"PK\x03\x04":
                 flash("Elegí un archivo Word (.docx) y escribile un nombre.", "error")
@@ -338,15 +387,27 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 destino = f"{secrets.token_hex(4)}-{_nombre_seguro(archivo.filename)}"
                 archivo.save(os.path.join(config["plantillas"], destino))
                 con().execute("INSERT INTO plantilla (nombre, archivo, tipo) VALUES (?,?,?)",
-                              (nombre, destino, request.form.get("tipo", "constancia")))
+                              (nombre, destino, "constancia"))
                 con().commit()
                 flash("Plantilla agregada.", "ok")
                 return redirect(url_for("plantillas"))
-        return render_template("plantillas.html", filas=_plantillas("constancia")
-                               + _plantillas("lista") + _plantillas("otro"),
-                               marcadores=MARCADORES)
+        return render_template("plantillas.html", filas=_plantillas("constancia"),
+                               marcadores=MARCADORES, base=PLANTILLAS_BASE)
+
+    @app.get("/plantillas/base/<nombre>")
+    def plantilla_base(nombre):
+        if nombre not in PLANTILLAS_BASE:
+            abort(404)
+        return send_file(RAIZ / "plantillas" / nombre, as_attachment=True)
 
     # ---------- Importar listas viejas ----------
+    def _listas_guardadas():
+        base = config["listas"]
+        if not os.path.isdir(base):
+            return []
+        años = sorted((d for d in os.listdir(base) if d.isdigit()), reverse=True)
+        return [(a, sorted(os.listdir(os.path.join(base, a)))) for a in años]
+
     @app.route("/importar", methods=["GET", "POST"])
     def importar():
         resumen = token = None
@@ -360,7 +421,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             else:
                 os.makedirs(carpeta_importar, exist_ok=True)
                 token = secrets.token_hex(6)
-                ruta = os.path.join(carpeta_importar, token + ext)
+                original = _nombre_seguro(os.path.splitext(archivo.filename)[0])
+                ruta = os.path.join(carpeta_importar, f"{token}__{original}{ext}")
                 archivo.save(ruta)
                 try:
                     resumen = importar_listas.reconstruir_historial(
@@ -372,7 +434,18 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     os.remove(ruta)
                     token = None
         return render_template("importar.html", resumen=resumen, token=token,
-                               anio_lista=anio_lista)
+                               anio_lista=anio_lista, guardadas=_listas_guardadas())
+
+    def _guardar_copia(ruta, anio_lista):
+        """Deja la lista subida en la carpeta de listas para poder verla después."""
+        carpeta = os.path.join(config["listas"], anio_lista)
+        os.makedirs(carpeta, exist_ok=True)
+        nombre = os.path.basename(ruta).split("__", 1)[1]
+        destino, n = os.path.join(carpeta, nombre), 2
+        while os.path.exists(destino):
+            raiz, ext = os.path.splitext(nombre)
+            destino, n = os.path.join(carpeta, f"{raiz} ({n}){ext}"), n + 1
+        shutil.copy2(ruta, destino)
 
     @app.post("/importar/aplicar")
     def importar_aplicar():
@@ -381,7 +454,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(400, "Ese archivo ya no está disponible. Subilo de nuevo.")
         candidatos = [f for f in (os.listdir(carpeta_importar)
                                   if os.path.isdir(carpeta_importar) else [])
-                      if f.startswith(token + ".")]
+                      if f.startswith(token + "__")]
         if not candidatos:
             abort(400, "Ese archivo ya no está disponible. Subilo de nuevo.")
         ruta = os.path.join(carpeta_importar, candidatos[0])
@@ -391,6 +464,12 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         except Exception:  # noqa: BLE001
             flash("No se pudo aplicar la lista. No se cambió nada.", "error")
             return redirect(url_for("importar"))
+        else:
+            try:
+                _guardar_copia(ruta, anio_lista)
+            except OSError:
+                flash("El historial se actualizó, pero no se pudo guardar la copia de la "
+                      "lista en la carpeta de listas. Revisá «Carpetas».", "error")
         finally:
             os.remove(ruta)
         flash(f"Listo: {r['coinciden']} docentes figuran ahora en {anio_lista}.", "ok")
@@ -399,17 +478,75 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     # ---------- Datos de la escuela y campos extra ----------
     @app.route("/escuela", methods=["GET", "POST"])
     def escuela():
-        campos = ["escuela", "cue", "diegep", "distrito", "region", "nivel",
-                  "representante_legal"]
         if request.method == "POST":
-            sets = ", ".join(f"{c} = ?" for c in campos)
-            con().execute(f"UPDATE institucion SET {sets} WHERE id = 1",
-                          [request.form.get(c, "").strip() for c in campos])
-            con().commit()
-            flash("Datos de la escuela guardados.", "ok")
+            datos = {c: request.form.get(c, "").strip() for c in instituciones.CAMPOS}
+            ident = request.form.get("id", "")
+            if ident.isdigit():
+                try:
+                    instituciones.actualizar(con(), int(ident), **datos)
+                except KeyError:
+                    abort(404)
+                flash(f"Datos de «{datos['escuela'] or 'la escuela'}» guardados.", "ok")
+            elif not datos["escuela"]:
+                flash("Escribí el nombre de la escuela.", "error")
+            else:
+                instituciones.crear(con(), **datos)
+                flash(f"Escuela «{datos['escuela']}» agregada.", "ok")
             return redirect(url_for("escuela"))
-        return render_template("escuela.html",
-                               i=con().execute("SELECT * FROM institucion").fetchone())
+        cuentas = dict(con().execute(
+            "SELECT institucion_id, COUNT(*) FROM docente GROUP BY institucion_id").fetchall())
+        return render_template("escuela.html", escuelas=instituciones.listar(con()),
+                               cuentas=cuentas)
+
+    @app.route("/carpetas", methods=["GET", "POST"])
+    def carpetas():
+        ruta_cfg = os.path.join(config.get("base", ""), "config.json")
+        try:
+            with open(ruta_cfg, encoding="utf-8") as f:
+                escrito = json.load(f)
+        except (OSError, ValueError):
+            escrito = {}
+        valores = {k: escrito.get(k, "") for k in (*CARPETAS, "carpeta_firmas")}
+        if request.method == "POST":
+            if not config.get("base"):
+                abort(400, "Esta copia de la app no guarda configuración.")
+            nuevos = {k: request.form.get(k, "").strip() for k in valores}
+            errores, absolutas = [], {}
+            for k in CARPETAS:
+                if not nuevos[k]:
+                    errores.append(f"Escribí la carpeta de «{k}».")
+                    continue
+                absolutas[k] = os.path.join(config["base"], nuevos[k])
+                try:
+                    os.makedirs(absolutas[k], exist_ok=True)
+                except OSError as e:
+                    errores.append(f"No se pudo usar «{nuevos[k]}»: {e.strerror or e}")
+            if nuevos["carpeta_firmas"] and not os.path.isdir(nuevos["carpeta_firmas"]):
+                errores.append(f"La carpeta de firmas «{nuevos['carpeta_firmas']}» no existe "
+                               "o no hay acceso desde esta PC.")
+            if errores:
+                for m in errores:
+                    flash(m, "error")
+                valores = nuevos
+            else:
+                with open(ruta_cfg, "w", encoding="utf-8") as f:
+                    json.dump({**escrito, **nuevos}, f, ensure_ascii=False, indent=2)
+                config.update(absolutas)
+                config["carpeta_firmas"] = nuevos["carpeta_firmas"]
+                flash("Carpetas guardadas. Ya se usan desde ahora.", "ok")
+                return redirect(url_for("carpetas"))
+        return render_template("carpetas.html", valores=valores, actuales=config)
+
+    @app.post("/abrir")
+    def abrir():
+        ruta = os.path.realpath(request.form.get("ruta", ""))
+        dentro = any(
+            ruta == os.path.realpath(config[k])
+            or ruta.startswith(os.path.realpath(config[k]) + os.sep) for k in CARPETAS)
+        if not dentro or not os.path.isdir(ruta) or not app.config.get("ABRIR"):
+            abort(400, "Esa carpeta no se puede abrir desde acá.")
+        app.config["ABRIR"](ruta)
+        return "", 204
 
     @app.route("/campos", methods=["GET", "POST"])
     def campos():

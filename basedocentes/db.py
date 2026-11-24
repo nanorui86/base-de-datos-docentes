@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS docente (
     fecha_ingreso TEXT,
     fecha_baja TEXT,
     observaciones TEXT DEFAULT '',
-    busqueda TEXT NOT NULL DEFAULT ''
+    busqueda TEXT NOT NULL DEFAULT '',
+    institucion_id INTEGER REFERENCES institucion(id)
 );
 CREATE TABLE IF NOT EXISTS periodo (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS valor_extra (
     PRIMARY KEY (docente_id, campo_id)
 );
 CREATE TABLE IF NOT EXISTS institucion (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     escuela TEXT DEFAULT '',
     cue TEXT DEFAULT '',
     diegep TEXT DEFAULT '',
@@ -92,5 +93,28 @@ def conectar(ruta: str, inicializar: bool = True) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     if inicializar:
         con.executescript(ESQUEMA)
+        _actualizar_esquema(con)
         con.commit()
     return con
+
+
+def _actualizar_esquema(con: sqlite3.Connection) -> None:
+    """Pone al día una base creada con una versión anterior, sin perder datos."""
+    sql = con.execute("SELECT sql FROM sqlite_master WHERE name = 'institucion'").fetchone()[0]
+    if "CHECK (id = 1)" in sql:  # antes había una sola escuela
+        con.executescript("""
+            ALTER TABLE institucion RENAME TO institucion_vieja;
+            CREATE TABLE institucion (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, escuela TEXT DEFAULT '',
+                cue TEXT DEFAULT '', diegep TEXT DEFAULT '', distrito TEXT DEFAULT '',
+                representante_legal TEXT DEFAULT '', nivel TEXT DEFAULT '',
+                region TEXT DEFAULT '');
+            INSERT INTO institucion (id, escuela, cue, diegep, distrito,
+                representante_legal, nivel, region)
+              SELECT id, escuela, cue, diegep, distrito, representante_legal, nivel, region
+              FROM institucion_vieja;
+            DROP TABLE institucion_vieja;""")
+    columnas = {f[1] for f in con.execute("PRAGMA table_info(docente)")}
+    if "institucion_id" not in columnas:
+        con.execute("ALTER TABLE docente ADD COLUMN institucion_id INTEGER "
+                    "REFERENCES institucion(id)")

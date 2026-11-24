@@ -5,7 +5,7 @@
 {% if resultado %}
 <div class="tarjeta">
   <h2>{{ resultado.generados | length }} constancias listas</h2>
-  <p class="tenue pequeno">Carpeta: <code>{{ resultado.carpeta }}</code></p>
+  <p>Guardadas en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta"><code>{{ resultado.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
   <ul>{% for r in resultado.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul>
   {% if resultado.fallidos %}<div class="mensaje error"><strong>No se pudieron generar:</strong><ul>{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Cerrá esos archivos en Word y volvé a emitir.</div>{% endif %}
 </div>
@@ -20,7 +20,7 @@
   {% else %}<div class="vacio">No hay docentes en actividad ese año.</div>{% endif %}
   <div class="acciones"><button class="btn primario" type="submit">Guardar presentes</button></div>
 </form>
-<form method="post" action="{{ url_for('evento_emitir', id=e['id']) }}" class="tarjeta">
+<form method="post" action="{{ url_for('evento_emitir', id=e['id']) }}" class="tarjeta" data-ocupado="Generando las constancias… Con PDF puede tardar uno o dos minutos.">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2>Emitir constancias</h2>
   <div class="rejilla">
@@ -30,8 +30,12 @@
       <select id="plantilla" name="plantilla"><option value="">Constancia de jornada (estándar)</option>{% for p in plantillas %}<option value="{{ p['id'] }}">{{ p['nombre'] }}</option>{% endfor %}</select></div>
     <div><label for="formato">Formato</label>
       <select id="formato" name="formato"><option value="docx">Word</option><option value="pdf">Word y PDF</option></select></div>
+    {% if escuelas() | length > 1 %}
+    <div><label for="institucion">Escuela que figura</label>
+      <select id="institucion" name="institucion"><option value="">La de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select></div>
+    {% endif %}
   </div>
-  <p class="tenue pequeno">Se emite una constancia por cada presente guardado. Guardá los presentes antes de emitir.</p>
+  <p class="tenue pequeno">Se emite una constancia por cada presente guardado. Guardá los presentes antes de emitir. Se crean en la carpeta de constancias (se cambia en «Carpetas»).</p>
   <div class="acciones"><button class="btn primario" type="submit" {{ 'disabled' if not presentes }}>Emitir {{ presentes | length }} constancias</button></div>
 </form>
 {% endblock %}
