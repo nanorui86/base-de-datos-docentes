@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Plantillas{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Plantillas</h1></div>
+<div class="dos">
+<div>
+  <form method="post" enctype="multipart/form-data" class="tarjeta">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Agregar una plantilla de Word</h2>
+    <div class="rejilla">
+      <div><label for="nombre">Nombre</label><input type="text" id="nombre" name="nombre" placeholder="Ej.: Constancia de curso" required></div>
+      <div><label for="tipo">Tipo</label><select id="tipo" name="tipo"><option value="constancia">Constancia</option><option value="lista">Lista</option><option value="otro">Otro</option></select></div>
+      <div class="ancho"><label for="archivo">Archivo Word (.docx)</label><input type="file" id="archivo" name="archivo" accept=".docx" required></div>
+    </div>
+    <p class="tenue pequeno">En el Word escribí los marcadores entre llaves dobles, por ejemplo <code>{{ '{{ nombre_completo }}' }}</code>. La lista de marcadores está a la derecha.</p>
+    <div class="acciones"><button class="btn primario" type="submit">Agregar plantilla</button></div>
+  </form>
+  <div class="tarjeta">
+    <h2>Plantillas agregadas</h2>
+    {% if filas %}<table class="tabla"><tbody>{% for f in filas %}<tr><td>{{ f['nombre'] }}</td><td class="tenue">{{ f['tipo'] }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="tenue">Solo está la constancia de jornada que viene con la app.</p>{% endif %}
+  </div>
+</div>
+<div class="tarjeta"><h2>Marcadores disponibles</h2>
+  <table class="tabla"><tbody>{% for m, d in marcadores %}<tr><td><code>{{ '{{ ' ~ m ~ ' }}' }}</code></td><td class="pequeno tenue">{{ d }}</td></tr>{% endfor %}</tbody></table>
+</div>
+</div>
+{% endblock %}

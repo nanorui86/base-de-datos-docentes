@@ -1,0 +1,37 @@
+{% from "_iconos.html" import icono %}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{ csrf }}">
+<title>{% block titulo %}Docentes{% endblock %} · Base de docentes</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+</head>
+<body>
+<aside class="lateral">
+  <div class="marca">Base de docentes<small>Registro histórico</small></div>
+  {% set items = [
+    ("lista", "Docentes", url_for('lista'), "personas"),
+    ("anio", "Lista por año", url_for('anio', anio=anio_actual), "lista"),
+    ("eventos_lista", "Jornadas y constancias", url_for('eventos_lista'), "jornada"),
+    ("plantillas", "Plantillas", url_for('plantillas'), "plantilla"),
+    ("respaldos", "Respaldos", url_for('respaldos'), "respaldo"),
+    ("escuela", "Datos de la escuela", url_for('escuela'), "escuela"),
+    ("campos", "Campos extra", url_for('campos'), "campo"),
+    ("ayuda", "Ayuda", url_for('ayuda'), "ayuda")] %}
+  <nav aria-label="Secciones">
+    {% for clave, texto, destino, ic in items %}
+    <a href="{{ destino }}" class="{{ 'activa' if endpoint == clave or (clave == 'lista' and endpoint in ('docente', 'docente_nuevo')) or (clave == 'eventos_lista' and endpoint == 'evento') }}">{{ icono(ic) }}{{ texto }}</a>
+    {% endfor %}
+  </nav>
+  <div class="pie-lateral">Se guarda sola en cada cambio</div>
+</aside>
+<main>
+  {% with mensajes = get_flashed_messages(with_categories=true) %}
+  {% if mensajes %}<div class="mensajes" role="status">{% for cat, m in mensajes %}<div class="mensaje {{ cat }}">{{ m }}</div>{% endfor %}</div>{% endif %}
+  {% endwith %}
+  {% block contenido %}{% endblock %}
+</main>
+</body>
+</html>

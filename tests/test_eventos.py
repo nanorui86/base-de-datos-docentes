@@ -48,7 +48,7 @@ def test_nombre_de_archivo_sin_caracteres_invalidos(con, tmp_path):
     eventos.marcar_presentes(con, e, [a])
     r = eventos.emitir_constancias(con, e, str(tmp_path / "out"), None)
     nombre = os.path.basename(r.generados[0])
-    assert not set('\/:*?"<>|') & set(nombre)
+    assert not set(r'\/:*?"<>|') & set(nombre)
     assert nombre.endswith(".docx")
 
 

@@ -1,0 +1,392 @@
+"""Interfaz web local de la base de docentes (Flask). Solo escucha en 127.0.0.1."""
+import datetime
+import io
+import os
+import re
+import secrets
+import sqlite3
+from pathlib import Path
+
+import markdown
+from docx import Document
+from flask import (Flask, abort, flash, g, redirect, render_template, request,
+                   send_file, session, url_for)
+from openpyxl import Workbook
+
+from .. import db, docentes, documentos, eventos, historial, respaldo
+
+RAIZ = Path(__file__).resolve().parent.parent.parent
+ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
+MARCADORES = [
+    ("nombre_completo", "Apellido y nombre, en mayúsculas"), ("apellido", "Apellido"),
+    ("nombre", "Nombre"), ("dni", "DNI con puntos"), ("cargo", "Cargo"),
+    ("turno", "Turno"), ("cohorte", "Cohorte"), ("escuela", "Escuela"),
+    ("cue", "CUE"), ("distrito", "Distrito"), ("region", "Región"),
+    ("nivel", "Nivel o modalidad"), ("jornada", "Jornada (ej. DE LA PRIMERA JORNADA)"),
+    ("dia", "Día"), ("mes", "Mes en mayúsculas"), ("anio", "Año"),
+    ("horas", "Carga horaria"), ("firma", "Imagen de firma o sello"),
+]
+CAMPOS_FORM = ["apellido", "nombre", "tratamiento", "dni", "cohorte", "email",
+               "telefono", "telefono2", "fecha_nacimiento", "cargo", "turno",
+               "fecha_ingreso", "observaciones"]
+
+
+def _nombre_seguro(nombre: str) -> str:
+    return re.sub(r"[^\w .,()-]", "", nombre, flags=re.UNICODE).strip() or "archivo"
+
+
+def crear_app(ruta_db: str, config: dict) -> Flask:
+    app = Flask(__name__)
+    app.secret_key = secrets.token_hex(32)
+    for clave in ("salida", "respaldos", "plantillas"):
+        os.makedirs(config[clave], exist_ok=True)
+    db.conectar(ruta_db).close()  # crea el esquema si hace falta
+
+    def con() -> sqlite3.Connection:
+        if "con" not in g:
+            g.con = db.conectar(ruta_db)
+        return g.con
+
+    @app.teardown_appcontext
+    def cerrar(_exc):
+        c = g.pop("con", None)
+        if c is not None:
+            c.close()
+
+    @app.before_request
+    def proteger():
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_hex(16)
+        if request.method == "POST" and request.form.get("csrf") != session["csrf"]:
+            abort(400, "La página venció. Volvé a abrirla e intentá de nuevo.")
+
+    @app.context_processor
+    def comunes():
+        return {"csrf": session.get("csrf", ""), "ESTADOS": ESTADOS,
+                "anio_actual": datetime.date.today().year, "endpoint": request.endpoint}
+
+    @app.template_filter("fecha")
+    def fecha_es(valor):
+        if not valor:
+            return ""
+        try:
+            return datetime.date.fromisoformat(valor).strftime("%d/%m/%Y")
+        except ValueError:
+            return valor
+
+    @app.template_filter("dni")
+    def dni_fmt(valor):
+        return documentos._formatear_dni(valor)
+
+    # ---------- Docentes ----------
+    @app.get("/")
+    def lista():
+        q, estado = request.args.get("q", ""), request.args.get("estado", "")
+        filas = docentes.buscar(con(), q, estado or None)
+        cuentas = {e: len(docentes.buscar(con(), q, e)) for e in ESTADOS}
+        return render_template("lista.html", filas=filas, q=q, estado=estado,
+                               cuentas=cuentas, total=sum(cuentas.values()))
+
+    def _extras(docente_id=None):
+        filas = con().execute(
+            "SELECT c.id, c.nombre, COALESCE(v.valor, '') AS valor FROM campo_extra c "
+            "LEFT JOIN valor_extra v ON v.campo_id = c.id AND v.docente_id = ? "
+            "ORDER BY c.nombre", (docente_id,)).fetchall()
+        return filas
+
+    def _guardar_extras(docente_id):
+        for c in _extras(docente_id):
+            valor = request.form.get(f"extra_{c['id']}", "").strip()
+            con().execute(
+                "INSERT INTO valor_extra (docente_id, campo_id, valor) VALUES (?,?,?) "
+                "ON CONFLICT(docente_id, campo_id) DO UPDATE SET valor = excluded.valor",
+                (docente_id, c["id"], valor))
+        con().commit()
+
+    def _form_docente():
+        return {c: request.form.get(c, "").strip() for c in CAMPOS_FORM}
+
+    @app.route("/docente/nuevo", methods=["GET", "POST"])
+    def docente_nuevo():
+        datos = _form_docente() if request.method == "POST" else {}
+        if request.method == "POST":
+            try:
+                d = {k: v for k, v in datos.items() if k not in ("apellido", "nombre", "dni")}
+                d = {k: (v or None) if k in ("fecha_nacimiento", "fecha_ingreso") else v
+                     for k, v in d.items()}
+                nuevo = docentes.crear(con(), datos["apellido"], datos["nombre"],
+                                       datos["dni"], **d)
+                _guardar_extras(nuevo)
+                flash("Docente guardado.", "ok")
+                return redirect(url_for("docente", id=nuevo))
+            except ValueError as e:
+                flash(str(e), "error")
+        return render_template("docente.html", d=datos, nuevo=True, extras=_extras(),
+                               periodos=[])
+
+    @app.route("/docente/<int:id>", methods=["GET", "POST"])
+    def docente(id):
+        try:
+            actual = docentes.obtener(con(), id)
+        except KeyError:
+            abort(404)
+        if request.method == "POST":
+            datos = _form_docente()
+            datos = {k: (v or None) if k in ("fecha_nacimiento", "fecha_ingreso") else v
+                     for k, v in datos.items()}
+            try:
+                docentes.actualizar(con(), id, **datos)
+                _guardar_extras(id)
+                flash("Cambios guardados.", "ok")
+                return redirect(url_for("docente", id=id))
+            except ValueError as e:
+                flash(str(e), "error")
+                actual = {**dict(actual), **datos}
+        periodos = con().execute(
+            "SELECT * FROM periodo WHERE docente_id = ? ORDER BY COALESCE(desde, '')",
+            (id,)).fetchall()
+        return render_template("docente.html", d=actual, nuevo=False, id=id,
+                               extras=_extras(id), periodos=periodos)
+
+    @app.post("/docente/<int:id>/estado")
+    def docente_estado(id):
+        try:
+            docentes.cambiar_estado(con(), id, request.form.get("estado", ""),
+                                    request.form.get("fecha") or None,
+                                    request.form.get("motivo", "").strip())
+            flash("Estado actualizado. El historial quedó guardado.", "ok")
+        except (ValueError, KeyError) as e:
+            flash(str(e), "error")
+        return redirect(url_for("docente", id=id))
+
+    # ---------- Listas por año ----------
+    @app.get("/anio/<int:anio>")
+    def anio(anio):
+        return render_template("anio.html", anio=anio,
+                               filas=historial.activos_en(con(), anio))
+
+    @app.get("/anio/<int:anio>.xlsx")
+    def anio_xlsx(anio):
+        wb = Workbook()
+        ws = wb.active
+        ws.title = f"Personal {anio}"
+        ws.append(["Apellido y nombre", "DNI", "Cohorte", "Email", "Cargo"])
+        for f in historial.activos_en(con(), anio):
+            ws.append([f"{f['apellido']}, {f['nombre']}", documentos._formatear_dni(f["dni"]),
+                       f["cohorte"], f["email"], f["cargo"]])
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return send_file(buf, as_attachment=True, download_name=f"Lista de personal {anio}.xlsx")
+
+    @app.get("/anio/<int:anio>.docx")
+    def anio_docx(anio):
+        doc = Document()
+        doc.add_heading(f"Lista de personal {anio}", level=1)
+        filas = historial.activos_en(con(), anio)
+        t = doc.add_table(rows=1, cols=4)
+        t.style = "Table Grid"
+        for c, txt in zip(t.rows[0].cells, ["Apellido y nombre", "DNI", "Cohorte", "Firma"]):
+            c.text = txt
+        for f in filas:
+            r = t.add_row().cells
+            r[0].text = f"{f['apellido']}, {f['nombre']}"
+            r[1].text = documentos._formatear_dni(f["dni"])
+            r[2].text = f["cohorte"] or ""
+        buf = io.BytesIO()
+        doc.save(buf)
+        buf.seek(0)
+        return send_file(buf, as_attachment=True, download_name=f"Lista de personal {anio}.docx")
+
+    # ---------- Jornadas y constancias ----------
+    def _plantillas(tipo="constancia"):
+        return con().execute("SELECT * FROM plantilla WHERE tipo = ? ORDER BY nombre",
+                             (tipo,)).fetchall()
+
+    def _firmas():
+        carpeta = config.get("carpeta_firmas") or ""
+        if not carpeta or not os.path.isdir(carpeta):
+            return []
+        return sorted(f for f in os.listdir(carpeta)
+                      if f.lower().endswith((".png", ".jpg", ".jpeg")))
+
+    @app.route("/eventos", methods=["GET", "POST"])
+    def eventos_lista():
+        if request.method == "POST":
+            titulo = request.form.get("titulo", "").strip()
+            try:
+                datetime.date.fromisoformat(request.form.get("fecha", ""))
+                horas = int(request.form.get("horas") or 4)
+            except ValueError:
+                flash("Revisá la fecha y la carga horaria.", "error")
+            else:
+                if not titulo:
+                    flash("Escribí el nombre de la jornada.", "error")
+                else:
+                    nuevo = eventos.crear(con(), titulo, request.form["fecha"], horas)
+                    return redirect(url_for("evento", id=nuevo))
+        filas = con().execute(
+            "SELECT e.*, (SELECT COUNT(*) FROM asistencia a WHERE a.evento_id = e.id) AS n "
+            "FROM evento e ORDER BY fecha DESC").fetchall()
+        return render_template("eventos.html", filas=filas,
+                               hoy=datetime.date.today().isoformat())
+
+    def _evento(id):
+        e = con().execute("SELECT * FROM evento WHERE id = ?", (id,)).fetchone()
+        if e is None:
+            abort(404)
+        return e
+
+    @app.get("/evento/<int:id>")
+    def evento(id):
+        e = _evento(id)
+        año = int(e["fecha"][:4])
+        candidatos = historial.activos_en(con(), año)
+        return render_template("evento.html", e=e, candidatos=candidatos,
+                               presentes=set(eventos.presentes(con(), id)),
+                               firmas=_firmas(), plantillas=_plantillas(), resultado=None)
+
+    @app.post("/evento/<int:id>/presentes")
+    def evento_presentes(id):
+        _evento(id)
+        ids = [int(x) for x in request.form.getlist("presentes") if x.isdigit()]
+        eventos.marcar_presentes(con(), id, ids)
+        flash(f"Guardado: {len(ids)} presentes.", "ok")
+        return redirect(url_for("evento", id=id))
+
+    @app.post("/evento/<int:id>/emitir")
+    def evento_emitir(id):
+        e = _evento(id)
+        firma = request.form.get("firma", "")
+        ruta_firma = None
+        if firma:
+            if firma != os.path.basename(firma) or firma not in _firmas():
+                abort(400, "Esa firma no está en la carpeta de firmas.")
+            ruta_firma = os.path.join(config["carpeta_firmas"], firma)
+        plantilla = eventos.PLANTILLA_CONSTANCIA
+        if request.form.get("plantilla"):
+            p = con().execute("SELECT * FROM plantilla WHERE id = ?",
+                              (request.form["plantilla"],)).fetchone()
+            if p is None:
+                abort(400, "No existe esa plantilla.")
+            plantilla = os.path.join(config["plantillas"], p["archivo"])
+        carpeta = os.path.join(config["salida"], f"Constancias {e['fecha'][:4]}",
+                               _nombre_seguro(e["titulo"]))
+        r = eventos.emitir_constancias(con(), id, carpeta, ruta_firma, plantilla)
+        fallidos = list(r.fallidos)
+        if request.form.get("formato") == "pdf":
+            for ruta in list(r.generados):
+                try:
+                    documentos.a_pdf(ruta)
+                except Exception as exc:  # Word puede fallar archivo por archivo
+                    fallidos.append(f"{os.path.basename(ruta)} (PDF): {exc}")
+        año = int(e["fecha"][:4])
+        return render_template(
+            "evento.html", e=e, candidatos=historial.activos_en(con(), año),
+            presentes=set(eventos.presentes(con(), id)), firmas=_firmas(),
+            plantillas=_plantillas(),
+            resultado={"carpeta": carpeta, "generados": r.generados, "fallidos": fallidos})
+
+    # ---------- Plantillas ----------
+    @app.route("/plantillas", methods=["GET", "POST"])
+    def plantillas():
+        if request.method == "POST":
+            archivo = request.files.get("archivo")
+            nombre = request.form.get("nombre", "").strip()
+            cabecera = archivo.stream.read(4) if archivo else b""
+            if archivo:
+                archivo.stream.seek(0)
+            if not nombre or not archivo or not archivo.filename.lower().endswith(".docx") \
+                    or cabecera != b"PK\x03\x04":
+                flash("Elegí un archivo Word (.docx) y escribile un nombre.", "error")
+            else:
+                destino = f"{secrets.token_hex(4)}-{_nombre_seguro(archivo.filename)}"
+                archivo.save(os.path.join(config["plantillas"], destino))
+                con().execute("INSERT INTO plantilla (nombre, archivo, tipo) VALUES (?,?,?)",
+                              (nombre, destino, request.form.get("tipo", "constancia")))
+                con().commit()
+                flash("Plantilla agregada.", "ok")
+                return redirect(url_for("plantillas"))
+        return render_template("plantillas.html", filas=_plantillas("constancia")
+                               + _plantillas("lista") + _plantillas("otro"),
+                               marcadores=MARCADORES)
+
+    # ---------- Datos de la escuela y campos extra ----------
+    @app.route("/escuela", methods=["GET", "POST"])
+    def escuela():
+        campos = ["escuela", "cue", "diegep", "distrito", "region", "nivel",
+                  "representante_legal"]
+        if request.method == "POST":
+            sets = ", ".join(f"{c} = ?" for c in campos)
+            con().execute(f"UPDATE institucion SET {sets} WHERE id = 1",
+                          [request.form.get(c, "").strip() for c in campos])
+            con().commit()
+            flash("Datos de la escuela guardados.", "ok")
+            return redirect(url_for("escuela"))
+        return render_template("escuela.html",
+                               i=con().execute("SELECT * FROM institucion").fetchone())
+
+    @app.route("/campos", methods=["GET", "POST"])
+    def campos():
+        if request.method == "POST":
+            nombre = request.form.get("nombre", "").strip()
+            try:
+                if nombre:
+                    con().execute("INSERT INTO campo_extra (nombre) VALUES (?)", (nombre,))
+                    con().commit()
+                    flash("Campo agregado. Ya aparece en la ficha de cada docente.", "ok")
+            except sqlite3.IntegrityError:
+                flash("Ya existe un campo con ese nombre.", "error")
+        return render_template("campos.html", filas=con().execute(
+            "SELECT * FROM campo_extra ORDER BY nombre").fetchall())
+
+    # ---------- Respaldos ----------
+    def _respaldos():
+        carpeta = config["respaldos"]
+        if not os.path.isdir(carpeta):
+            return []
+        return sorted((f for f in os.listdir(carpeta)
+                       if f.startswith("docentes-") and f.endswith(".db")), reverse=True)
+
+    @app.get("/respaldos")
+    def respaldos():
+        return render_template("respaldos.html", filas=_respaldos())
+
+    @app.post("/respaldos/hacer")
+    def respaldos_hacer():
+        respaldo.hacer(ruta_db, config["respaldos"])
+        flash("Respaldo creado.", "ok")
+        return redirect(url_for("respaldos"))
+
+    @app.post("/respaldos/restaurar")
+    def respaldos_restaurar():
+        archivo = request.form.get("archivo", "")
+        if archivo != os.path.basename(archivo) or archivo not in _respaldos():
+            abort(400, "Ese respaldo no está en la carpeta de respaldos.")
+        try:
+            con().close()  # soltar la base antes de reemplazar el archivo
+            g.pop("con", None)
+            respaldo.restaurar(os.path.join(config["respaldos"], archivo), ruta_db)
+            flash("Base restaurada. La anterior quedó guardada como «antes-de-restaurar».", "ok")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(url_for("respaldos"))
+
+    # ---------- Ayuda ----------
+    @app.get("/ayuda")
+    def ayuda():
+        ruta = RAIZ / "MANUAL.md"
+        texto = ruta.read_text(encoding="utf-8") if ruta.exists() else \
+            "# Ayuda\n\nTodavía no se escribió el manual."
+        return render_template("ayuda.html",
+                               contenido=markdown.markdown(texto, extensions=["tables"]))
+
+    @app.errorhandler(400)
+    def error_400(e):
+        return render_template("error.html", mensaje=e.description), 400
+
+    @app.errorhandler(404)
+    def error_404(_e):
+        return render_template("error.html", mensaje="No encontramos esa página."), 404
+
+    return app

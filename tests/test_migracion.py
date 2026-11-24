@@ -65,3 +65,11 @@ def test_reimportar_no_duplica(con):
     r = migracion.importar_filas(con, [fila()])
     assert r["importados"] == 0
     assert len(docentes.buscar(con)) == 1
+
+
+def test_tratamiento_que_repite_el_nombre_se_descarta(con):
+    # En el Access, 'Tratamiento' suele traer "APELLIDO, NOMBRE" (se usa en la combinación).
+    migracion.importar_filas(con, [
+        fila(Tratamiento="PÉREZ, ANA"), fila(DNI=2, Apellidos="Gómez", Tratamiento="Prof.")])
+    assert docentes.buscar(con, "perez")[0]["tratamiento"] == ""
+    assert docentes.buscar(con, "gomez")[0]["tratamiento"] == "Prof."

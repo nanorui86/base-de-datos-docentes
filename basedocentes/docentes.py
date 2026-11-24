@@ -57,15 +57,22 @@ def obtener(con, id: int) -> sqlite3.Row:
 
 
 def actualizar(con, id: int, **campos) -> None:
+    """Edita campos del docente. También acepta `dni` (para completar los que faltan)."""
+    dni_nuevo = campos.pop("dni", None) if "dni" in campos else ...
     _validar_campos(campos)
     actual = obtener(con, id)
+    if dni_nuevo is not ...:
+        campos["dni"] = normalizar_dni(dni_nuevo) or None
     if not campos:
         return
     nuevos = {**dict(actual), **campos}
     sets = [f"{c} = ?" for c in campos] + ["busqueda = ?"]
     valores = [*campos.values(),
-               _busqueda(nuevos["apellido"], nuevos["nombre"], actual["dni"]), id]
-    con.execute(f"UPDATE docente SET {', '.join(sets)} WHERE id = ?", valores)
+               _busqueda(nuevos["apellido"], nuevos["nombre"], nuevos["dni"]), id]
+    try:
+        con.execute(f"UPDATE docente SET {', '.join(sets)} WHERE id = ?", valores)
+    except sqlite3.IntegrityError:
+        raise ValueError(f"Ya existe un docente con el DNI {campos['dni']}.") from None
     con.commit()
 
 

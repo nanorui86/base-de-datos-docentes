@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block titulo %}Algo salió mal{% endblock %}
+{% block contenido %}
+<div class="tarjeta"><h2>No se pudo completar</h2><p>{{ mensaje }}</p><div class="acciones"><a class="btn" href="{{ url_for('lista') }}">Volver al inicio</a></div></div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}Campos extra{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Campos extra</h1></div>
+<p class="tenue">Sumá datos propios a la ficha de los docentes (por ejemplo, título habilitante). Aparecen en la ficha de todos.</p>
+<form method="post" class="tarjeta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="nombre">Nombre del campo nuevo</label>
+  <input type="text" id="nombre" name="nombre" required style="max-width:380px">
+  <div class="acciones"><button class="btn primario" type="submit">Agregar campo</button></div>
+</form>
+<div class="tarjeta"><h2>Campos actuales</h2>
+  {% if filas %}<ul>{% for f in filas %}<li>{{ f['nombre'] }}</li>{% endfor %}</ul>{% else %}<p class="tenue">Todavía no agregaste campos.</p>{% endif %}
+</div>
+{% endblock %}

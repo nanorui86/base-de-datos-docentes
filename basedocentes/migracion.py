@@ -1,5 +1,6 @@
 """Migración única desde la tabla LISTA PROF ACTUALIZAR del Access."""
 from . import docentes
+from .db import sin_tildes
 
 MAPA = {
     "Apellidos": "apellido", "Nombre": "nombre", "DNI": "dni",
@@ -41,6 +42,9 @@ def importar_filas(con, filas: list[dict]) -> dict:
                 con.commit()
                 institucion_cargada = True
         apellido, nombre, dni = v.pop("apellido"), v.pop("nombre"), v.pop("dni")
+        if sin_tildes(v["tratamiento"]) in (sin_tildes(f"{apellido}, {nombre}"),
+                                            sin_tildes(f"{nombre} {apellido}")):
+            v["tratamiento"] = ""  # el Access guarda ahí el nombre completo
         try:
             docentes.crear(con, apellido, nombre, dni, **v)
             importados += 1

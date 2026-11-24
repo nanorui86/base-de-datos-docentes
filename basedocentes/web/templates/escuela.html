@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titulo %}Datos de la escuela{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Datos de la escuela</h1></div>
+<form method="post" class="tarjeta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="tenue">Salen en las constancias. Se cargan una sola vez.</p>
+  <div class="rejilla">
+    <div class="ancho"><label for="escuela">Escuela</label><input type="text" id="escuela" name="escuela" value="{{ i['escuela'] }}"></div>
+    <div><label for="cue">CUE</label><input type="text" id="cue" name="cue" value="{{ i['cue'] }}"></div>
+    <div><label for="diegep">DIEGEP</label><input type="text" id="diegep" name="diegep" value="{{ i['diegep'] }}"></div>
+    <div><label for="distrito">Distrito</label><input type="text" id="distrito" name="distrito" value="{{ i['distrito'] }}"></div>
+    <div><label for="region">Región</label><input type="text" id="region" name="region" value="{{ i['region'] }}"></div>
+    <div><label for="nivel">Nivel o modalidad</label><input type="text" id="nivel" name="nivel" value="{{ i['nivel'] }}"></div>
+    <div><label for="representante_legal">Representante legal</label><input type="text" id="representante_legal" name="representante_legal" value="{{ i['representante_legal'] }}"></div>
+  </div>
+  <div class="acciones"><button class="btn primario" type="submit">Guardar</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Jornadas{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Jornadas y constancias</h1></div>
+<form method="post" class="tarjeta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Nueva jornada</h2>
+  <div class="rejilla">
+    <div class="ancho"><label for="titulo">Nombre de la jornada</label><input type="text" id="titulo" name="titulo" placeholder="Ej.: Primera jornada de noviembre" required></div>
+    <div><label for="fecha">Fecha</label><input type="date" id="fecha" name="fecha" value="{{ hoy }}" required></div>
+    <div><label for="horas">Carga horaria (hs)</label><input type="number" id="horas" name="horas" value="4" min="1" max="24"></div>
+  </div>
+  <div class="acciones"><button class="btn primario" type="submit">Crear jornada</button></div>
+</form>
+<div class="tarjeta">
+  {% if filas %}
+  <table class="tabla"><thead><tr><th>Jornada</th><th>Fecha</th><th>Presentes</th></tr></thead><tbody>
+  {% for f in filas %}<tr><td><a href="{{ url_for('evento', id=f['id']) }}">{{ f['titulo'] }}</a></td><td>{{ f['fecha'] | fecha }}</td><td>{{ f['n'] }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<div class="vacio">Todavía no hay jornadas. Creá la primera arriba.</div>{% endif %}
+</div>
+{% endblock %}

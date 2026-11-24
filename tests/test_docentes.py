@@ -59,3 +59,17 @@ def test_actualizar_refresca_busqueda(con):
     docentes.actualizar(con, i, apellido="Núñez")
     assert [r["id"] for r in docentes.buscar(con, "nunez")] == [i]
     assert docentes.buscar(con, "perez") == []
+
+
+def test_actualizar_completa_dni_faltante_y_busca_por_dni(con):
+    i = docentes.crear(con, "Sosa", "Eva", None)
+    docentes.actualizar(con, i, dni="30.111.222")
+    assert docentes.obtener(con, i)["dni"] == "30111222"
+    assert [r["id"] for r in docentes.buscar(con, "30111222")] == [i]
+
+
+def test_actualizar_dni_duplicado_falla(con):
+    docentes.crear(con, "Pérez", "Ana", "30111222")
+    i = docentes.crear(con, "Sosa", "Eva", None)
+    with pytest.raises(ValueError, match="DNI"):
+        docentes.actualizar(con, i, dni="30.111.222")

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titulo %}Lista {{ anio }}{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <h1>Lista de personal {{ anio }}</h1>
+  <a class="btn" href="{{ url_for('anio', anio=anio - 1) }}">‹ {{ anio - 1 }}</a>
+  <a class="btn" href="{{ url_for('anio', anio=anio + 1) }}">{{ anio + 1 }} ›</a>
+  <a class="btn primario" href="{{ url_for('anio_docx', anio=anio) }}">Bajar en Word</a>
+  <a class="btn primario" href="{{ url_for('anio_xlsx', anio=anio) }}">Bajar en Excel</a>
+</div>
+<p class="tenue">Docentes que estuvieron en actividad durante {{ anio }}, según sus fechas de ingreso y baja.</p>
+<div class="tarjeta">
+  {% if filas %}
+  <table class="tabla"><thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th></tr></thead><tbody>
+  {% for f in filas %}<tr><td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a></td><td class="num">{{ f['dni'] | dni }}</td><td>{{ f['cohorte'] }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<div class="vacio">No hay docentes en actividad en {{ anio }}.</div>{% endif %}
+</div>
+{% endblock %}
