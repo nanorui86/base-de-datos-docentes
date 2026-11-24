@@ -1,5 +1,6 @@
 """Eventos (jornadas), asistencia y emisión de constancias en lote."""
 import datetime
+import os
 from pathlib import Path
 
 from . import documentos, instituciones
@@ -48,6 +49,30 @@ def pendientes(con, evento_id: int) -> list[int]:
     return [r[0] for r in con.execute(
         "SELECT docente_id FROM asistencia WHERE evento_id = ? AND emitida IS NULL "
         "ORDER BY docente_id", (evento_id,))]
+
+
+def reconciliar(con, evento_id: int, carpeta: str) -> int:
+    """Marca como emitidas las constancias que ya están en `carpeta` y que se hicieron antes de
+    que la app llevara la cuenta (el Word o el PDF de ese docente). Devuelve cuántas marcó."""
+    try:
+        archivos = {os.path.splitext(f)[0].lower(): f for f in os.listdir(carpeta)}
+    except OSError:
+        return 0
+    marcadas = 0
+    for d in con.execute(
+            "SELECT d.id, d.apellido, d.nombre FROM docente d JOIN asistencia a "
+            "ON a.docente_id = d.id WHERE a.evento_id = ? AND a.emitida IS NULL", (evento_id,)):
+        base = documentos.nombre_archivo(d["apellido"], d["nombre"])
+        archivo = archivos.get(base.lower()) or archivos.get(f"{base} ({d['id']})".lower())
+        if archivo is None:
+            continue
+        cuando = datetime.datetime.fromtimestamp(
+            os.path.getmtime(os.path.join(carpeta, archivo))).isoformat(sep=" ", timespec="minutes")
+        con.execute("UPDATE asistencia SET emitida = ? WHERE evento_id = ? AND docente_id = ?",
+                    (cuando, evento_id, d["id"]))
+        marcadas += 1
+    con.commit()
+    return marcadas
 
 
 def _nombre_archivo(apellido: str, nombre: str) -> str:

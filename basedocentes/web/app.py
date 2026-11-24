@@ -414,9 +414,14 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(404)
         return e
 
+    def _carpeta_constancias(e):
+        return os.path.join(config["salida"], f"Constancias {e['fecha'][:4]}",
+                            _nombre_seguro(e["titulo"]))
+
     @app.get("/evento/<int:id>")
     def evento(id):
         e = _evento(id)
+        eventos.reconciliar(con(), id, _carpeta_constancias(e))   # lo emitido antes de la marca
         año = int(e["fecha"][:4])
         candidatos = list(historial.activos_en(con(), año))
         # quien ya figura como presente se muestra siempre, aunque hoy no esté en actividad
@@ -456,8 +461,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             if p is None:
                 abort(400, "No existe esa plantilla.")
             plantilla = os.path.join(config["plantillas"], p["archivo"])
-        carpeta = os.path.join(config["salida"], f"Constancias {e['fecha'][:4]}",
-                               _nombre_seguro(e["titulo"]))
+        carpeta = _carpeta_constancias(e)
         formato = request.form.get("formato", "docx")
         if formato not in ("docx", "pdf", "ambos"):
             abort(400, "Ese formato no existe.")

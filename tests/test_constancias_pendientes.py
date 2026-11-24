@@ -192,3 +192,38 @@ def test_sin_pendientes_no_arranca_un_trabajo_vacio(web):
     post("/evento/1/emitir", {"formato": "docx"})
     r = post("/evento/1/emitir", {"formato": "docx"}, follow_redirects=True)
     assert "No hay constancias pendientes" in texto(r)
+
+
+# ---------- constancias emitidas antes de que existiera la marca ----------
+def test_se_reconocen_las_constancias_que_ya_estaban_en_la_carpeta(con, tmp_path):
+    carpeta = tmp_path / "C"
+    carpeta.mkdir()
+    (carpeta / "PÉREZ, Ana.docx").write_bytes(b"x")
+    (carpeta / "SOSA, Eva.pdf").write_bytes(b"x")          # un PDF también cuenta
+    eventos.marcar_presentes(con, 1, [1, 2, 3])
+    assert eventos.reconciliar(con, 1, str(carpeta)) == 2
+    assert set(eventos.emitidas(con, 1)) == {1, 2} and eventos.pendientes(con, 1) == [3]
+
+
+def test_reconciliar_no_toca_lo_ya_marcado_ni_falla_sin_carpeta(con, tmp_path):
+    eventos.marcar_presentes(con, 1, [1])
+    assert eventos.reconciliar(con, 1, str(tmp_path / "no_existe")) == 0
+    assert eventos.pendientes(con, 1) == [1]
+
+
+def test_reconciliar_distingue_homonimos(con, tmp_path):
+    carpeta = tmp_path / "C"
+    carpeta.mkdir()
+    (carpeta / "PÉREZ, Ana (9).docx").write_bytes(b"x")   # es de otro docente (id 9)
+    eventos.marcar_presentes(con, 1, [1])
+    assert eventos.reconciliar(con, 1, str(carpeta)) == 0
+
+
+def test_la_pantalla_reconoce_lo_emitido_antes(web):
+    cl, post, cfg = web
+    carpeta = os.path.join(cfg["salida"], "Constancias 2026", "J")
+    os.makedirs(carpeta)
+    open(os.path.join(carpeta, "PÉREZ, Ana.docx"), "wb").write(b"x")
+    post("/evento/1/presentes", {"presentes": ["1", "2"]})
+    t = texto(cl.get("/evento/1"))
+    assert t.count("ya emitida") == 1 and "Emitir 1 constancia pendiente" in t
