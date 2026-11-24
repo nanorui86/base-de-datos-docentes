@@ -33,9 +33,10 @@
 - Mapa de textos del ejemplo para convertir plantillas queda fuera del repo (llevaba datos reales).
 
 **Pendiente**
-- **Reescribir el historial de git** del commit `aa7a6` (contenía el nombre y DNI de una persona real en `scripts/preparar_plantilla.py` y tests). El árbol actual está limpio; el historial no. No hay remoto: hacerlo antes de cualquier push. Requiere aprobación.
+- (Hecho 2026-11-24) Historial de git reescrito: el nombre y DNI de la persona real ya no están en ningún commit (0 coincidencias).
 - Migrar la base real: correr `scripts/exportar_access.ps1` y `scripts/migrar_access.py` sobre `BaseDocentes\docentes.db` en la carpeta compartida, y completar los 19 DNI y las fechas de nacimiento.
 - Copiar `dist\BaseDocentes.exe` + `config.json` (con `carpeta_firmas`) a la carpeta compartida y probar con otra persona.
 - Cargar «Datos de la escuela» (región, CUE, distrito, nivel) en la app real.
 - Importar las listas viejas por año para reconstruir el historial.
 - Menores diferidos: orden de la ñ; restaurar las copias «antes-de-restaurar» desde la pantalla.
+- Carpeta de prueba con datos reales en el Escritorio (`BaseDocentes prueba`, 119 docentes, 20 sin DNI). Falta confirmar el CUE: el Access dice 0607306-00 y la constancia 0601627-00 (en la prueba se usó el de la constancia).
