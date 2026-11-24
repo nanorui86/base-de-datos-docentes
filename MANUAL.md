@@ -62,9 +62,9 @@ Si algún archivo estaba abierto en Word, la pantalla lo avisa: cerralo y volvé
 
 La app se puede abrir desde cualquier PC de la escuela, pero la base de datos es **una sola**. Para eso:
 
-1. Dejá la carpeta `BaseDocentes` (con `BaseDocentes.exe`, `docentes.db` y `config.json`) en **una PC que esté siempre encendida y compartida**, por ejemplo `\SECRETARIA\...\Docentes\BaseDocentes`.
+1. Dejá la carpeta `BaseDocentes` (con `BaseDocentes.exe`, `docentes.db` y `config.json`) en **una PC que esté siempre encendida y compartida**, por ejemplo `\\SECRETARIA\...\Docentes\BaseDocentes`.
 2. En las otras PCs (SECRETARIA2, SECRETARIA3, etc.) no se copia nada: se abre `BaseDocentes.exe` desde esa carpeta de red.
-3. Todas las rutas que se cargan en **Carpetas** tienen que servir desde cualquier PC: usá rutas de red (`\SECRETARIA\...`) o un nombre suelto, que se crea junto al programa. Evitá `C:\` y letras de unidad (`Z:`): cada PC tiene las suyas, y la app avisa si ve una.
+3. Todas las rutas que se cargan en **Carpetas** tienen que servir desde cualquier PC: usá rutas de red (`\\SECRETARIA\...`) o un nombre suelto, que se crea junto al programa. Evitá `C:\` y letras de unidad (`Z:`): cada PC tiene las suyas, y la app avisa si ve una.
 4. Los **respaldos** conviene guardarlos en otra PC o en el Drive, no en el mismo disco que la base.
 5. Solo una persona a la vez: la segunda recibe un aviso.
 
