@@ -118,3 +118,8 @@
 - Hecho: regla de licencia (`LIC` en la nota + sin horas = «En licencia · antes N hs»; con otra nota o sin nota sigue siendo BAJA); colores por grupo en Excel y pantalla (+ color de la observación según el cambio); tabla de ancho fijo que entra en 1280 px (verificado con captura en el navegador); `asistencia.emitida` (migración automática), `marcar_presentes` conserva lo emitido, se emite solo a los pendientes (o a todos con «Volver a emitir»), lo que falla o se cancela queda pendiente; la jornada muestra los ya emitidos apagados y marcados, los oculta por defecto y tiene buscador. 278 pruebas.
 - (Detalle de casos concretos con nombres de personas: retirado del repositorio; se informó al usuario y está en su planilla.)
 - Constancias emitidas antes de existir la marca: al abrir la jornada la app reconoce los Word/PDF que ya están en su carpeta (`eventos.reconciliar`) y los marca como emitidos, para no regenerarlos. 282 pruebas.
+
+## 2026-11-24 (noche, 8): repositorio en GitHub
+- Subido a `https://github.com/nanorui86/base-de-datos-docentes` (privado), rama `base-de-datos-docentes`.
+- Antes de subir: se reemplazaron en archivos e historial los nombres reales de la planilla por ficticios (pruebas) o se retiraron (este archivo), y se verificó que no queda ninguno. Los commits llevan el correo `noreply` de GitHub porque la cuenta bloquea pushes que exponen el correo personal.
+- La base de datos, la planilla de Excel y los documentos generados no están en el repositorio (`.gitignore`).
