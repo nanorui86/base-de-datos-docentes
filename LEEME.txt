@@ -1,0 +1,32 @@
+﻿BASE DE DOCENTES - Cómo usarla
+==============================
+
+CÓMO ABRIRLA (desde cualquier PC de la escuela)
+1. Abrí esta carpeta (BaseDocentes) desde la red.
+2. Hacé doble clic en BaseDocentes.exe. Se abre una página en el navegador.
+   Tip: clic derecho en BaseDocentes.exe > Enviar a > Escritorio (crear acceso directo),
+   así la abrís desde el Escritorio.
+3. Si Windows muestra un cartel azul: "Más información" y después "Ejecutar de todas formas".
+
+CÓMO CERRARLA
+Usá el botón "Cerrar la app" (abajo a la izquierda). Cerrar solo la pestaña NO la apaga.
+
+UNA PERSONA A LA VEZ
+Si otra PC la tiene abierta, el programa lo avisa y no abre, para no pisar cambios.
+Pedile a esa persona que use "Cerrar la app". Si esa PC se apagó, esperá 10 minutos.
+
+DÓNDE ESTÁ CADA COSA (todo en esta carpeta)
+- docentes.db ........ LA BASE DE DATOS. Es lo más importante: no moverla ni borrarla.
+- respaldos .......... copias automáticas (una por día al abrir). Se sincronizan con el Drive
+                       de la escuela porque esta carpeta está dentro de RECTORIA.
+- Documentos ......... constancias y libros que genera la app.
+- Listas guardadas ... listas de personal por año.
+- plantillas_usuario . modelos de Word que se suban.
+- config.json ........ las carpetas que usa (se cambian desde "Carpetas" dentro de la app).
+
+AYUDA COMPLETA
+Dentro de la app: menú "Ayuda". También está el archivo MANUAL.md en esta carpeta.
+
+SI ALGO FALLA
+No borres nada. Abrí la carpeta "respaldos", copiá el archivo más reciente a otro lugar y
+avisá a quien mantiene la base.

@@ -83,3 +83,17 @@
 - **Regla de jubilados (decisión del usuario):** Jubilado no es Baja. Un jubilado puede seguir trabajando y sigue en las listas y constancias; solo una Baja saca a alguien de las listas. `fecha_baja` ahora se llena solo con Baja. Si un jubilado deja de trabajar, se lo pasa a Baja.
 - **Foco de la carpeta:** `basedocentes/ventanas.py` restaura la ventana, simula Alt y acopla el hilo de entrada para traerla al frente. Probado en la PC de desarrollo con el navegador al frente, también con la ventana minimizada, y desde el `.exe`. 154 pruebas en verde.
 - **Orden acordado con el usuario:** 1) corregir errores, 2) instalación en el resto de las PCs (SECRETARIA, SECRETARIA2, SECRETARIA3), 3) Horas Planta FINAL.
+
+## 2026-11-24 (noche, 4): instalación en SECRETARIA
+- **Instalado en** `\Secretaria\Users\User\Documents\WINWORD\SECRET\RECTORIA\Docentes\BaseDocentes` (decisión del usuario: «instalá nomás»). Base limpia hecha de nuevo desde el Access (119 docentes, 20 sin DNI, 29 sin escuela), con las dos escuelas, las listas 2026 y Horas Planta 2021–2026 aplicadas, y la jornada «TERCERA JORNADA INSTITUCIONAL» (24/11/2026, 4 hs) sin presentes. Los 4 cambios de estado hechos al probar NO se copiaron.
+- **Respaldos:** `BaseDocentes\respaldos` dentro de RECTORIA, que el usuario dice que se sincroniza con el Drive de la escuela (no verificado desde acá).
+- **Verificado desde SECRETARIA3 por red:** abre, respalda al abrir, lee/escribe SQLite en la red, genera 119 libros (tardó ~5 min, ~2,8 s cada uno), cierra y libera el bloqueo.
+- **Archivos en la carpeta:** BaseDocentes.exe, docentes.db, config.json, MANUAL.md, LEEME.txt, Listas guardadas, respaldos, plantillas_usuario.
+- La carpeta de prueba del Escritorio (`BaseDocentes prueba`) queda como estaba; se puede borrar.
+
+**Pendiente**
+- Probar desde SECRETARIA y SECRETARIA2 (alguien en cada PC) y el bloqueo de doble uso entre PCs.
+- Confirmar que el Drive sincroniza `respaldos` (mirar la carpeta en el Drive mañana).
+- Asignar escuela a los 29 docentes sin ella; completar 20 DNI; rehacer los cambios de estado reales (cuatro cambios de estado hechos al probar: una jubilación y tres bajas, si eran reales).
+- Horas Planta FINAL (horas por escuela, observaciones), ex-docentes de las listas e ingreso/baja deducidos de las listas.
+- Posible mejora: generar los libros en local y copiar a la red (tarda).

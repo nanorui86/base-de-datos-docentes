@@ -31,7 +31,7 @@
 </div>
 {% endif %}
 {% if filas %}
-<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" class="barra" data-ocupado="Generando un libro de asistencia por docente… puede tardar un minuto.">
+<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" class="barra" data-ocupado="Generando un libro de asistencia por docente… con la carpeta en red puede tardar varios minutos. No cierres esta ventana.">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if escuelas() | length > 1 %}
   <select name="institucion" aria-label="Escuela que figura"><option value="">Escuela de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select>
