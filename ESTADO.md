@@ -18,3 +18,24 @@
 - Confirmar formato exacto de planilla individual y libro de asistencia.
 - Cómo convertir a PDF (depende de que haya Word en las PCs).
 - Fecha de nacimiento: campo nuevo, hay que cargarla.
+
+## 2026-11-24 (tarde): app construida
+**Hecho**
+- Plan de 10 tareas ejecutado con TDD: 106 pruebas en verde. App `BaseDocentes.exe` (Python + Flask + SQLite) probada de punta a punta desde una carpeta limpia: abre, migra, emite constancias en Word y PDF, genera libros de asistencia, respalda, bloquea el doble uso y cierra limpio.
+- Interfaz en el formato Material índigo de las apps de la escuela (referencia: `libro-firmas/app.py`).
+- Datos reales migrados en una copia de prueba: 117 docentes importados de 118 filas (1 vacía); **19 sin DNI** (hay que completarlos).
+- Revisión final independiente (seguridad y pérdida de datos): 1 crítico y 9 importantes, todos corregidos en el código con test previo.
+
+**Decisiones**
+- DNI opcional (19 filas reales no lo tienen). `Tratamiento` del Access trae el nombre completo y se descarta.
+- Fecha obligatoria al cambiar de estado; cargar la fecha de ingreso actualiza el primer período.
+- Lock con latido de 60 s, caído a los 10 min; respaldo solo cuando la app abre de verdad, 3 por día durante 30 días.
+- Mapa de textos del ejemplo para convertir plantillas queda fuera del repo (llevaba datos reales).
+
+**Pendiente**
+- **Reescribir el historial de git** del commit `aa7a6` (contenía el nombre y DNI de una persona real en `scripts/preparar_plantilla.py` y tests). El árbol actual está limpio; el historial no. No hay remoto: hacerlo antes de cualquier push. Requiere aprobación.
+- Migrar la base real: correr `scripts/exportar_access.ps1` y `scripts/migrar_access.py` sobre `BaseDocentes\docentes.db` en la carpeta compartida, y completar los 19 DNI y las fechas de nacimiento.
+- Copiar `dist\BaseDocentes.exe` + `config.json` (con `carpeta_firmas`) a la carpeta compartida y probar con otra persona.
+- Cargar «Datos de la escuela» (región, CUE, distrito, nivel) en la app real.
+- Importar las listas viejas por año para reconstruir el historial.
+- Menores diferidos: orden de la ñ; restaurar las copias «antes-de-restaurar» desde la pantalla.
