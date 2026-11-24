@@ -15,13 +15,22 @@ def agregar_periodo(con, docente_id: int, desde: str | None,
 
 
 def activos_en(con, anio: int) -> list[sqlite3.Row]:
-    """Docentes con algún período activo que toque el año, ordenados por apellido."""
+    """Docentes que trabajaron en el año, ordenados por apellido.
+
+    Cuentan los períodos «activo» y «jubilado»: jubilarse no es dejar de trabajar (muchos
+    siguen dando clases). Solo una «baja» saca a alguien de las listas. Un jubilado sin
+    fecha de inicio empieza cuando terminó el período anterior."""
     filas = con.execute(
-        """SELECT DISTINCT d.* FROM docente d JOIN periodo p ON p.docente_id = d.id
-           WHERE p.estado = 'activo'
-             AND (p.desde IS NULL OR p.desde <= :fin)
-             AND ((p.hasta_desconocida = 0 AND (p.hasta IS NULL OR p.hasta >= :inicio))
-               OR (p.hasta_desconocida = 1 AND :corte >= :inicio))""",
+        """WITH trabajo AS (
+             SELECT p.docente_id, p.hasta, p.hasta_desconocida,
+                    COALESCE(p.desde, (SELECT q.desde FROM periodo q
+                                       WHERE q.docente_id = p.docente_id AND q.id < p.id
+                                       ORDER BY q.id DESC LIMIT 1)) AS desde
+             FROM periodo p WHERE p.estado IN ('activo', 'jubilado'))
+           SELECT DISTINCT d.* FROM docente d JOIN trabajo t ON t.docente_id = d.id
+           WHERE (t.desde IS NULL OR t.desde <= :fin)
+             AND ((t.hasta_desconocida = 0 AND (t.hasta IS NULL OR t.hasta >= :inicio))
+               OR (t.hasta_desconocida = 1 AND :corte >= :inicio))""",
         {"inicio": f"{anio}-01-01", "fin": f"{anio}-12-31",
          # fin sin fecha cargada: se lo cuenta hasta el año pasado, no en el actual
          "corte": f"{datetime.date.today().year - 1}-12-31"}).fetchall()

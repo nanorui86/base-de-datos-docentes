@@ -101,7 +101,7 @@ def cambiar_estado(con, id: int, estado: str, fecha: str | None,
         "INSERT INTO periodo (docente_id, desde, estado, motivo) VALUES (?, ?, ?, ?)",
         (id, fecha, estado, motivo))
     con.execute("UPDATE docente SET estado = ?, fecha_baja = ? WHERE id = ?",
-                (estado, None if estado == "activo" else fecha, id))
+                (estado, fecha if estado == "baja" else None, id))
     con.commit()
 
 
@@ -134,7 +134,7 @@ def completar_fecha(con, id: int, fecha: str) -> None:
         ultimo = con.execute("SELECT MAX(id) FROM periodo WHERE docente_id = ?",
                              (id,)).fetchone()[0]
         if siguiente["id"] == ultimo:
-            con.execute("UPDATE docente SET fecha_baja = ? WHERE id = ? AND estado != 'activo'",
+            con.execute("UPDATE docente SET fecha_baja = ? WHERE id = ? AND estado = 'baja'",
                         (fecha, id))
     con.commit()
 

@@ -34,14 +34,20 @@ Buscá a la persona: la lista se va filtrando mientras escribís (por apellido, 
 
 La **cohorte** es texto libre: escribí, por ejemplo, `SEGUNDA COHORTE`.
 
-### Dar de baja o jubilar
+### Jubilados y bajas
+Son dos cosas distintas:
+
+- **Jubilado:** la persona se jubiló, pero **puede seguir trabajando**. Sigue figurando en las listas y en las constancias.
+- **Baja:** dejó de trabajar en la escuela. Desde la fecha de la baja ya no figura en las listas de los años siguientes, pero **sigue en la base** con todo su historial.
+
+Para cambiarlo:
 1. Abrí la ficha del docente.
-2. En **Cambiar estado**, elegí *Baja* o *Jubilado*, poné desde qué día y, si querés, el motivo.
+2. En **Cambiar estado**, elegí *Jubilado* o *Baja*, poné desde qué día y, si querés, el motivo.
 3. Tocá **Cambiar estado**.
 
-**Si no tenés la fecha:** dejala vacía. El estado se guarda igual y en la lista de docentes aparece una marca amarilla «Fecha pendiente». Mientras tanto la persona figura en las listas de los años anteriores y no en la del año actual. Cuando consigas la fecha, abrí su ficha, escribila en el aviso amarillo y tocá **Cargar la fecha**: el historial queda completo.
+Si un jubilado deja de trabajar más adelante, pasalo a *Baja* con la fecha. Si alguien vuelve, cambiale el estado a *Activo* con la fecha de regreso.
 
-La persona deja de figurar en las listas de los años siguientes, pero **sigue en la base** con todo su historial. Si vuelve a trabajar, cambiale el estado a *Activo* con la fecha de regreso.
+**Si no tenés la fecha:** dejala vacía. El estado se guarda igual y en la lista aparece una marca amarilla «Fecha pendiente». Cuando consigas la fecha, abrí su ficha, escribila en el aviso amarillo y tocá **Cargar la fecha**. Para una *Baja* sin fecha, mientras tanto la persona figura en los años anteriores y no en el actual.
 
 ### Ver quién trabajó en un año
 En **Lista por año** elegí el año con las flechas. Podés bajarla en Word o en Excel.

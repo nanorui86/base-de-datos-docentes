@@ -93,9 +93,9 @@ def test_fecha_anterior_al_periodo_abierto_se_rechaza(con):
         docentes.cambiar_estado(con, i, "baja", "2019-01-01")
 
 
-def test_jubilado_deja_de_figurar_en_anios_posteriores(con):
+def test_baja_deja_de_figurar_en_anios_posteriores(con):
     i = docentes.crear(con, "Pérez", "Ana", "1")
-    docentes.cambiar_estado(con, i, "jubilado", "2026-03-01")
+    docentes.cambiar_estado(con, i, "baja", "2026-03-01")
     assert historial.activos_en(con, 2030) == []
 
 

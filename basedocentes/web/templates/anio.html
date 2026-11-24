@@ -42,7 +42,7 @@
 <div class="tarjeta">
   {% if filas %}
   <table class="tabla"><thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th></tr></thead><tbody>
-  {% for f in filas %}<tr><td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a></td><td class="num">{{ f['dni'] | dni }}</td><td>{{ f['cohorte'] }}</td></tr>{% endfor %}
+  {% for f in filas %}<tr><td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a>{% if f['estado'] == 'jubilado' %} <span class="insignia jubilado">Jubilado</span>{% endif %}</td><td class="num">{{ f['dni'] | dni }}</td><td>{{ f['cohorte'] }}</td></tr>{% endfor %}
   </tbody></table>
   {% else %}<div class="vacio">No hay docentes en actividad en {{ anio }}.</div>{% endif %}
 </div>

@@ -12,12 +12,18 @@ def apellidos(filas):
     return [f["apellido"] for f in filas]
 
 
-def test_jubilado_2026_figura_en_2025_no_en_2027(con):
+def test_baja_2026_figura_en_2025_no_en_2027(con):
     i = docentes.crear(con, "Pérez", "Ana", "1", fecha_ingreso="2010-03-01")
-    docentes.cambiar_estado(con, i, "jubilado", "2026-03-01")
+    docentes.cambiar_estado(con, i, "baja", "2026-03-01")
     assert apellidos(historial.activos_en(con, 2025)) == ["Pérez"]
     assert apellidos(historial.activos_en(con, 2026)) == ["Pérez"]
     assert historial.activos_en(con, 2027) == []
+
+
+def test_jubilado_2026_sigue_figurando_en_2027(con):
+    i = docentes.crear(con, "Pérez", "Ana", "1", fecha_ingreso="2010-03-01")
+    docentes.cambiar_estado(con, i, "jubilado", "2026-03-01")
+    assert apellidos(historial.activos_en(con, 2027)) == ["Pérez"]
 
 
 def test_sin_fecha_de_ingreso_cuenta_como_activo(con):

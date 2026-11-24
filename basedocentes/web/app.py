@@ -8,7 +8,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
-import subprocess
+import threading
 from pathlib import Path
 
 import markdown
@@ -18,7 +18,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request,
 from openpyxl import Workbook
 
 from .. import (db, docentes, documentos, eventos, historial, importar_listas,
-                instituciones, planillas as libros, respaldo)
+                instituciones, planillas as libros, respaldo, ventanas)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
@@ -61,9 +61,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     LOCALES = {"127.0.0.1", "localhost"}
     config.setdefault("listas", os.path.join(os.path.dirname(config["salida"]),
                                              "Listas guardadas"))
-    # explorer.exe trae la ventana al frente (os.startfile la deja detrás del navegador)
-    app.config["ABRIR"] = ((lambda ruta: subprocess.Popen(["explorer.exe", ruta]))
-                           if os.name == "nt" else None)
+    # La carpeta se abre en segundo plano (esperar su ventana tarda) y se trae al frente.
+    app.config["ABRIR"] = ((lambda ruta: threading.Thread(
+        target=ventanas.abrir_carpeta, args=(ruta,), daemon=True).start())
+        if os.name == "nt" else None)
     for clave in CARPETAS:
         os.makedirs(config[clave], exist_ok=True)
     db.conectar(ruta_db).close()  # crea el esquema si hace falta
@@ -205,10 +206,13 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                                     request.form.get("motivo", "").strip())
             if request.form.get("fecha"):
                 flash("Estado actualizado. El historial quedó guardado.", "ok")
-            else:
+            elif request.form.get("estado") == "baja":
                 flash("Estado actualizado sin fecha. Cuando la tengas, cargala en la ficha "
                       "(aviso amarillo): hasta entonces figura en los años anteriores y no "
                       "en el actual.", "ok")
+            else:
+                flash("Estado actualizado sin fecha. Cuando la tengas, cargala en la ficha "
+                      "(aviso amarillo). Sigue figurando en las listas.", "ok")
         except (ValueError, KeyError) as e:
             flash(str(e), "error")
         return redirect(url_for("docente", id=id))

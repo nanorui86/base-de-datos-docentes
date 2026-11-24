@@ -35,19 +35,43 @@ def test_cambiar_estado_sin_fecha_se_permite(con):
     assert d["estado"] == "jubilado" and d["fecha_baja"] is None
 
 
-def test_jubilado_sin_fecha_figura_en_el_pasado_pero_no_en_el_anio_actual(con):
-    docentes.cambiar_estado(con, 1, "jubilado", None, "")
+def test_baja_sin_fecha_figura_en_el_pasado_pero_no_en_el_anio_actual(con):
+    docentes.cambiar_estado(con, 1, "baja", None, "")
     a = anios(con, 1)
     assert 2015 in a and HOY.year - 1 in a and HOY.year not in a
 
 
-def test_fecha_pendiente_se_lista_y_se_completa(con):
+def test_jubilado_sigue_en_las_listas_porque_puede_seguir_trabajando(con):
+    docentes.cambiar_estado(con, 1, "jubilado", "2022-05-01", "")
+    assert anios(con, 1) == set(range(2015, HOY.year + 1))
+    assert docentes.obtener(con, 1)["fecha_baja"] is None  # jubilarse no es una baja
+
+
+def test_jubilado_sin_fecha_tambien_sigue_en_las_listas(con):
     docentes.cambiar_estado(con, 1, "jubilado", None, "")
+    assert anios(con, 1) == set(range(2015, HOY.year + 1))
+    assert docentes.con_fecha_pendiente(con) == {1}
+
+
+def test_jubilado_sin_fecha_no_aparece_antes_de_su_ingreso(con):
+    i = docentes.crear(con, "Sosa", "Eva", "2", fecha_ingreso="2020-03-01")
+    docentes.cambiar_estado(con, i, "jubilado", None, "")
+    assert min(anios(con, i)) == 2020
+
+
+def test_jubilado_que_despues_se_da_de_baja_deja_de_figurar(con):
+    docentes.cambiar_estado(con, 1, "jubilado", "2022-05-01", "")
+    docentes.cambiar_estado(con, 1, "baja", "2024-12-31", "")
+    assert anios(con, 1) == set(range(2015, 2025))
+    assert docentes.obtener(con, 1)["fecha_baja"] == "2024-12-31"
+
+
+def test_fecha_pendiente_se_lista_y_se_completa(con):
+    docentes.cambiar_estado(con, 1, "baja", None, "")
     assert docentes.con_fecha_pendiente(con) == {1}
     docentes.completar_fecha(con, 1, "2022-05-01")
     assert docentes.con_fecha_pendiente(con) == set()
-    d = docentes.obtener(con, 1)
-    assert d["fecha_baja"] == "2022-05-01"
+    assert docentes.obtener(con, 1)["fecha_baja"] == "2022-05-01"
     assert anios(con, 1) == set(range(2015, 2023))
 
 

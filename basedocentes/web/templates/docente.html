@@ -40,7 +40,7 @@
   <form method="post" action="{{ url_for('docente_fecha', id=id) }}" class="tarjeta aviso-tarjeta">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <h2>Falta la fecha del último cambio de estado</h2>
-    <p class="pequeno">Hasta que la cargues, figura en las listas de los años anteriores pero no en la del año actual.</p>
+    <p class="pequeno">{% if d['estado'] == 'baja' %}Hasta que la cargues, figura en las listas de los años anteriores pero no en la del año actual.{% else %}Solo queda anotada en el historial; no cambia en qué listas figura.{% endif %}</p>
     <label for="fecha_pendiente">¿Desde qué día?</label><input type="date" id="fecha_pendiente" name="fecha" required>
     <div class="acciones"><button class="btn primario" type="submit">Cargar la fecha</button></div>
   </form>
@@ -49,6 +49,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <h2>Cambiar estado</h2>
     <p class="tenue pequeno">Nadie se borra: al cambiar el estado queda anotado en el historial.</p>
+    <p class="pequeno"><strong>Jubilado:</strong> se jubiló pero puede seguir trabajando; sigue en las listas.<br><strong>Baja:</strong> dejó de trabajar en la escuela; sale de las listas desde esa fecha.</p>
     <label for="estado">Nuevo estado</label>
     <select id="estado" name="estado">{% for k, t in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if k == d['estado'] }}>{{ t }}</option>{% endfor %}</select>
     <label for="fecha" style="margin-top:12px">Desde el día (opcional)</label><input type="date" id="fecha" name="fecha">
