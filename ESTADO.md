@@ -60,3 +60,21 @@
 - Asignar escuela a los 30 docentes sin ella (en la ficha de cada uno).
 - Reordenar la `docentes.db` real: migrar a la carpeta compartida con el `.exe` nuevo.
 - Lo de la sesión anterior (completar DNI, importar listas por año, probar con otra persona).
+
+## 2026-11-24 (noche, 2): segundo ajuste con datos reales
+**Hecho** (149 pruebas en verde, `.exe` reconstruido, base de prueba actualizada)
+- **Estado sin fecha:** se puede pasar a Jubilado/Baja sin fecha; queda «Fecha pendiente» (marca en la lista y aviso en la ficha para cargarla después). Mientras falta, figura en los años anteriores y no en el actual.
+- **Turno:** la plantilla ya lo tenía; no salía porque ningún docente lo tiene cargado. Ahora se puede escribir al emitir (vale para todas) y la ficha lo ofrece con sugerencias.
+- **Formato:** Solo Word / Solo PDF / Word y PDF.
+- **Abrir carpeta:** ahora con `explorer.exe` (antes `startfile`, que no traía la ventana al frente). Sin verificar el foco en la PC del usuario.
+- **Varias PCs:** pantalla Carpetas explica cómo y avisa si una ruta empieza con letra de unidad o si el programa está en un disco local. Sección nueva en el MANUAL.
+- **Archivos que faltaban:** `LISTA DE PERSONAL 2026.doc` y `Horas Planta FINAL.xlsx` (una hoja por año 2021–2026) cargados en la base de prueba; el importador ahora acepta Excel con una hoja por año. Copias en `Listas guardadas`.
+
+**Hallazgos**
+- Las listas traen personas que no están en el Access (2026: 15; 2021: 44) porque el Access solo tiene personal actual. Para un registro histórico completo hay que cargarlas (por ejemplo, como «Baja» sin DNI).
+- «Aplicar» una lista solo agrega períodos a quien no era activo ese año; como los docentes sin fecha de ingreso cuentan activos en todos los años, la lista por año todavía no refleja la realidad. Falta reconstruir ingreso/baja a partir de las listas (primer y último año en que aparece cada docente).
+- `Horas Planta FINAL` tiene además horas por escuela (4991/4258) y observaciones («JUBILADO», «MONOTRIB»); no se importan las horas.
+
+**Pendiente**
+- Decidir dónde instalar (recomendado: carpeta compartida en `\SECRETARIA`, respaldos en otra PC o Drive) y qué hacer con la carpeta de listas / Drive.
+- Cargar ex-docentes desde las listas y reconstruir ingreso/baja.
