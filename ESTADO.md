@@ -78,3 +78,8 @@
 **Pendiente**
 - Decidir dónde instalar (recomendado: carpeta compartida en `\SECRETARIA`, respaldos en otra PC o Drive) y qué hacer con la carpeta de listas / Drive.
 - Cargar ex-docentes desde las listas y reconstruir ingreso/baja.
+
+## 2026-11-24 (noche, 3): jubilados y foco
+- **Regla de jubilados (decisión del usuario):** Jubilado no es Baja. Un jubilado puede seguir trabajando y sigue en las listas y constancias; solo una Baja saca a alguien de las listas. `fecha_baja` ahora se llena solo con Baja. Si un jubilado deja de trabajar, se lo pasa a Baja.
+- **Foco de la carpeta:** `basedocentes/ventanas.py` restaura la ventana, simula Alt y acopla el hilo de entrada para traerla al frente. Probado en la PC de desarrollo con el navegador al frente, también con la ventana minimizada, y desde el `.exe`. 154 pruebas en verde.
+- **Orden acordado con el usuario:** 1) corregir errores, 2) instalación en el resto de las PCs (SECRETARIA, SECRETARIA2, SECRETARIA3), 3) Horas Planta FINAL.
