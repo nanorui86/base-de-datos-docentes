@@ -1,0 +1,21 @@
+# Datos personales: nunca al repositorio
+*.db
+*.db-journal
+*.mdb
+*.accdb
+backups/
+salida/
+Planillas */
+Constancias */
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.spec.bak
+.pytest_cache/
+
+# Word: archivos de bloqueo
+~$*
