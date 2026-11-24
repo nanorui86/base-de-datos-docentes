@@ -26,7 +26,11 @@
     <a href="{{ destino }}" class="{{ 'activa' if endpoint == clave or (clave == 'lista' and endpoint in ('docente', 'docente_nuevo')) or (clave == 'eventos_lista' and endpoint == 'evento') }}">{{ icono(ic) }}{{ texto }}</a>
     {% endfor %}
   </nav>
-  <div class="pie-lateral">Se guarda sola en cada cambio</div>
+  <form method="post" action="{{ url_for('salir') }}" class="pie-lateral">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="salir">Cerrar la app</button>
+    <span>Se guarda sola en cada cambio</span>
+  </form>
 </aside>
 <main>
   {% with mensajes = get_flashed_messages(with_categories=true) %}

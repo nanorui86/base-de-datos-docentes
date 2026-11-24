@@ -191,3 +191,21 @@ def test_importar_lista_aplicar_suma_el_anio(cli):
 def test_importar_token_invalido_se_rechaza(cli):
     r = cli.post("/importar/aplicar", {"token": "../../x", "anio": "2010"})
     assert r.status_code == 400
+
+
+def test_cerrar_la_app_llama_al_apagado(entorno):
+    app, _, _ = entorno
+    llamadas = []
+    app.config["APAGAR"] = lambda: llamadas.append(1)
+    c = Cliente(app)
+    r = c.post("/salir")
+    assert r.status_code == 200 and llamadas == [1]
+
+
+def test_cerrar_la_app_llama_al_apagado(entorno):
+    app, _, _ = entorno
+    llamadas = []
+    app.config["APAGAR"] = lambda: llamadas.append(1)
+    c = Cliente(app)
+    r = c.post("/salir")
+    assert r.status_code == 200 and llamadas == [1]

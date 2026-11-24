@@ -418,6 +418,17 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             flash(str(e), "error")
         return redirect(url_for("respaldos"))
 
+    # ---------- Cerrar ----------
+    @app.post("/salir")
+    def salir():
+        apagar = app.config.get("APAGAR")
+        if apagar:
+            apagar()
+        return render_template(
+            "error.html", titulo="Listo, la app se cerró",
+            mensaje="Ya podés cerrar esta pestaña. Para volver a usarla, abrí "
+                    "BaseDocentes de nuevo."), 200
+
     # ---------- Ayuda ----------
     @app.get("/ayuda")
     def ayuda():

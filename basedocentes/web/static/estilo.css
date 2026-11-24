@@ -27,7 +27,11 @@ a:hover { text-decoration: underline; }
 .lateral nav a:hover { background: var(--lateral-hover); }
 .lateral nav a.activa { background: var(--lateral-sel); font-weight: 600; }
 .lateral svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
-.pie-lateral { padding: 14px 20px; font-size: .78rem; opacity: .75; }
+.pie-lateral { padding: 14px 20px; font-size: .78rem; display: grid; gap: 8px; margin: 0; }
+.pie-lateral span { opacity: .75; }
+.salir { font: inherit; font-weight: 600; color: #fff; background: transparent;
+  border: 1px solid rgba(255,255,255,.6); border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+.salir:hover { background: var(--lateral-hover); }
 
 /* Contenido */
 main { flex: 1; min-width: 0; padding: 28px 36px 48px; max-width: 1100px; }

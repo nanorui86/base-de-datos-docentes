@@ -20,3 +20,9 @@ dist/
 # Word: archivos de bloqueo
 ~$*
 .superpowers/
+
+# Datos locales de desarrollo
+datos_locales/
+
+# Datos locales de desarrollo
+datos_locales/
