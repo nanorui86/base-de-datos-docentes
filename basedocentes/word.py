@@ -18,6 +18,7 @@ def con_documento(ruta: str, accion, intentos: int = 3):
         try:
             word.Visible = False
             word.DisplayAlerts = 0
+            word.AutomationSecurity = 3  # msoAutomationSecurityForceDisable: sin macros
             doc = word.Documents.Open(os.path.abspath(ruta), ReadOnly=True)
             return accion(doc)
         except pywintypes.com_error:

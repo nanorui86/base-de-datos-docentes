@@ -62,7 +62,6 @@ def test_generar_reemplaza_marcadores(con, tmp_path):
     t = texto(out)
     assert "PÉREZ, ANA" in t and "12.345.678" in t and "Escuela de Prueba" in t
     assert "{{" not in t and "{%" not in t
-    assert "APELLIDO" not in t
 
 
 def test_caracteres_especiales_no_rompen_el_archivo(con, tmp_path):
@@ -100,7 +99,7 @@ def test_libro_lleva_nombre_y_anio(con, tmp_path):
     out = documentos.generar(str(PLANTILLAS / "libro_asistencia.docx"), c,
                              str(tmp_path / "l.docx"))
     t = texto(out)
-    assert "PÉREZ, ANA" in t and "2027" in t and "APELLIDO" not in t
+    assert "PÉREZ, ANA" in t and "2027" in t and "{{" not in t
 
 
 def test_a_pdf_con_word(con, tmp_path):

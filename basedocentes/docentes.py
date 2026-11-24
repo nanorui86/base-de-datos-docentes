@@ -73,6 +73,10 @@ def actualizar(con, id: int, **campos) -> None:
         con.execute(f"UPDATE docente SET {', '.join(sets)} WHERE id = ?", valores)
     except sqlite3.IntegrityError:
         raise ValueError(f"Ya existe un docente con el DNI {campos['dni']}.") from None
+    if "fecha_ingreso" in campos:  # el primer período de actividad empieza ese día
+        con.execute(
+            "UPDATE periodo SET desde = ? WHERE id = (SELECT MIN(id) FROM periodo "
+            "WHERE docente_id = ? AND estado = 'activo')", (campos["fecha_ingreso"], id))
     con.commit()
 
 
@@ -81,6 +85,14 @@ def cambiar_estado(con, id: int, estado: str, fecha: str | None,
     if estado not in ESTADOS:
         raise ValueError(f"El estado «{estado}» no es válido. Usá: {', '.join(ESTADOS)}.")
     obtener(con, id)
+    if not fecha:
+        raise ValueError("Falta la fecha del cambio de estado.")
+    abierto = con.execute(
+        "SELECT desde FROM periodo WHERE docente_id = ? AND hasta IS NULL "
+        "ORDER BY id DESC LIMIT 1", (id,)).fetchone()
+    if abierto and abierto["desde"] and fecha < abierto["desde"]:
+        raise ValueError(
+            f"La fecha es anterior al inicio del período actual ({abierto['desde']}).")
     con.execute("UPDATE periodo SET hasta = ? WHERE docente_id = ? AND hasta IS NULL",
                 (fecha, id))
     con.execute(

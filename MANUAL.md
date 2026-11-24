@@ -14,7 +14,7 @@ Un programa que guarda a **todos** los docentes de la escuela: los que están, l
 
 Si te aparece un cartel de Windows que pide permiso, elegí «Más información» y luego «Ejecutar de todas formas».
 
-**Una persona a la vez.** Si otra PC la tiene abierta, el programa avisa y no abre, para que no se pisen los cambios. Si alguien la cerró mal (se cortó la luz, por ejemplo), esperá 10 minutos y probá de nuevo.
+**Una persona a la vez.** Si otra PC la tiene abierta, el programa avisa y no abre, para que no se pisen los cambios. Mientras la app esté abierta en una PC, esa PC la sigue marcando como en uso, **aunque se haya cerrado la pestaña del navegador**: hay que usar **Cerrar la app** (o abrirla de nuevo en esa misma PC y cerrarla bien). Solo si la PC se apagó o se cortó la luz, el aviso desaparece solo a los 10 minutos.
 
 ## Cómo cerrarla
 
@@ -43,6 +43,9 @@ La persona deja de figurar en las listas de los años siguientes, pero **sigue e
 
 ### Ver quién trabajó en un año
 En **Lista por año** elegí el año con las flechas. Podés bajarla en Word o en Excel.
+
+### Libro de asistencia de cada docente
+En **Lista por año**, tocá **Generar el libro de asistencia de cada docente**. Se crea un Word por cada docente en actividad ese año, en la carpeta `Documentos\Planillas AAAA`, con el nombre `APELLIDO, Nombre.docx`. Si un archivo estaba abierto en Word, la pantalla lo avisa: cerralo y generá de nuevo.
 
 ## Constancias de una jornada
 
@@ -98,7 +101,9 @@ Es un archivo de texto con las carpetas que usa el programa. Lo más importante 
 
 | Qué pasa | Qué hacer |
 |---|---|
-| «La app está abierta en otra PC» | Pedile a esa persona que la cierre con **Cerrar la app**. Si no hay nadie, esperá 10 minutos. |
+| «La app está abierta en otra PC» | Pedile a esa persona que la cierre con **Cerrar la app**. Si esa PC se apagó, esperá 10 minutos. |
+| «La base de docentes está en uso» | Otra persona o programa la está usando justo ahora. No se tocó nada: probá de nuevo en unos minutos. |
+| «No se pudo leer config.json» | Revisá las rutas: cada barra `\` se escribe doble `\\`, y los textos van entre comillas. |
 | «La base de docentes está dañada» | No se tocó nada. Abrí la carpeta `respaldos`, copiá el archivo más reciente a la carpeta `BaseDocentes` y renombralo `docentes.db` (antes guardá el dañado aparte). |
 | Una constancia no se crea | Seguramente el archivo está abierto en Word. Cerralo y emití de nuevo. |
 | No aparecen las firmas | Revisá `carpeta_firmas` en `config.json` y que tengas acceso a esa carpeta de red. |

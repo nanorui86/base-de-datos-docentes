@@ -14,7 +14,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request,
 from openpyxl import Workbook
 
 from .. import (db, docentes, documentos, eventos, historial, importar_listas,
-                respaldo)
+                planillas as libros, respaldo)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
@@ -33,19 +33,38 @@ CAMPOS_FORM = ["apellido", "nombre", "tratamiento", "dni", "cohorte", "email",
 
 
 def _nombre_seguro(nombre: str) -> str:
-    return re.sub(r"[^\w .,()-]", "", nombre, flags=re.UNICODE).strip() or "archivo"
+    """Nombre de carpeta o archivo sin caracteres raros, sin puntos solos ni al borde."""
+    limpio = re.sub(r"[^\w .,()-]", "", nombre, flags=re.UNICODE).strip(" .")
+    return limpio or "archivo"
+
+
+def _celda(valor):
+    """Un texto que empieza con = + - @ se tomaría como fórmula en Excel."""
+    if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@"):
+        return "'" + valor
+    return valor
 
 
 def crear_app(ruta_db: str, config: dict) -> Flask:
     app = Flask(__name__)
     app.secret_key = secrets.token_hex(32)
+    app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+    LOCALES = {"127.0.0.1", "localhost"}
     for clave in ("salida", "respaldos", "plantillas"):
         os.makedirs(config[clave], exist_ok=True)
     db.conectar(ruta_db).close()  # crea el esquema si hace falta
+    carpeta_importar = os.path.join(config["salida"], "_importar")
+    if os.path.isdir(carpeta_importar):  # listas subidas y nunca aplicadas
+        for f in os.listdir(carpeta_importar):
+            try:
+                os.remove(os.path.join(carpeta_importar, f))
+            except OSError:
+                pass
 
     def con() -> sqlite3.Connection:
         if "con" not in g:
-            g.con = db.conectar(ruta_db)
+            g.con = db.conectar(ruta_db, inicializar=False)
         return g.con
 
     @app.teardown_appcontext
@@ -56,6 +75,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.before_request
     def proteger():
+        # Solo se atiende a quien entra por 127.0.0.1 o localhost: una página ajena que
+        # apunte su dominio a esta PC (DNS rebinding) llega con otro nombre de host.
+        if request.host.split(":")[0].lower() not in LOCALES:
+            abort(400, "Esta app solo se abre desde la misma PC.")
         if "csrf" not in session:
             session["csrf"] = secrets.token_hex(16)
         if request.method == "POST" and request.form.get("csrf") != session["csrf"]:
@@ -163,8 +186,16 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     # ---------- Listas por año ----------
     @app.get("/anio/<int:anio>")
     def anio(anio):
-        return render_template("anio.html", anio=anio,
+        return render_template("anio.html", anio=anio, resultado=None,
                                filas=historial.activos_en(con(), anio))
+
+    @app.post("/anio/<int:anio>/libros")
+    def anio_libros(anio):
+        carpeta = os.path.join(config["salida"], f"Planillas {anio}")
+        r = libros.generar_libros(con(), anio, carpeta)
+        return render_template("anio.html", anio=anio, filas=historial.activos_en(con(), anio),
+                               resultado={"carpeta": carpeta, "generados": r.generados,
+                                          "fallidos": r.fallidos})
 
     @app.get("/anio/<int:anio>.xlsx")
     def anio_xlsx(anio):
@@ -173,8 +204,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         ws.title = f"Personal {anio}"
         ws.append(["Apellido y nombre", "DNI", "Cohorte", "Email", "Cargo"])
         for f in historial.activos_en(con(), anio):
-            ws.append([f"{f['apellido']}, {f['nombre']}", documentos._formatear_dni(f["dni"]),
-                       f["cohorte"], f["email"], f["cargo"]])
+            ws.append([_celda(x) for x in (
+                f"{f['apellido']}, {f['nombre']}", documentos._formatear_dni(f["dni"]),
+                f["cohorte"], f["email"], f["cargo"])])
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
@@ -297,6 +329,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             cabecera = archivo.stream.read(4) if archivo else b""
             if archivo:
                 archivo.stream.seek(0)
+            if request.form.get("tipo", "constancia") not in ("constancia", "lista", "otro"):
+                abort(400, "Ese tipo de plantilla no existe.")
             if not nombre or not archivo or not archivo.filename.lower().endswith(".docx") \
                     or cabecera != b"PK\x03\x04":
                 flash("Elegí un archivo Word (.docx) y escribile un nombre.", "error")
@@ -313,8 +347,6 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                                marcadores=MARCADORES)
 
     # ---------- Importar listas viejas ----------
-    carpeta_importar = os.path.join(config["salida"], "_importar")
-
     @app.route("/importar", methods=["GET", "POST"])
     def importar():
         resumen = token = None
@@ -333,8 +365,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 try:
                     resumen = importar_listas.reconstruir_historial(
                         con(), int(anio_lista), importar_listas.leer_lista(ruta))
-                except ValueError as e:
-                    flash(str(e), "error")
+                except Exception as e:  # noqa: BLE001 - archivo ilegible, Word caído, etc.
+                    detalle = str(e) if isinstance(e, ValueError) else \
+                        "Revisá que el archivo no esté dañado ni protegido con contraseña."
+                    flash(f"No se pudo leer ese archivo. {detalle}", "error")
                     os.remove(ruta)
                     token = None
         return render_template("importar.html", resumen=resumen, token=token,
@@ -351,9 +385,14 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         if not candidatos:
             abort(400, "Ese archivo ya no está disponible. Subilo de nuevo.")
         ruta = os.path.join(carpeta_importar, candidatos[0])
-        r = importar_listas.reconstruir_historial(
-            con(), int(anio_lista), importar_listas.leer_lista(ruta), aplicar=True)
-        os.remove(ruta)
+        try:
+            r = importar_listas.reconstruir_historial(
+                con(), int(anio_lista), importar_listas.leer_lista(ruta), aplicar=True)
+        except Exception:  # noqa: BLE001
+            flash("No se pudo aplicar la lista. No se cambió nada.", "error")
+            return redirect(url_for("importar"))
+        finally:
+            os.remove(ruta)
         flash(f"Listo: {r['coinciden']} docentes figuran ahora en {anio_lista}.", "ok")
         return redirect(url_for("anio", anio=int(anio_lista)))
 
@@ -441,6 +480,13 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     @app.errorhandler(400)
     def error_400(e):
         return render_template("error.html", mensaje=e.description), 400
+
+    @app.errorhandler(500)
+    def error_500(_e):
+        return render_template(
+            "error.html",
+            mensaje="Algo falló dentro del programa. No se perdió ningún dato ya guardado. "
+                    "Probá de nuevo; si sigue pasando, avisá a quien mantiene la base."), 500
 
     @app.errorhandler(404)
     def error_404(_e):

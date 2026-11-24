@@ -1,35 +1,27 @@
 """Convierte un Word de ejemplo en plantilla con marcadores {{ }} (usa Word por COM).
 
-Uso: python scripts/preparar_plantilla.py <constancia|libro> <entrada.doc|docx> <salida.docx>
+Uso: python scripts/preparar_plantilla.py <constancia|libro> <entrada.doc|docx> <salida.docx> <mapa.json>
 
-Quita los datos de ejemplo de la persona: la plantilla resultante no lleva datos reales.
-La constancia es un formulario con cuadros de texto; cada cuadro se reconoce por el
-texto que traía el ejemplo. El libro trae el nombre y el año como campos de combinar.
+El mapa dice qué texto del ejemplo se reemplaza por qué marcador. Es un JSON como
+
+    {"Texto de ejemplo": "{{ marcador }}", "Otro texto": "{{ otro }}"}
+
+Los textos de ejemplo suelen ser datos reales de una persona o de la escuela: por eso el
+mapa NO se guarda en el repositorio (se arma a mano para cada conversión) y la plantilla
+resultante no lleva ningún dato real. En la constancia, cada cuadro de texto se reconoce
+por su texto completo; en el libro se busca el texto en el cuerpo del documento.
+Marcadores usados: nombre_completo, dni, cargo, turno, cohorte, escuela, cue, distrito,
+region, nivel, jornada, dia, mes, anio, horas (la constancia agrega además {{ firma }}).
 """
+import json
 import sys
 from pathlib import Path
 
 import win32com.client
 
-CONSTANCIA = {
-    "7": "{{ region }}",
-    "DISTRITO DE EJEMPLO": "{{ distrito }}",
-    "ESCUELA DE EJEMPLO": "{{ escuela }}",
-    "0600000-00": "{{ cue }}",
-    "SECUNDARIA": "{{ nivel }}",
-    "APELLIDO, NOMBRE": "{{ nombre_completo }}",
-    "12.345.678": "{{ dni }}",
-    "PRECEPTOR": "{{ cargo }}",
-    "MAÑANA": "{{ turno }}",
-    "SEGUNDA COHORTE": "{{ cohorte }}",
-    "DE LA PRIMERA JORNADA DE NOVIEMBRE": "{{ jornada }}",
-    "24": "{{ dia }}",
-    "NOVIEMBRE": "{{ mes }}",
-    "2026": "{{ anio }}",
-    "4": "{{ horas }}",
-}
-LIBRO = {"APELLIDO, NOMBRE": "{{ nombre_completo }}", "2026": "{{ anio }}"}
-MAPAS = {"constancia": CONSTANCIA, "libro": LIBRO}
+def cargar_mapa(ruta: str) -> dict:
+    with open(ruta, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def _rangos(doc):
@@ -43,8 +35,7 @@ def _rangos(doc):
             continue
 
 
-def preparar(tipo: str, entrada: str, salida: str) -> list[str]:
-    mapa = MAPAS[tipo]
+def preparar(tipo: str, entrada: str, salida: str, mapa: dict) -> list[str]:
     word = win32com.client.DispatchEx("Word.Application")
     word.Visible = False
     word.DisplayAlerts = 0
@@ -79,5 +70,5 @@ def preparar(tipo: str, entrada: str, salida: str) -> list[str]:
 
 
 if __name__ == "__main__":
-    for linea in preparar(*sys.argv[1:4]):
+    for linea in preparar(sys.argv[1], sys.argv[2], sys.argv[3], cargar_mapa(sys.argv[4])):
         print(linea)

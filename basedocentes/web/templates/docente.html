@@ -34,13 +34,13 @@
 </form>
 {% if not nuevo %}
 <div>
-  <form method="post" action="{{ url_for('docente_estado', id=id) }}" class="tarjeta">
+  <form method="post" action="{{ url_for('docente_estado', id=id) }}" class="tarjeta" onsubmit="return confirm('¿Cambiar el estado de este docente? Queda anotado en el historial.')">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <h2>Cambiar estado</h2>
     <p class="tenue pequeno">Nadie se borra: al cambiar el estado queda anotado en el historial.</p>
     <label for="estado">Nuevo estado</label>
     <select id="estado" name="estado">{% for k, t in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if k == d['estado'] }}>{{ t }}</option>{% endfor %}</select>
-    <label for="fecha" style="margin-top:12px">Desde el día</label><input type="date" id="fecha" name="fecha">
+    <label for="fecha" style="margin-top:12px">Desde el día</label><input type="date" id="fecha" name="fecha" required>
     <label for="motivo" style="margin-top:12px">Motivo (opcional)</label><input type="text" id="motivo" name="motivo" placeholder="Ej.: jubilación ordinaria">
     <div class="acciones"><button class="btn" type="submit">Cambiar estado</button></div>
   </form>

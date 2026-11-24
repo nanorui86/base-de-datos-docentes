@@ -9,6 +9,20 @@
   <a class="btn primario" href="{{ url_for('anio_xlsx', anio=anio) }}">Bajar en Excel</a>
 </div>
 <p class="tenue">Docentes que estuvieron en actividad durante {{ anio }}, según sus fechas de ingreso y baja.</p>
+{% if resultado %}
+<div class="tarjeta">
+  <h2>{{ resultado.generados | length }} libros de asistencia listos</h2>
+  <p class="tenue pequeno">Carpeta: <code>{{ resultado.carpeta }}</code></p>
+  {% if resultado.fallidos %}<div class="mensaje error"><strong>No se pudieron generar:</strong><ul>{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Cerrá esos archivos en Word y volvé a generar.</div>{% endif %}
+  <ul>{% for r in resultado.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if filas %}
+<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" class="barra">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="btn" type="submit">Generar el libro de asistencia de cada docente ({{ filas | length }})</button>
+</form>
+{% endif %}
 <div class="tarjeta">
   {% if filas %}
   <table class="tabla"><thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th></tr></thead><tbody>

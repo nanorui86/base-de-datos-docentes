@@ -32,6 +32,10 @@ def importar_filas(con, filas: list[dict]) -> dict:
             omitidos.append("(fila vacía)")
             continue
         if not docentes.normalizar_dni(v["dni"]):
+            if con.execute("SELECT 1 FROM docente WHERE dni IS NULL AND busqueda = ?",
+                           (sin_tildes(f"{v['apellido']} {v['nombre']} "),)).fetchone():
+                existentes += 1  # ya se importó antes: no se duplica
+                continue
             sin_dni.append(etiqueta)
         if not institucion_cargada:
             datos = {d: _texto(f.get(o)) for o, d in INSTITUCION.items()}

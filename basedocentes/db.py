@@ -84,10 +84,13 @@ def sin_tildes(texto: str) -> str:
     return "".join(c for c in nfd if unicodedata.category(c) != "Mn").lower()
 
 
-def conectar(ruta: str) -> sqlite3.Connection:
+def conectar(ruta: str, inicializar: bool = True) -> sqlite3.Connection:
+    """Abre la base. El esquema se crea al arrancar, no en cada pedido (la base puede
+    estar en una carpeta de red y cada escritura cuesta)."""
     con = sqlite3.connect(ruta)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
-    con.executescript(ESQUEMA)
-    con.commit()
+    if inicializar:
+        con.executescript(ESQUEMA)
+        con.commit()
     return con

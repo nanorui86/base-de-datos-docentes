@@ -1,9 +1,6 @@
 """Eventos (jornadas), asistencia y emisión de constancias en lote."""
 import datetime
-import os
-import re
 from pathlib import Path
-from typing import NamedTuple
 
 from . import documentos
 
@@ -11,9 +8,7 @@ PLANTILLA_CONSTANCIA = str(
     Path(__file__).resolve().parent.parent / "plantillas" / "constancia_jornada.docx")
 
 
-class ResultadoLote(NamedTuple):
-    generados: list[str]
-    fallidos: list[str]
+ResultadoLote = documentos.ResultadoLote
 
 
 def crear(con, titulo: str, fecha: str, horas: int = 4) -> int:
@@ -37,32 +32,18 @@ def presentes(con, evento_id: int) -> list[int]:
 
 
 def _nombre_archivo(apellido: str, nombre: str) -> str:
-    limpio = re.sub(r'[\/:*?"<>|]', "", f"{apellido.upper()}, {nombre}").strip()
-    return limpio or "SIN NOMBRE"
+    return documentos.nombre_archivo(apellido, nombre)
 
 
 def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
                        plantilla: str = PLANTILLA_CONSTANCIA) -> ResultadoLote:
-    """Una constancia por presente. Si un archivo falla (por ejemplo, abierto en
-    Word), se informa y el lote sigue."""
+    """Una constancia por presente. Si un archivo falla, se informa y el lote sigue."""
     evento = con.execute("SELECT * FROM evento WHERE id = ?", (evento_id,)).fetchone()
     inst = con.execute("SELECT * FROM institucion").fetchone()
     fecha = datetime.date.fromisoformat(evento["fecha"])
     filas = con.execute(
         "SELECT d.* FROM docente d JOIN asistencia a ON a.docente_id = d.id "
         "WHERE a.evento_id = ? ORDER BY d.busqueda", (evento_id,)).fetchall()
-    generados, fallidos, usados = [], [], set()
-    for d in filas:
-        base = _nombre_archivo(d["apellido"], d["nombre"])
-        nombre = base
-        if nombre.lower() in usados:  # homónimos: se distinguen por el id
-            nombre = f"{base} ({d['id']})"
-        usados.add(nombre.lower())
-        salida = os.path.join(carpeta, nombre + ".docx")
-        try:
-            documentos.generar(plantilla, documentos.contexto(d, inst, evento, fecha),
-                               salida, firma)
-            generados.append(salida)
-        except OSError as e:
-            fallidos.append(f"{base}: {e}")
-    return ResultadoLote(generados, fallidos)
+    return documentos.lote(
+        filas, plantilla, carpeta,
+        lambda d: documentos.contexto(d, inst, evento, fecha), firma)
