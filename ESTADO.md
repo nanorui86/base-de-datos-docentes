@@ -40,3 +40,23 @@
 - Importar las listas viejas por año para reconstruir el historial.
 - Menores diferidos: orden de la ñ; restaurar las copias «antes-de-restaurar» desde la pantalla.
 - Carpeta de prueba con datos reales en el Escritorio (`BaseDocentes prueba`, 119 docentes, 20 sin DNI). Falta confirmar el CUE: el Access dice 0607306-00 y la constancia 0601627-00 (en la prueba se usó el de la constancia).
+
+## 2026-11-24 (noche): ajustes tras probar con datos reales
+**Hecho** (129 pruebas en verde, `.exe` reconstruido y probado sobre la base de prueba migrada)
+- Buscador de docentes filtra mientras se escribe.
+- Cartel «Generando…» al emitir constancias, generar libros, importar y guardar listas; no deja enviar dos veces.
+- Las rutas de resultado son clicables y abren la carpeta en el Explorador (solo carpetas configuradas).
+- Pantalla **Carpetas**: salida, listas, plantillas, respaldos y firmas se configuran y se guardan en `config.json`, con efecto inmediato.
+- Pantalla **Plantillas** reescrita con explicación y pasos; se pueden bajar las plantillas incluidas para editarlas. Se quitó el selector «Tipo» (solo la constancia lo usaba).
+- **Dos escuelas** (tabla `institucion` con varias filas, `docente.institucion_id`): constancias y libros salen con la escuela de cada docente o con una elegida. Las bases viejas se actualizan solas. En la prueba, 89 docentes asignados por el CUE del Access; 30 sin escuela.
+- Importar lista vieja: aclarado que no pisa nada; se guarda una copia en la carpeta de listas (`Listas guardadas\<año>`). «Lista por año» puede guardar Word y Excel ahí.
+- Campos extra: explicado qué hacen y dónde aparecen (solo en la ficha; no salen en constancias).
+
+**Decisiones**
+- «Guardar en el drive o local para ver las listas emitidas» se interpretó como una carpeta de listas configurable (importadas + guardadas por año). Corregir si se quería otra cosa.
+- Campos extra no se exponen como marcadores de plantilla (pendiente si se necesita).
+
+**Pendiente**
+- Asignar escuela a los 30 docentes sin ella (en la ficha de cada uno).
+- Reordenar la `docentes.db` real: migrar a la carpeta compartida con el `.exe` nuevo.
+- Lo de la sesión anterior (completar DNI, importar listas por año, probar con otra persona).
