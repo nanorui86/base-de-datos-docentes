@@ -19,3 +19,4 @@ dist/
 
 # Word: archivos de bloqueo
 ~$*
+.superpowers/
