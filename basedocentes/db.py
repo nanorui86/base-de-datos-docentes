@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS docente (
     telefono2 TEXT DEFAULT '',
     fecha_nacimiento TEXT,
     cargo TEXT DEFAULT '',
+    turno TEXT DEFAULT '',
     estado TEXT NOT NULL DEFAULT 'activo'
         CHECK (estado IN ('activo','baja','jubilado')),
     fecha_ingreso TEXT,
@@ -47,13 +48,15 @@ CREATE TABLE IF NOT EXISTS institucion (
     diegep TEXT DEFAULT '',
     distrito TEXT DEFAULT '',
     representante_legal TEXT DEFAULT '',
-    nivel TEXT DEFAULT ''
+    nivel TEXT DEFAULT '',
+    region TEXT DEFAULT ''
 );
 INSERT OR IGNORE INTO institucion (id) VALUES (1);
 CREATE TABLE IF NOT EXISTS evento (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     titulo TEXT NOT NULL,
-    fecha TEXT NOT NULL
+    fecha TEXT NOT NULL,
+    horas INTEGER NOT NULL DEFAULT 4
 );
 CREATE TABLE IF NOT EXISTS asistencia (
     evento_id INTEGER NOT NULL REFERENCES evento(id),
