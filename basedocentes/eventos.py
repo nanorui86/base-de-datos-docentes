@@ -38,7 +38,8 @@ def _nombre_archivo(apellido: str, nombre: str) -> str:
 def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
                        plantilla: str = PLANTILLA_CONSTANCIA,
                        institucion_id: int | None = None,
-                       turno: str | None = None) -> ResultadoLote:
+                       turno: str | None = None, formato: str = "docx",
+                       progreso=None, cancelado=None) -> ResultadoLote:
     """Una constancia por presente. Si un archivo falla, se informa y el lote sigue."""
     evento = con.execute("SELECT * FROM evento WHERE id = ?", (evento_id,)).fetchone()
     fecha = datetime.date.fromisoformat(evento["fecha"])
@@ -49,4 +50,4 @@ def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
         filas, plantilla, carpeta,
         lambda d: documentos.contexto(
             d, instituciones.para_docente(con, d, institucion_id), evento, fecha, turno),
-        firma)
+        firma, formato=formato, progreso=progreso, cancelado=cancelado)

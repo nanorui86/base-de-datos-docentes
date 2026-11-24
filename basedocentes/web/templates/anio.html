@@ -6,13 +6,13 @@
   <a class="btn" href="{{ url_for('anio', anio=anio - 1) }}">‹ {{ anio - 1 }}</a>
   <a class="btn" href="{{ url_for('anio', anio=anio + 1) }}">{{ anio + 1 }} ›</a>
 </div>
-<p class="tenue">Docentes que estuvieron en actividad durante {{ anio }}, según sus fechas de ingreso y baja.</p>
+<p class="tenue">Docentes que estuvieron en actividad durante {{ anio }}, según sus fechas de ingreso y baja. Los jubilados que siguen trabajando figuran.</p>
 <div class="barra">
   <a class="btn" href="{{ url_for('anio_docx', anio=anio) }}">Bajar en Word</a>
   <a class="btn" href="{{ url_for('anio_xlsx', anio=anio) }}">Bajar en Excel</a>
   <form method="post" action="{{ url_for('anio_guardar', anio=anio) }}" data-ocupado="Guardando la lista…">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="btn primario" type="submit" title="Deja el Word y el Excel en la carpeta de listas">Guardar en la carpeta de listas</button>
+    <button class="btn" type="submit" title="Deja el Word y el Excel en la carpeta de listas">Guardar en la carpeta de listas</button>
   </form>
 </div>
 {% if guardada %}
@@ -22,28 +22,64 @@
   <ul>{% for a in guardada.archivos %}<li>{{ a }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
-{% if resultado %}
-<div class="tarjeta">
-  <h2>{{ resultado.generados | length }} libros de asistencia listos</h2>
-  <p>Guardados en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta"><code>{{ resultado.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
-  {% if resultado.fallidos %}<div class="mensaje error"><strong>No se pudieron generar:</strong><ul>{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Cerrá esos archivos en Word y volvé a generar.</div>{% endif %}
-  <ul>{% for r in resultado.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul>
-</div>
-{% endif %}
 {% if filas %}
-<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" class="barra" data-ocupado="Generando un libro de asistencia por docente… con la carpeta en red puede tardar varios minutos. No cierres esta ventana.">
+<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" id="libros">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  {% if escuelas() | length > 1 %}
-  <select name="institucion" aria-label="Escuela que figura"><option value="">Escuela de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select>
-  {% endif %}
-  <button class="btn" type="submit">Generar el libro de asistencia de cada docente ({{ filas | length }})</button>
+  <div class="tarjeta">
+    <h2>Libro de asistencia individual</h2>
+    <p class="tenue pequeno">Tildá a quién le querés generar el libro (uno, algunos o todos) y tocá el botón. Podés ver el avance y cancelar.</p>
+    <div class="barra">
+      <input type="search" id="filtro" placeholder="Filtrar esta lista…" autocomplete="off" aria-label="Filtrar la lista">
+      <label class="check-todos"><input type="checkbox" id="todos"> Seleccionar todos</label>
+      <span id="cuenta" class="tenue">Ninguno elegido</span>
+    </div>
+    <table class="tabla"><thead><tr><th></th><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th></tr></thead><tbody>
+    {% for f in filas %}<tr>
+      <td><input type="checkbox" name="docentes" value="{{ f['id'] }}" aria-label="Elegir a {{ f['apellido'] }}, {{ f['nombre'] }}"></td>
+      <td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a>{% if f['estado'] == 'jubilado' %} <span class="insignia jubilado">Jubilado</span>{% endif %}</td>
+      <td class="num">{{ f['dni'] | dni }}</td><td>{{ f['cohorte'] }}</td></tr>{% endfor %}
+    </tbody></table>
+    <div class="acciones">
+      {% if escuelas() | length > 1 %}
+      <select name="institucion" aria-label="Escuela que figura"><option value="">Escuela de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select>
+      {% endif %}
+      <button class="btn primario" type="submit" id="generar" disabled>Generar libro de asistencia</button>
+    </div>
+  </div>
 </form>
+<script>
+(function () {
+  var filas = Array.prototype.slice.call(document.querySelectorAll('#libros tbody tr'));
+  var marcas = filas.map(function (f) { return f.querySelector('input[type=checkbox]'); });
+  var todos = document.getElementById('todos'), cuenta = document.getElementById('cuenta');
+  var boton = document.getElementById('generar'), filtro = document.getElementById('filtro');
+  function norm(t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function visible(f) { return f.style.display !== 'none'; }
+  function actualizar() {
+    var n = marcas.filter(function (m) { return m.checked; }).length;
+    cuenta.textContent = n === 0 ? 'Ninguno elegido' : (n === 1 ? '1 elegido' : n + ' elegidos');
+    boton.disabled = n === 0;
+    boton.textContent = n > 1 ? 'Generar ' + n + ' libros de asistencia' : 'Generar libro de asistencia';
+  }
+  filtro.addEventListener('input', function () {
+    var q = norm(filtro.value).trim().split(/\s+/);
+    filas.forEach(function (f) {
+      var t = norm(f.textContent);
+      f.style.display = q.every(function (p) { return t.indexOf(p) >= 0; }) ? '' : 'none';
+    });
+  });
+  todos.addEventListener('change', function () {
+    filas.forEach(function (f, i) { if (visible(f)) marcas[i].checked = todos.checked; });
+    actualizar();
+  });
+  marcas.forEach(function (m) { m.addEventListener('change', actualizar); });
+  document.getElementById('libros').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target === filtro) e.preventDefault();   // Enter en el filtro no envía
+  });
+  actualizar();
+})();
+</script>
+{% else %}
+<div class="tarjeta"><div class="vacio">No hay docentes en actividad en {{ anio }}.</div></div>
 {% endif %}
-<div class="tarjeta">
-  {% if filas %}
-  <table class="tabla"><thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th></tr></thead><tbody>
-  {% for f in filas %}<tr><td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a>{% if f['estado'] == 'jubilado' %} <span class="insignia jubilado">Jubilado</span>{% endif %}</td><td class="num">{{ f['dni'] | dni }}</td><td>{{ f['cohorte'] }}</td></tr>{% endfor %}
-  </tbody></table>
-  {% else %}<div class="vacio">No hay docentes en actividad en {{ anio }}.</div>{% endif %}
-</div>
 {% endblock %}

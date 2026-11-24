@@ -219,8 +219,14 @@ def test_generar_libros_de_un_anio(tmp_path):
 
 def test_web_generar_libros(entorno):
     app, _, cfg = entorno
-    r, _ = post(app, "/anio/2026/libros")
-    assert r.status_code == 200 and "BENÍTEZ, Hugo.docx" in r.get_data(as_text=True)
+    r, c = post(app, "/anio/2026/libros", {"docentes": ["1"]})
+    assert r.status_code == 302
+    import time  # sin TESTING el trabajo corre en un hilo, como en la app real
+    for _ in range(100):
+        if c.get(r.headers["Location"] + ".json").get_json()["estado"] != "corriendo":
+            break
+        time.sleep(0.1)
+    assert "BENÍTEZ, Hugo.docx" in c.get(r.headers["Location"]).get_data(as_text=True)
     assert os.path.exists(os.path.join(cfg["salida"], "Planillas 2026", "BENÍTEZ, Hugo.docx"))
 
 

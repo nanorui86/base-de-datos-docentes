@@ -13,12 +13,12 @@ from pathlib import Path
 
 import markdown
 from docx import Document
-from flask import (Flask, abort, flash, g, redirect, render_template, request,
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 from openpyxl import Workbook
 
 from .. import (db, docentes, documentos, eventos, historial, importar_listas,
-                instituciones, planillas as libros, respaldo, ventanas)
+                instituciones, planillas as libros, respaldo, trabajos, ventanas)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
@@ -58,6 +58,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     app.secret_key = secrets.token_hex(32)
     app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
     app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+    app.config["TRABAJOS"] = trabajos.Registro()
     LOCALES = {"127.0.0.1", "localhost"}
     config.setdefault("listas", os.path.join(os.path.dirname(config["salida"]),
                                              "Listas guardadas"))
@@ -244,13 +245,77 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             pass
         abort(400, "Esa escuela no existe.")
 
+    def _lanzar(titulo, total, carpeta, hacer, volver):
+        """Arranca la generación en segundo plano y lleva a la pantalla de avance."""
+        def tarea(t):
+            c = db.conectar(ruta_db, inicializar=False)  # el hilo usa su propia conexión
+            try:
+                r = hacer(c, t)
+            finally:
+                c.close()
+            t.generados, t.fallidos = list(r.generados), list(r.fallidos)
+        registro = app.config["TRABAJOS"]
+        try:
+            t = registro.iniciar(titulo, total, carpeta, tarea, volver=volver,
+                                 sincrono=bool(app.config.get("TESTING")))
+        except RuntimeError as e:
+            flash(str(e), "error")
+            return redirect(url_for("trabajo", id=registro.en_curso().id))
+        return redirect(url_for("trabajo", id=t.id))
+
+    def _libros(anio, ids, volver):
+        carpeta = os.path.join(config["salida"], f"Planillas {anio}")
+        escuela = _escuela_elegida()
+        return _lanzar(
+            f"Libros de asistencia {anio}", len(ids), carpeta,
+            lambda c, t: libros.generar_libros(
+                c, anio, carpeta, institucion_id=escuela, ids=ids,
+                progreso=lambda h, total, nombre: t.avanzar(h, nombre),
+                cancelado=lambda: t.cancelado), volver)
+
     @app.post("/anio/<int:anio>/libros")
     def anio_libros(anio):
-        carpeta = os.path.join(config["salida"], f"Planillas {anio}")
-        r = libros.generar_libros(con(), anio, carpeta, institucion_id=_escuela_elegida())
-        return render_template("anio.html", anio=anio, filas=historial.activos_en(con(), anio),
-                               resultado={"carpeta": carpeta, "generados": r.generados,
-                                          "fallidos": r.fallidos}, guardada=None)
+        pedidos = [int(x) for x in request.form.getlist("docentes") if x.isdigit()]
+        existentes = {r[0] for r in con().execute("SELECT id FROM docente")}
+        ids = [i for i in dict.fromkeys(pedidos) if i in existentes]
+        if not ids:
+            flash("Elegí al menos un docente.", "error")
+            return redirect(url_for("anio", anio=anio))
+        return _libros(anio, ids, url_for("anio", anio=anio))
+
+    @app.post("/docente/<int:id>/libro")
+    def docente_libro(id):
+        try:
+            docentes.obtener(con(), id)
+        except KeyError:
+            abort(404)
+        anio_txt = request.form.get("anio", str(datetime.date.today().year))
+        if not (anio_txt.isdigit() and 1990 <= int(anio_txt) <= 2100):
+            abort(400, "Ese año no es válido.")
+        return _libros(int(anio_txt), [id], url_for("docente", id=id))
+
+    @app.get("/trabajo/<int:id>")
+    def trabajo(id):
+        t = app.config["TRABAJOS"].obtener(id)
+        if t is None:
+            abort(404)
+        return render_template("trabajo.html", t=t.datos())
+
+    @app.get("/trabajo/<int:id>.json")
+    def trabajo_json(id):
+        t = app.config["TRABAJOS"].obtener(id)
+        if t is None:
+            abort(404)
+        return jsonify(t.datos())
+
+    @app.post("/trabajo/<int:id>/cancelar")
+    def trabajo_cancelar(id):
+        t = app.config["TRABAJOS"].obtener(id)
+        if t is None:
+            abort(404)
+        t.cancelar()
+        flash("Cancelando: se detiene al terminar el documento en curso. Lo ya generado queda guardado.", "ok")
+        return redirect(url_for("trabajo", id=id))
 
     @app.post("/anio/<int:anio>/guardar")
     def anio_guardar(anio):
@@ -385,33 +450,17 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         if formato not in ("docx", "pdf", "ambos"):
             abort(400, "Ese formato no existe.")
         turno = request.form.get("turno", "").strip()[:30] or None
-        r = eventos.emitir_constancias(con(), id, carpeta, ruta_firma, plantilla,
-                                       institucion_id=_escuela_elegida(), turno=turno)
-        fallidos = list(r.fallidos)
-        finales = list(r.generados)
-        if formato != "docx":
-            finales = []
-            for ruta in r.generados:
-                try:
-                    pdf = documentos.a_pdf(ruta)
-                except Exception as exc:  # Word puede fallar archivo por archivo
-                    fallidos.append(f"{os.path.basename(ruta)} (PDF): {exc}")
-                    finales.append(ruta)  # queda el Word para no perder la constancia
-                    continue
-                if formato == "pdf":
-                    try:
-                        os.remove(ruta)
-                    except OSError:
-                        finales.append(ruta)
-                else:
-                    finales.append(ruta)
-                finales.append(pdf)
-        año = int(e["fecha"][:4])
-        return render_template(
-            "evento.html", e=e, candidatos=historial.activos_en(con(), año),
-            presentes=set(eventos.presentes(con(), id)), firmas=_firmas(),
-            plantillas=_plantillas(),
-            resultado={"carpeta": carpeta, "generados": finales, "fallidos": fallidos})
+        escuela = _escuela_elegida()
+        n = len(eventos.presentes(con(), id))
+        if not n:
+            flash("Marcá y guardá los presentes antes de emitir.", "error")
+            return redirect(url_for("evento", id=id))
+        return _lanzar(
+            f"Constancias: {e['titulo']}", n, carpeta,
+            lambda c, t: eventos.emitir_constancias(
+                c, id, carpeta, ruta_firma, plantilla, institucion_id=escuela, turno=turno,
+                formato=formato, progreso=lambda h, total, nombre: t.avanzar(h, nombre),
+                cancelado=lambda: t.cancelado), url_for("evento", id=id))
 
     # ---------- Plantillas ----------
     @app.route("/plantillas", methods=["GET", "POST"])

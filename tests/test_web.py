@@ -136,7 +136,8 @@ def test_jornada_y_constancias(cli, entorno):
                           "fecha": "2026-11-24", "horas": "4"})
     cli.post("/evento/1/presentes", {"presentes": ["1"]})
     r = cli.post("/evento/1/emitir", {"firma": "", "formato": "docx"})
-    assert r.status_code == 200 and "BENÍTEZ, Hugo.docx" in texto(r)
+    assert r.status_code == 302
+    assert "BENÍTEZ, Hugo.docx" in texto(cli.get(r.headers["Location"]))
 
 
 def test_firma_con_ruta_fuera_de_la_carpeta_se_rechaza(cli):

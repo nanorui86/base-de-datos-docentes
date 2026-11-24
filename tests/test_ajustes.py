@@ -155,7 +155,7 @@ def test_web_emitir_con_turno(tmp_path):
     post("/eventos", {"titulo": "J", "fecha": "2026-11-24", "horas": "4"})
     post("/evento/1/presentes", {"presentes": "1"})
     r = post("/evento/1/emitir", {"formato": "docx", "turno": "VESPERTINO"})
-    assert r.status_code == 200
+    assert r.status_code == 302 and "/trabajo/" in r.headers["Location"]
     docx = [f for f in os.listdir(os.path.join(cfg["salida"], "Constancias 2026", "J"))]
     assert "VESPERTINO" in texto(os.path.join(cfg["salida"], "Constancias 2026", "J", docx[0]))
 

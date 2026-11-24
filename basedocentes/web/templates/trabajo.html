@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}{{ t.titulo }}{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>{{ t.titulo }}</h1></div>
+<div class="tarjeta" id="panel">
+  {% if t.estado == 'corriendo' %}
+  <h2>Generando… <span id="hechos">{{ t.hechos }}</span> de {{ t.total }}</h2>
+  <progress id="barra" max="{{ t.total }}" value="{{ t.hechos }}"></progress>
+  <p class="tenue pequeno" id="actual">{{ t.actual }}</p>
+  <form method="post" action="{{ url_for('trabajo_cancelar', id=t.id) }}" class="acciones">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn" type="submit">Cancelar</button>
+    <span class="tenue pequeno">Se detiene al terminar el documento en curso. Lo ya generado queda guardado.</span>
+  </form>
+  <p class="tenue pequeno">No cierres la app hasta que termine. Cada documento tarda unos 2 segundos.</p>
+  {% else %}
+  {% if t.estado == 'terminado' %}<h2>Listo: {{ t.generados | length }} documentos generados</h2>
+  {% elif t.estado == 'cancelado' %}<h2>Cancelado: se generaron {{ t.generados | length }} de {{ t.total }}</h2>
+  {% else %}<h2>No se pudo completar</h2><div class="mensaje error">{{ t.error }}</div>{% endif %}
+  <p>Guardados en <a href="#" class="ruta" data-abrir="{{ t.carpeta }}" title="Abrir esta carpeta"><code>{{ t.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
+  {% if t.fallidos %}<div class="mensaje error"><strong>No se pudieron generar:</strong><ul>{% for r in t.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Si un archivo estaba abierto en Word, cerralo y volvé a generar solo ese.</div>{% endif %}
+  {% if t.generados %}<details {{ 'open' if t.generados | length <= 12 }}><summary>Ver los archivos ({{ t.generados | length }})</summary>
+    <ul>{% for r in t.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul></details>{% endif %}
+  <div class="acciones">{% if t.volver %}<a class="btn primario" href="{{ t.volver }}">Volver</a>{% endif %}</div>
+  {% endif %}
+</div>
+{% if t.estado == 'corriendo' %}
+<script>
+(function () {
+  var url = '{{ url_for("trabajo_json", id=t.id) }}';
+  function ver() {
+    fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.estado !== 'corriendo') { location.reload(); return; }
+      document.getElementById('hechos').textContent = d.hechos;
+      document.getElementById('barra').value = d.hechos;
+      document.getElementById('actual').textContent = d.actual ? 'Último: ' + d.actual : '';
+      setTimeout(ver, 1000);
+    }).catch(function () { setTimeout(ver, 2000); });
+  }
+  setTimeout(ver, 800);
+})();
+</script>
+{% endif %}
+{% endblock %}

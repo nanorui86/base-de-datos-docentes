@@ -1,6 +1,8 @@
 """Genera Word y PDF a partir de plantillas .docx con marcadores {{ }}."""
 import datetime
 import os
+import shutil
+import tempfile
 from typing import NamedTuple
 
 from docx.shared import Mm
@@ -79,21 +81,41 @@ def nombre_archivo(apellido: str, nombre: str) -> str:
     return limpio
 
 
-def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = None
-         ) -> ResultadoLote:
+def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = None,
+         formato: str = "docx", progreso=None, cancelado=None) -> ResultadoLote:
     """Un documento por docente. Si uno falla (archivo abierto en Word, plantilla con
-    error), se informa y el lote sigue."""
+    error), se informa y el lote sigue. Se arma en una carpeta temporal de esta PC y se
+    copia a `carpeta` (que puede ser de red). `formato`: docx, pdf o ambos.
+    `progreso(hechos, total, nombre)` se llama tras cada docente; si `cancelado()` da
+    True se corta ahí, dejando lo ya generado."""
     generados, fallidos, usados = [], [], set()
-    for d in filas:
-        base = nombre_archivo(d["apellido"], d["nombre"])
-        nombre = base
-        if nombre.lower() in usados:  # homónimos: se distinguen por el id
-            nombre = f"{base} ({d['id']})"
-        usados.add(nombre.lower())
-        salida = os.path.join(carpeta, nombre + ".docx")
-        try:
-            generar(plantilla, contexto_de(d), salida, firma)
-            generados.append(salida)
-        except Exception as e:  # noqa: BLE001 - se informa por docente y se sigue
-            fallidos.append(f"{base}: {e}")
+    filas = list(filas)
+    with tempfile.TemporaryDirectory() as tmp:
+        for n, d in enumerate(filas, 1):
+            if cancelado and cancelado():
+                break
+            base = nombre_archivo(d["apellido"], d["nombre"])
+            nombre = base
+            if nombre.lower() in usados:  # homónimos: se distinguen por el id
+                nombre = f"{base} ({d['id']})"
+            usados.add(nombre.lower())
+            try:
+                local = generar(plantilla, contexto_de(d), os.path.join(tmp, nombre + ".docx"),
+                                firma)
+                finales = [local]
+                if formato != "docx":
+                    try:
+                        pdf = a_pdf(local)
+                        finales = [pdf] if formato == "pdf" else [local, pdf]
+                    except Exception as e:  # noqa: BLE001 - queda el Word
+                        fallidos.append(f"{base} (PDF): {e}")
+                os.makedirs(carpeta, exist_ok=True)
+                for f in finales:
+                    destino = os.path.join(carpeta, os.path.basename(f))
+                    shutil.copyfile(f, destino)
+                    generados.append(destino)
+            except Exception as e:  # noqa: BLE001 - se informa por docente y se sigue
+                fallidos.append(f"{base}: {e}")
+            if progreso:
+                progreso(n, len(filas), base)
     return ResultadoLote(generados, fallidos)
