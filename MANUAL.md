@@ -60,7 +60,8 @@ En **Lista por año** tildá a quién le querés generar el libro de asistencia 
 1. Entrá a **Jornadas y constancias** y creá la jornada (nombre, fecha y carga horaria). Ejemplo de nombre: `Primera jornada de noviembre`.
 2. En la jornada, marcá quiénes estuvieron presentes y tocá **Guardar presentes**.
 3. Elegí si la constancia lleva **firma y sello** (de la carpeta de firmas), el **formato** (solo Word, solo PDF, o los dos) y el **turno**. Si escribís un turno sale el mismo en todas; si lo dejás vacío sale el que cada docente tiene cargado en su ficha.
-4. Tocá **Emitir constancias**. Se crea una por cada presente en la carpeta `Documentos\Constancias AAAA\<nombre de la jornada>`.
+4. Tocá **Emitir**. Se crea una constancia por cada presente **que todavía no la tenga**, en la carpeta `Documentos\Constancias AAAA\<nombre de la jornada>`. Mientras se generan se ve el avance y se puede cancelar.
+5. **Si después aparece alguien que se olvidó de pedirla:** buscalo con el buscador, tildalo, tocá **Guardar presentes** y volvé a emitir. Solo se genera la suya. A quienes ya tienen constancia la app los deja marcados y apagados (con la fecha de emisión) y por defecto los oculta; con «Mostrar los que ya tienen constancia» se ven. Si necesitás repetir todas, tildá «Volver a emitir también las ya hechas». Si una constancia falla (por ejemplo, el archivo estaba abierto en Word), esa persona queda pendiente y se emite en la próxima.
 
 Si algún archivo estaba abierto en Word, la pantalla lo avisa: cerralo y volvé a emitir.
 
@@ -72,11 +73,13 @@ La planilla que se presenta a Recursos Humanos para liquidar. Se arma por año y
 
 **Qué se escribe en cada celda.** Las columnas son: horas subvencionadas y no subvencionadas de cada escuela (por DIEGEP) y «fuera de planta». En cada celda se escribe lo mismo que en el Excel: un número (`6`), una suma (`3+6+1`), un código (`C`, `P`, `LIC`, `JEF`, `INT`, `CONT`…) o una mezcla (`C+9`). Los números se suman; **los códigos no suman horas**. Una coma es decimal (`4,5`). Un `*` al final es la llamada a una nota (`12+3*` son 15 horas con una nota) y no cambia las horas. Si una celda trae algo que la app no entiende (por ejemplo `3hs`), la fila se marca **Revisar**: ese texto no se cuenta como horas hasta que lo corrijas.
 
-**Total y observaciones.** Los calcula la app al tocar **Guardar**; ya no dependen de fórmulas de Excel. En «Observaciones» sale *Igual*, *Sube N hs* o *BAJA N hs* respecto del año anterior, y si cambian los códigos, también *Cambia: +BIBLIO* o *-C* (por ejemplo, un docente que pasó a preceptor). La columna **Nota** es un texto libre tuyo (por ejemplo `LIC`, `Jub`, `*2`).
+**Total y observaciones.** Los calcula la app al tocar **Guardar**; ya no dependen de fórmulas de Excel. En «Observaciones» sale *Igual*, *Sube N hs* o *BAJA N hs* respecto del año anterior, y si cambian los códigos, también *Cambia: +BIBLIO* o *-C* (por ejemplo, un docente que pasó a preceptor). La columna **Nota** es un texto libre tuyo (por ejemplo `LIC`, `Jub`, `*2`). **Licencia:** si alguien se queda sin horas y su nota empieza con `LIC` (o dice «licencia»), la observación dice *En licencia · antes N hs* en vez de *BAJA*. Para una baja de verdad, dejá la nota vacía o escribí `Baja`: sale *BAJA N hs*.
 
 **Si el total está escrito a mano en el Excel.** La app calcula siempre desde las cinco columnas. Si en tu planilla había un total tipeado que no coincidía con las celdas (por ejemplo `10+T` con un `T` que no estaba en ninguna columna), en la app aparece lo que suman las celdas: poné el código en la celda que corresponda.
 
 **Pasar de año.** En la última planilla, **Crear AAAA+1 copiando AAAA** deja la del año siguiente con las horas vigentes para editar solo lo que cambió. La columna del año anterior se completa sola con los totales del año que termina. No se copian las notas ni las llamadas `*` (son de cada año), ni quienes ya figuraban sin horas (su baja ya se informó).
+
+**Colores.** Cada grupo de columnas tiene su color (año anterior en gris, subvencionado en azul, no subvencionado en naranja, fuera de planta en lila y el total en índigo), tanto en la pantalla como en el Excel; las observaciones se pintan según el cambio (baja en rojo, licencia en azul, suba en verde, cambio de códigos en ámbar).
 
 **Bajar en Excel.** **Bajar en Excel** genera el mismo diseño que presentás: fecha de corte, columnas, leyenda y notas al pie. Salen valores y no fórmulas, así que abre igual en cualquier Excel. Está preparada para imprimir en hoja apaisada, con el encabezado repetido en cada página. Es un archivo nuevo: nunca pisa tu planilla original.
 

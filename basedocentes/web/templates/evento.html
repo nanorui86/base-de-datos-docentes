@@ -14,12 +14,39 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2>¿Quiénes estuvieron presentes?</h2>
   {% if candidatos %}
-  <div class="presentes">
-    {% for c in candidatos %}<label><input type="checkbox" name="presentes" value="{{ c['id'] }}" {{ 'checked' if c['id'] in presentes }}>{{ c['apellido'] }}, {{ c['nombre'] }}</label>{% endfor %}
+  <div class="barra">
+    <input type="search" id="buscar" placeholder="Buscar un docente…" autocomplete="off" aria-label="Buscar un docente">
+    {% if emitidas %}<label class="check-todos"><input type="checkbox" id="ver-hechas"> Mostrar los que ya tienen constancia ({{ emitidas | length }})</label>{% endif %}
   </div>
+  <div class="presentes{{ ' ocultar-hechas' if emitidas }}" id="lista-presentes">
+    {% for c in candidatos %}{% set hecha = emitidas.get(c['id']) %}
+    {% if hecha %}<label class="hecha" title="A esta persona ya se le emitió la constancia"><input type="hidden" name="presentes" value="{{ c['id'] }}"><input type="checkbox" checked disabled><span>{{ c['apellido'] }}, {{ c['nombre'] }}<span class="etiqueta">ya emitida {{ hecha[:10] | fecha }}</span></span></label>
+    {% else %}<label><input type="checkbox" name="presentes" value="{{ c['id'] }}" {{ 'checked' if c['id'] in presentes }}>{{ c['apellido'] }}, {{ c['nombre'] }}</label>{% endif %}{% endfor %}
+  </div>
+  <p class="tenue pequeno">{{ emitidas | length }} con constancia{{ ' (ocultos; se pueden mostrar)' if emitidas }} · {{ pendientes }} presentes pendientes · {{ candidatos | length - presentes | length }} sin marcar. Quienes ya tienen constancia quedan marcados y apagados: si falta alguien, tildalo, guardá y emití; solo se genera la de los pendientes.</p>
   {% else %}<div class="vacio">No hay docentes en actividad ese año.</div>{% endif %}
   <div class="acciones"><button class="btn primario" type="submit">Guardar presentes</button></div>
 </form>
+<script>
+(function () {
+  var lista = document.getElementById('lista-presentes');
+  if (!lista) return;
+  var buscar = document.getElementById('buscar'), ver = document.getElementById('ver-hechas');
+  var filas = Array.prototype.slice.call(lista.querySelectorAll('label'));
+  function norm(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  buscar.addEventListener('input', function () {
+    var q = norm(buscar.value).trim().split(/\s+/);
+    filas.forEach(function (f) {
+      var t = norm(f.textContent);
+      f.style.display = q.every(function (p) { return t.indexOf(p) >= 0; }) ? '' : 'none';
+    });
+  });
+  buscar.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  if (ver) ver.addEventListener('change', function () {
+    lista.classList.toggle('ocultar-hechas', !ver.checked);
+  });
+})();
+</script>
 <form method="post" action="{{ url_for('evento_emitir', id=e['id']) }}" class="tarjeta" data-ocupado="Generando las constancias… Con PDF puede tardar uno o dos minutos.">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2>Emitir constancias</h2>
@@ -38,7 +65,8 @@
       <select id="institucion" name="institucion"><option value="">La de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select></div>
     {% endif %}
   </div>
-  <p class="tenue pequeno">Si escribís un turno, sale el mismo en todas las constancias; si lo dejás vacío, sale el que cada docente tiene en su ficha. Se emite una constancia por cada presente guardado. Guardá los presentes antes de emitir. Se crean en la carpeta de constancias (se cambia en «Carpetas»).</p>
-  <div class="acciones"><button class="btn primario" type="submit" {{ 'disabled' if not presentes }}>Emitir {{ presentes | length }} constancias</button></div>
+  {% if emitidas %}<label class="check-todos"><input type="checkbox" name="reemitir" value="1"> Volver a emitir también las ya hechas ({{ emitidas | length }})</label>{% endif %}
+  <p class="tenue pequeno">Si escribís un turno, sale el mismo en todas las constancias; si lo dejás vacío, sale el que cada docente tiene en su ficha. Se emite una constancia por cada presente guardado que todavía no la tenga. Guardá los presentes antes de emitir. Se crean en la carpeta de constancias (se cambia en «Carpetas»).</p>
+  <div class="acciones"><button class="btn primario" type="submit" {{ 'disabled' if not pendientes }}>{% if pendientes %}Emitir {{ pendientes }} constancia{{ 's' if pendientes != 1 }} pendiente{{ 's' if pendientes != 1 }}{% else %}No hay constancias pendientes{% endif %}</button></div>
 </form>
 {% endblock %}

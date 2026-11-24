@@ -292,3 +292,42 @@ def test_horas_de_un_docente_por_anio(importada):
     aguirre = con.execute("SELECT id FROM docente WHERE apellido = 'AGUIRRE'").fetchone()[0]
     assert [(f["anio"], f["total"]) for f in ph.del_docente(con, aguirre)] == [
         (2026, "19"), (2027, "19")]
+
+
+# ---------- colores para distinguir las columnas ----------
+def _relleno(c):
+    return c.fill.fgColor.rgb[-6:] if c.fill and c.fill.fill_type == "solid" else None
+
+
+def test_cada_grupo_de_columnas_tiene_su_color(importada, tmp_path):
+    con, _, _ = importada
+    salida = str(tmp_path / "salida.xlsx")
+    ph.exportar_xlsx(con, 2026, salida)
+    ws = openpyxl.load_workbook(salida).active
+    sub1, sub2, no1, no2, fuera, total, anterior = (
+        _relleno(ws.cell(4, c)) for c in (4, 5, 6, 7, 8, 9, 3))
+    assert sub1 == sub2 and no1 == no2                       # las dos escuelas del mismo grupo
+    assert len({sub1, no1, fuera, total, anterior}) == 5      # grupos distintos entre sí
+    assert None not in (sub1, no1, fuera, total, anterior)
+    assert _relleno(ws["D3"]) != _relleno(ws["D4"])           # el encabezado es más intenso
+    assert _relleno(ws["D3"]) == _relleno(ws["E3"]) != _relleno(ws["F3"])
+
+
+def test_la_observacion_se_pinta_segun_el_cambio(importada, tmp_path):
+    con, _, _ = importada
+    salida = str(tmp_path / "salida.xlsx")
+    ph.exportar_xlsx(con, 2026, salida)
+    ws = openpyxl.load_workbook(salida).active
+    def rgb(celda):
+        c = celda.font.color
+        return c.rgb if c is not None and isinstance(c.rgb, str) else ""
+    assert ws["J6"].value == "BAJA 3 hs" and rgb(ws["J6"]).endswith("B3261E")
+    assert ws["J4"].value == "Igual" and not rgb(ws["J4"]).endswith("B3261E")
+
+
+def test_licencia_en_la_planilla(importada):
+    con, _, _ = importada
+    f = por_nombre(con, 2026)["FERRERO ARIAS, Silvia"]
+    ph.guardar_fila(con, f["id"], {"nota": "LIC"})
+    assert por_nombre(con, 2026)["FERRERO ARIAS, Silvia"]["comparacion"] == \
+        "En licencia · antes 6 hs"

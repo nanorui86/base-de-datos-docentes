@@ -12,6 +12,7 @@ from decimal import Decimal
 _NUMERO = re.compile(r"^\d+(?:[.,]\d+)?$")
 _CODIGO = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ.\s]{1,14}$")
 _LLAMADA = re.compile(r"^(.*?)\s*\*+\d*\s*$")
+_LICENCIA = re.compile(r"\blic", re.IGNORECASE)      # LIC, Lic 1ºD..., licencia
 
 
 @dataclass
@@ -90,15 +91,18 @@ class Comparacion:
     texto: str
 
 
-def comparar(antes, ahora) -> Comparacion:
+def comparar(antes, ahora, nota: str = "") -> Comparacion:
     """«Igual», «Sube 8 hs» o «BAJA 6 hs», más «Cambia: +X, -Y» si cambian los códigos
-    (cargos, preceptor, licencia...). Si no hay nada en ninguno de los dos años: vacío."""
+    (cargos, preceptor, licencia...). Si no hay nada en ninguno de los dos años: vacío.
+    Quien se quedó sin horas pero tiene la nota «LIC» está de licencia, no de baja."""
     a, b = leer(antes), leer(ahora)
     dif = b.horas - a.horas
     if _vacio(antes) and _vacio(ahora):
         return Comparacion(a.horas, b.horas, dif, "")
     if dif > 0:
         texto = f"Sube {formatear(dif)} hs"
+    elif dif < 0 and b.horas == 0 and _LICENCIA.search(nota or ""):
+        texto = f"En licencia · antes {formatear(-dif)} hs"
     elif dif < 0:
         texto = f"BAJA {formatear(-dif)} hs"
     else:

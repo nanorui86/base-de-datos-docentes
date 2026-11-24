@@ -51,7 +51,7 @@ def filas(con, n: int) -> list[dict]:
         d["anterior_fijo"] = f["anterior"] is not None
         d["anterior"] = f["anterior"] if f["anterior"] is not None else previas.get(_clave_fila(f), "")
         d["total"] = _total_de(f)
-        d["comparacion"] = horas.comparar(d["anterior"], d["total"]).texto
+        d["comparacion"] = horas.comparar(d["anterior"], d["total"], f["nota"]).texto
         d["dudosas"] = horas.dudosos([d["anterior"], *[f[c] for c in COLUMNAS]])
         d["vinculada"] = f["docente_id"] is not None
         salida.append(d)
@@ -298,6 +298,26 @@ def importar_xlsx(con, ruta: str, n: int, reemplazar: bool = False) -> dict:
 _FINO = Side(style="thin", color="999999")
 _BORDE = Border(left=_FINO, right=_FINO, top=_FINO, bottom=_FINO)
 _ENCABEZADO = PatternFill("solid", fgColor="E8EAF6")
+_GRUESO = Side(style="medium", color="555555")
+# Un color por grupo de columnas (encabezado más intenso, cuerpo más suave), para distinguirlas
+# a simple vista: año anterior, subvencionado, no subvencionado, fuera de planta y total.
+_GRUPOS = {3: ("E0E0E0", "F5F5F5"), 4: ("BBDEFB", "E3F2FD"), 5: ("BBDEFB", "E3F2FD"),
+           6: ("FFE0B2", "FFF3E0"), 7: ("FFE0B2", "FFF3E0"), 8: ("E1BEE7", "F3E5F5"),
+           9: ("C5CAE9", "E8EAF6")}
+_INICIO_DE_GRUPO = (3, 4, 6, 8, 9, 10)        # a la izquierda de estas columnas, una línea gruesa
+_COLOR_OBS = (("BAJA", "B3261E"), ("En licencia", "1565C0"), ("Sube", "1B6E3A"),
+              ("Cambia", "8A5A00"), ("Igual · Cambia", "8A5A00"))
+
+
+def _borde(col: int) -> Border:
+    return Border(left=_GRUESO if col in _INICIO_DE_GRUPO else _FINO, right=_FINO,
+                  top=_FINO, bottom=_FINO)
+
+
+def _color_obs(texto: str):
+    if texto.startswith(("BAJA", "En licencia", "Sube")):
+        return next(c for p, c in _COLOR_OBS if texto.startswith(p))
+    return "8A5A00" if "Cambia" in texto else None
 
 
 def _valor(texto: str):
@@ -342,16 +362,23 @@ def exportar_xlsx(con, n: int, ruta: str) -> None:
     for r in (2, 3):
         for col in range(2, 12):
             c = ws.cell(r, col)
-            c.font, c.alignment, c.border, c.fill = negrita, centro, _BORDE, _ENCABEZADO
+            c.font, c.alignment, c.border = negrita, centro, _borde(col)
+            c.fill = PatternFill("solid", fgColor=_GRUPOS.get(col, (None, None))[0] or "E8EAF6")
     fila = 4
     for f in lista:
         valores = [f["nombre"], _valor(f["anterior"]), *[_valor(f[c]) for c in COLUMNAS],
                    _valor(f["total"]), f["comparacion"] or None, f["nota"] or None]
         for i, v in enumerate(valores):
-            c = _poner(ws, fila, 2 + i, v, border=_BORDE)
+            col = 2 + i
+            c = _poner(ws, fila, col, v, border=_borde(col))
+            if col in _GRUPOS:
+                c.fill = PatternFill("solid", fgColor=_GRUPOS[col][1])
             c.alignment = Alignment(horizontal="left" if i in (0, 9, 10) else "center",
                                     vertical="center", wrap_text=i in (9, 10))
         ws.cell(fila, 9).font = negrita
+        color = _color_obs(f["comparacion"])
+        if color:
+            ws.cell(fila, 10).font = Font(bold=True, color=color)
         fila += 1
     for linea in (x for x in a["anotaciones"].splitlines() if x.strip()):
         _poner(ws, fila, 2, linea.strip(), alignment=Alignment(wrap_text=True, vertical="top"))

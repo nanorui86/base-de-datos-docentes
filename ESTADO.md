@@ -112,3 +112,8 @@
 - (Detalle de casos concretos con nombres de personas: retirado del repositorio; se informó al usuario y está en su planilla.)
 - (Detalle de casos concretos con nombres de personas: retirado del repositorio; se informó al usuario y está en su planilla.)
 - **Pendiente:** instalar el exe nuevo (la app estaba abierta en SECRETARIA3 y no se pudo reemplazar); cargar la planilla 2026 en la base instalada desde la pantalla; que el usuario decida los casos de arriba y las 10 fichas; ex-docentes de las listas viejas y reconstruir ingreso/baja (sigue pendiente de antes).
+
+## 2026-11-24 (noche, 7): ajustes tras probar horas planta y constancias
+- Pedidos del usuario: (1) un docente está en baja y otro de licencia; (2) colores para distinguir las columnas del Excel; (3) la tabla de horas se veía cortada y debe entrar en la ventana sin scroll lateral; (4) en las constancias de jornada, quien ya tiene constancia no debe volver a emitirse ni confundirse con los pendientes.
+- Hecho: regla de licencia (`LIC` en la nota + sin horas = «En licencia · antes N hs»; con otra nota o sin nota sigue siendo BAJA); colores por grupo en Excel y pantalla (+ color de la observación según el cambio); tabla de ancho fijo que entra en 1280 px (verificado con captura en el navegador); `asistencia.emitida` (migración automática), `marcar_presentes` conserva lo emitido, se emite solo a los pendientes (o a todos con «Volver a emitir»), lo que falla o se cancela queda pendiente; la jornada muestra los ya emitidos apagados y marcados, los oculta por defecto y tiene buscador. 278 pruebas.
+- (Detalle de casos concretos con nombres de personas: retirado del repositorio; se informó al usuario y está en su planilla.)

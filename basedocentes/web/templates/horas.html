@@ -47,27 +47,29 @@
     </div>
   </div>
 
-  <div class="tarjeta desplazable">
+  {% set grupo = {'sub_1': 'g-sub inicio', 'sub_2': 'g-sub', 'nosub_1': 'g-nosub inicio', 'nosub_2': 'g-nosub', 'fuera': 'g-fuera inicio'} %}
+  <div class="tarjeta desplazable compacta">
     <table class="tabla tabla-horas" id="tabla-horas">
+      <colgroup><col style="width:19%"><col style="width:6%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:6%"><col style="width:18%"><col style="width:12%"><col style="width:4%"></colgroup>
       <thead>
         <tr>
-          <th>Nombre y apellido</th><th>{{ anio - 1 }}</th>
-          <th>Subv.<small>{{ a['escuela_1'] }}</small></th><th>Subv.<small>{{ a['escuela_2'] }}</small></th>
-          <th>No subv.<small>{{ a['escuela_1'] }}</small></th><th>No subv.<small>{{ a['escuela_2'] }}</small></th>
-          <th>Fuera de planta</th><th>Total {{ anio }}</th><th>Observaciones</th><th>Nota</th><th></th>
+          <th>Nombre y apellido</th><th class="g-ant inicio">{{ anio - 1 }}</th>
+          <th class="g-sub inicio">Subv.<small>{{ a['escuela_1'] }}</small></th><th class="g-sub">Subv.<small>{{ a['escuela_2'] }}</small></th>
+          <th class="g-nosub inicio">No subv.<small>{{ a['escuela_1'] }}</small></th><th class="g-nosub">No subv.<small>{{ a['escuela_2'] }}</small></th>
+          <th class="g-fuera inicio">Fuera de planta</th><th class="g-total inicio">Total {{ anio }}</th><th class="inicio">Observaciones</th><th>Nota</th><th></th>
         </tr>
       </thead>
       <tbody>
       {% for f in filas %}
-        {% set cls = 'baja' if f['comparacion'].startswith('BAJA') else ('sube' if f['comparacion'].startswith('Sube') else ('cambia' if 'Cambia' in f['comparacion'] else '')) %}
+        {% set cls = 'baja' if f['comparacion'].startswith('BAJA') else ('licencia' if f['comparacion'].startswith('En licencia') else ('sube' if f['comparacion'].startswith('Sube') else ('cambia' if 'Cambia' in f['comparacion'] else ''))) %}
         <tr class="{{ cls }}">
-          <td>{% if f['vinculada'] %}<a href="{{ url_for('docente', id=f['docente_id']) }}">{{ f['nombre'] }}</a>{% else %}{{ f['nombre'] }} <span class="insignia baja" title="No hay un docente con este nombre: abajo podés vincularla o crear su ficha">sin ficha</span>{% endif %}</td>
-          <td class="num">{% if f['anterior_fijo'] %}<input type="text" name="f{{ f['id'] }}_anterior" value="{{ f['anterior'] }}" aria-label="Total {{ anio - 1 }} de {{ f['nombre'] }}">{% else %}{{ f['anterior'] }}{% endif %}</td>
-          {% for c in columnas %}<td><input type="text" name="f{{ f['id'] }}_{{ c }}" value="{{ f[c] }}" aria-label="{{ c }} de {{ f['nombre'] }}"></td>{% endfor %}
-          <td class="total">{{ f['total'] }}</td>
-          <td class="obs">{{ f['comparacion'] }}{% if f['dudosas'] %}<span class="aviso">Revisar: {{ f['dudosas'] | join(', ') }}</span>{% endif %}</td>
+          <td class="nombre">{% if f['vinculada'] %}<a href="{{ url_for('docente', id=f['docente_id']) }}">{{ f['nombre'] }}</a>{% else %}{{ f['nombre'] }} <span class="insignia baja" title="No hay un docente con este nombre: abajo podés vincularla o crear su ficha">sin ficha</span>{% endif %}</td>
+          <td class="num g-ant inicio">{% if f['anterior_fijo'] %}<input type="text" name="f{{ f['id'] }}_anterior" value="{{ f['anterior'] }}" aria-label="Total {{ anio - 1 }} de {{ f['nombre'] }}">{% else %}{{ f['anterior'] }}{% endif %}</td>
+          {% for c in columnas %}<td class="{{ grupo[c] }}"><input type="text" name="f{{ f['id'] }}_{{ c }}" value="{{ f[c] }}" aria-label="{{ c }} de {{ f['nombre'] }}"></td>{% endfor %}
+          <td class="total g-total inicio">{{ f['total'] }}</td>
+          <td class="obs inicio">{{ f['comparacion'] }}{% if f['dudosas'] %}<span class="aviso">Revisar: {{ f['dudosas'] | join(', ') }}</span>{% endif %}</td>
           <td><input type="text" class="nota" name="f{{ f['id'] }}_nota" value="{{ f['nota'] }}" aria-label="Nota de {{ f['nombre'] }}"></td>
-          <td><button class="btn" type="submit" formaction="{{ url_for('horas_quitar', id=f['id']) }}" formnovalidate onclick="return confirm('¿Quitar esta fila de la planilla {{ anio }}? El docente no se borra.')" title="Quitar de esta planilla" aria-label="Quitar a {{ f['nombre'] }}">Quitar</button></td>
+          <td><button class="btn" type="submit" formaction="{{ url_for('horas_quitar', id=f['id']) }}" formnovalidate onclick="return confirm('¿Quitar esta fila de la planilla {{ anio }}? El docente no se borra.')" title="Quitar de esta planilla" aria-label="Quitar a {{ f['nombre'] }}">×</button></td>
         </tr>
       {% endfor %}
       </tbody>

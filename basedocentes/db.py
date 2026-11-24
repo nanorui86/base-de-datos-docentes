@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS evento (
 CREATE TABLE IF NOT EXISTS asistencia (
     evento_id INTEGER NOT NULL REFERENCES evento(id),
     docente_id INTEGER NOT NULL REFERENCES docente(id),
+    emitida TEXT,
     PRIMARY KEY (evento_id, docente_id)
 );
 CREATE TABLE IF NOT EXISTS plantilla (
@@ -138,6 +139,8 @@ def _actualizar_esquema(con: sqlite3.Connection) -> None:
     if "hasta_desconocida" not in {f[1] for f in con.execute("PRAGMA table_info(periodo)")}:
         con.execute("ALTER TABLE periodo ADD COLUMN hasta_desconocida "
                     "INTEGER NOT NULL DEFAULT 0")
+    if "emitida" not in {f[1] for f in con.execute("PRAGMA table_info(asistencia)")}:
+        con.execute("ALTER TABLE asistencia ADD COLUMN emitida TEXT")  # cuándo se le emitió
     columnas = {f[1] for f in con.execute("PRAGMA table_info(docente)")}
     if "institucion_id" not in columnas:
         con.execute("ALTER TABLE docente ADD COLUMN institucion_id INTEGER "

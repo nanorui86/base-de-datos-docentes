@@ -418,9 +418,18 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     def evento(id):
         e = _evento(id)
         año = int(e["fecha"][:4])
-        candidatos = historial.activos_en(con(), año)
+        candidatos = list(historial.activos_en(con(), año))
+        # quien ya figura como presente se muestra siempre, aunque hoy no esté en actividad
+        ids = {c["id"] for c in candidatos}
+        for p in eventos.presentes(con(), id):
+            if p not in ids:
+                candidatos.append(docentes.obtener(con(), p))
+        candidatos.sort(key=lambda c: c["busqueda"])
+        hechas = eventos.emitidas(con(), id)
         return render_template("evento.html", e=e, candidatos=candidatos,
                                presentes=set(eventos.presentes(con(), id)),
+                               emitidas=hechas,
+                               pendientes=len(eventos.pendientes(con(), id)),
                                firmas=_firmas(), plantillas=_plantillas(), resultado=None)
 
     @app.post("/evento/<int:id>/presentes")
@@ -454,15 +463,22 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(400, "Ese formato no existe.")
         turno = request.form.get("turno", "").strip()[:30] or None
         escuela = _escuela_elegida()
-        n = len(eventos.presentes(con(), id))
-        if not n:
+        reemitir = bool(request.form.get("reemitir"))
+        if not eventos.presentes(con(), id):
             flash("Marcá y guardá los presentes antes de emitir.", "error")
+            return redirect(url_for("evento", id=id))
+        n = len(eventos.presentes(con(), id)) if reemitir else len(eventos.pendientes(con(), id))
+        if not n:
+            flash("No hay constancias pendientes: a todos los presentes ya se les emitió. "
+                  "Si necesitás repetirlas, tildá «Volver a emitir también las ya hechas».",
+                  "error")
             return redirect(url_for("evento", id=id))
         return _lanzar(
             f"Constancias: {e['titulo']}", n, carpeta,
             lambda c, t: eventos.emitir_constancias(
                 c, id, carpeta, ruta_firma, plantilla, institucion_id=escuela, turno=turno,
-                formato=formato, progreso=lambda h, total, nombre: t.avanzar(h, nombre),
+                formato=formato, reemitir=reemitir,
+                progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado), url_for("evento", id=id))
 
     # ---------- Horas planta ----------

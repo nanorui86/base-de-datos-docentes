@@ -82,12 +82,14 @@ def nombre_archivo(apellido: str, nombre: str) -> str:
 
 
 def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = None,
-         formato: str = "docx", progreso=None, cancelado=None) -> ResultadoLote:
+         formato: str = "docx", progreso=None, cancelado=None,
+         al_generar=None) -> ResultadoLote:
     """Un documento por docente. Si uno falla (archivo abierto en Word, plantilla con
     error), se informa y el lote sigue. Se arma en una carpeta temporal de esta PC y se
     copia a `carpeta` (que puede ser de red). `formato`: docx, pdf o ambos.
     `progreso(hechos, total, nombre)` se llama tras cada docente; si `cancelado()` da
-    True se corta ahí, dejando lo ya generado."""
+    True se corta ahí, dejando lo ya generado. `al_generar(docente)` se llama cuando
+    el documento de ese docente quedó guardado."""
     generados, fallidos, usados = [], [], set()
     filas = list(filas)
     with tempfile.TemporaryDirectory() as tmp:
@@ -114,6 +116,8 @@ def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = N
                     destino = os.path.join(carpeta, os.path.basename(f))
                     shutil.copyfile(f, destino)
                     generados.append(destino)
+                if al_generar:
+                    al_generar(d)
             except Exception as e:  # noqa: BLE001 - se informa por docente y se sigue
                 fallidos.append(f"{base}: {e}")
             if progreso:
