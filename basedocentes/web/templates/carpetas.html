@@ -3,6 +3,17 @@
 {% block contenido %}
 <div class="cabecera"><h1>Carpetas</h1></div>
 <p class="tenue">Dónde guarda la app lo que emite. Podés usar una carpeta de esta PC o una de la red (por ejemplo, la carpeta compartida de la escuela). Escribí la ruta completa, como la ves en el Explorador de archivos: <code>C:\Users\...</code> o <code>\\Servidor\Carpeta</code>. Si escribís solo un nombre, se crea dentro de la carpeta del programa. Los cambios se usan al instante.</p>
+<div class="tarjeta">
+  <h2>Usarla desde varias PCs</h2>
+  <p class="pequeno">Esta PC: <strong>{{ pc }}</strong>. El programa y la base están en <code>{{ base or 'carpeta de desarrollo' }}</code>.</p>
+  {% if base_local %}<p class="aviso pequeno">Está en un disco de esta PC: las otras no van a ver la misma base. Para usarla desde otras PCs, copiá toda la carpeta del programa a una carpeta compartida de la red.</p>{% endif %}
+  <ul class="pequeno">
+    <li>Poné la carpeta del programa (con <code>docentes.db</code>) <strong>en una sola PC que esté siempre encendida</strong> y compartida; las demás la abren por la red, con una ruta del tipo <code>\\SECRETARIA\...\BaseDocentes</code>.</li>
+    <li>Todas las rutas que cargues acá tienen que servir <strong>desde cualquier PC</strong>: usá rutas de red (<code>\\SECRETARIA\...</code>) o nombres sueltos (que se crean junto al programa). Evitá <code>C:\</code> y letras de unidad: cada PC tiene las suyas.</li>
+    <li>Conviene que los <strong>respaldos</strong> estén en otra PC o en el Drive, no en el mismo disco que la base.</li>
+    <li>Solo una persona a la vez puede tener la app abierta; la segunda recibe un aviso.</li>
+  </ul>
+</div>
 <form method="post" class="tarjeta">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="campos-carpeta">

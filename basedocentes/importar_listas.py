@@ -32,6 +32,32 @@ def _leer_xlsx(ruta: str) -> list[dict]:
         filas = [list(f) for f in wb.worksheets[0].iter_rows(values_only=True)]
     finally:
         wb.close()  # si no, Windows no deja borrar el archivo subido
+    return _extraer_tabla(filas)
+
+
+def leer_xlsx_por_anio(ruta: str) -> dict[int, list[dict]]:
+    """Un Excel con una hoja por año (el año va en el nombre de la hoja). Devuelve {}
+    si no es de ese tipo, para tratarlo como una lista común."""
+    import openpyxl
+    wb = openpyxl.load_workbook(ruta, read_only=True, data_only=True)
+    try:
+        hojas = [(ws.title, [list(f) for f in ws.iter_rows(values_only=True)])
+                 for ws in wb.worksheets]
+    finally:
+        wb.close()
+    por_anio = {}
+    for titulo, filas in hojas:
+        m = re.search(r"(?<!\d)((?:19|20)\d\d)(?!\d)", titulo)
+        if not m:
+            continue
+        try:
+            por_anio[int(m.group(1))] = _extraer_tabla(filas)
+        except ValueError:
+            continue
+    return por_anio if len(por_anio) >= 2 else {}
+
+
+def _extraer_tabla(filas: list[list]) -> list[dict]:
     for i, fila in enumerate(filas):
         cab = [sin_tildes(_texto(c)) for c in fila]
         ap = next((j for j, c in enumerate(cab) if c.startswith("apellido")), None)

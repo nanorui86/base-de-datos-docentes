@@ -136,3 +136,5 @@ a.ruta code { background: var(--indigo-suave); }
 .campos-carpeta { display: grid; gap: 18px; }
 .campos-carpeta input { width: 100%; }
 .campos-carpeta label { display: block; margin-bottom: 4px; }
+.mensaje.aviso { border-color: #F9A825; background: var(--aviso-fondo); color: var(--aviso-texto); }
+.aviso-tarjeta { border-left: 4px solid #F9A825; background: var(--aviso-fondo); }

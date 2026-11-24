@@ -25,13 +25,14 @@ def _jornada(titulo: str) -> str:
     return t if t.startswith(("DE LA ", "DEL ")) else f"DE LA {t}"
 
 
-def contexto(docente, institucion, evento, fecha: datetime.date) -> dict:
+def contexto(docente, institucion, evento, fecha: datetime.date,
+             turno: str | None = None) -> dict:
     """Valores para los marcadores. `evento` puede ser None (libro, listas)."""
     return {
         "nombre_completo": f"{docente['apellido']}, {docente['nombre']}".upper(),
         "apellido": docente["apellido"], "nombre": docente["nombre"],
         "dni": _formatear_dni(docente["dni"]),
-        "cargo": docente["cargo"] or "", "turno": docente["turno"] or "",
+        "cargo": docente["cargo"] or "", "turno": turno or docente["turno"] or "",
         "cohorte": docente["cohorte"] or "",
         "escuela": institucion["escuela"], "cue": institucion["cue"],
         "distrito": institucion["distrito"], "region": institucion["region"],

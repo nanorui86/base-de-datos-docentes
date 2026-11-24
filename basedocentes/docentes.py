@@ -85,21 +85,57 @@ def cambiar_estado(con, id: int, estado: str, fecha: str | None,
     if estado not in ESTADOS:
         raise ValueError(f"El estado «{estado}» no es válido. Usá: {', '.join(ESTADOS)}.")
     obtener(con, id)
-    if not fecha:
-        raise ValueError("Falta la fecha del cambio de estado.")
     abierto = con.execute(
         "SELECT desde FROM periodo WHERE docente_id = ? AND hasta IS NULL "
-        "ORDER BY id DESC LIMIT 1", (id,)).fetchone()
-    if abierto and abierto["desde"] and fecha < abierto["desde"]:
+        "AND hasta_desconocida = 0 ORDER BY id DESC LIMIT 1", (id,)).fetchone()
+    if fecha and abierto and abierto["desde"] and fecha < abierto["desde"]:
         raise ValueError(
             f"La fecha es anterior al inicio del período actual ({abierto['desde']}).")
-    con.execute("UPDATE periodo SET hasta = ? WHERE docente_id = ? AND hasta IS NULL",
-                (fecha, id))
+    # Sin fecha (todavía no se consiguió): el período anterior queda cerrado con fecha
+    # pendiente y se completa después con completar_fecha().
+    con.execute(
+        "UPDATE periodo SET hasta = ?, hasta_desconocida = ? "
+        "WHERE docente_id = ? AND hasta IS NULL AND hasta_desconocida = 0",
+        (fecha, 0 if fecha else 1, id))
     con.execute(
         "INSERT INTO periodo (docente_id, desde, estado, motivo) VALUES (?, ?, ?, ?)",
         (id, fecha, estado, motivo))
     con.execute("UPDATE docente SET estado = ?, fecha_baja = ? WHERE id = ?",
                 (estado, None if estado == "activo" else fecha, id))
+    con.commit()
+
+
+def con_fecha_pendiente(con) -> set[int]:
+    """Docentes a los que se les cambió el estado sin poner la fecha."""
+    return {r[0] for r in con.execute(
+        "SELECT DISTINCT docente_id FROM periodo WHERE hasta_desconocida = 1")}
+
+
+def completar_fecha(con, id: int, fecha: str) -> None:
+    """Carga la fecha que faltaba en el último cambio de estado."""
+    obtener(con, id)
+    pend = con.execute(
+        "SELECT id, desde FROM periodo WHERE docente_id = ? AND hasta_desconocida = 1 "
+        "ORDER BY id DESC LIMIT 1", (id,)).fetchone()
+    if pend is None:
+        raise ValueError("Este docente no tiene ninguna fecha pendiente.")
+    if not fecha:
+        raise ValueError("Escribí la fecha.")
+    if pend["desde"] and fecha < pend["desde"]:
+        raise ValueError(f"La fecha es anterior al inicio del período ({pend['desde']}).")
+    siguiente = con.execute(
+        "SELECT id FROM periodo WHERE docente_id = ? AND id > ? ORDER BY id LIMIT 1",
+        (id, pend["id"])).fetchone()
+    con.execute("UPDATE periodo SET hasta = ?, hasta_desconocida = 0 WHERE id = ?",
+                (fecha, pend["id"]))
+    if siguiente:
+        con.execute("UPDATE periodo SET desde = ? WHERE id = ? AND desde IS NULL",
+                    (fecha, siguiente["id"]))
+        ultimo = con.execute("SELECT MAX(id) FROM periodo WHERE docente_id = ?",
+                             (id,)).fetchone()[0]
+        if siguiente["id"] == ultimo:
+            con.execute("UPDATE docente SET fecha_baja = ? WHERE id = ? AND estado != 'activo'",
+                        (fecha, id))
     con.commit()
 
 

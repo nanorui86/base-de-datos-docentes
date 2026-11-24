@@ -15,7 +15,7 @@
         <td class="num">{% if f['dni'] %}{{ f['dni'] | dni }}{% else %}<span class="insignia aviso">Sin DNI</span>{% endif %}</td>
         <td>{{ f['cohorte'] }}</td>
         {% if nombres | length > 1 %}<td class="pequeno">{{ nombres.get(f['institucion_id']) or '—' }}</td>{% endif %}
-        <td><span class="insignia {{ f['estado'] }}">{{ ESTADOS[f['estado']] }}</span></td>
+        <td><span class="insignia {{ f['estado'] }}">{{ ESTADOS[f['estado']] }}</span>{% if f['id'] in pendientes %} <span class="insignia aviso" title="Falta cargar desde qué día">Fecha pendiente</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

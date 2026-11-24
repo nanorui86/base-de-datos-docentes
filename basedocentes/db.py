@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS periodo (
     desde TEXT,
     hasta TEXT,
     estado TEXT NOT NULL,
-    motivo TEXT DEFAULT ''
+    motivo TEXT DEFAULT '',
+    hasta_desconocida INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS campo_extra (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,6 +115,9 @@ def _actualizar_esquema(con: sqlite3.Connection) -> None:
               SELECT id, escuela, cue, diegep, distrito, representante_legal, nivel, region
               FROM institucion_vieja;
             DROP TABLE institucion_vieja;""")
+    if "hasta_desconocida" not in {f[1] for f in con.execute("PRAGMA table_info(periodo)")}:
+        con.execute("ALTER TABLE periodo ADD COLUMN hasta_desconocida "
+                    "INTEGER NOT NULL DEFAULT 0")
     columnas = {f[1] for f in con.execute("PRAGMA table_info(docente)")}
     if "institucion_id" not in columnas:
         con.execute("ALTER TABLE docente ADD COLUMN institucion_id INTEGER "

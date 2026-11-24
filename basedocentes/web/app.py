@@ -6,7 +6,9 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import sqlite3
+import subprocess
 from pathlib import Path
 
 import markdown
@@ -59,7 +61,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     LOCALES = {"127.0.0.1", "localhost"}
     config.setdefault("listas", os.path.join(os.path.dirname(config["salida"]),
                                              "Listas guardadas"))
-    app.config["ABRIR"] = getattr(os, "startfile", None)
+    # explorer.exe trae la ventana al frente (os.startfile la deja detrás del navegador)
+    app.config["ABRIR"] = ((lambda ruta: subprocess.Popen(["explorer.exe", ruta]))
+                           if os.name == "nt" else None)
     for clave in CARPETAS:
         os.makedirs(config[clave], exist_ok=True)
     db.conectar(ruta_db).close()  # crea el esquema si hace falta
@@ -121,6 +125,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         nombres = {i["id"]: i["escuela"] for i in instituciones.listar(con())}
         plantilla = "_resultado_docentes.html" if request.args.get("parcial") else "lista.html"
         return render_template(plantilla, filas=filas, q=q, estado=estado, nombres=nombres,
+                               pendientes=docentes.con_fecha_pendiente(con()),
                                cuentas=cuentas, total=sum(cuentas.values()))
 
     def _extras(docente_id=None):
@@ -189,7 +194,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             "SELECT * FROM periodo WHERE docente_id = ? ORDER BY COALESCE(desde, '')",
             (id,)).fetchall()
         return render_template("docente.html", d=actual, nuevo=False, id=id,
-                               extras=_extras(id), periodos=periodos)
+                               extras=_extras(id), periodos=periodos,
+                               pendiente=id in docentes.con_fecha_pendiente(con()))
 
     @app.post("/docente/<int:id>/estado")
     def docente_estado(id):
@@ -197,8 +203,24 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             docentes.cambiar_estado(con(), id, request.form.get("estado", ""),
                                     request.form.get("fecha") or None,
                                     request.form.get("motivo", "").strip())
-            flash("Estado actualizado. El historial quedó guardado.", "ok")
+            if request.form.get("fecha"):
+                flash("Estado actualizado. El historial quedó guardado.", "ok")
+            else:
+                flash("Estado actualizado sin fecha. Cuando la tengas, cargala en la ficha "
+                      "(aviso amarillo): hasta entonces figura en los años anteriores y no "
+                      "en el actual.", "ok")
         except (ValueError, KeyError) as e:
+            flash(str(e), "error")
+        return redirect(url_for("docente", id=id))
+
+    @app.post("/docente/<int:id>/fecha")
+    def docente_fecha(id):
+        try:
+            docentes.completar_fecha(con(), id, request.form.get("fecha", ""))
+            flash("Fecha cargada. El historial quedó completo.", "ok")
+        except KeyError:
+            abort(404)
+        except ValueError as e:
             flash(str(e), "error")
         return redirect(url_for("docente", id=id))
 
@@ -355,21 +377,37 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             plantilla = os.path.join(config["plantillas"], p["archivo"])
         carpeta = os.path.join(config["salida"], f"Constancias {e['fecha'][:4]}",
                                _nombre_seguro(e["titulo"]))
+        formato = request.form.get("formato", "docx")
+        if formato not in ("docx", "pdf", "ambos"):
+            abort(400, "Ese formato no existe.")
+        turno = request.form.get("turno", "").strip()[:30] or None
         r = eventos.emitir_constancias(con(), id, carpeta, ruta_firma, plantilla,
-                                       institucion_id=_escuela_elegida())
+                                       institucion_id=_escuela_elegida(), turno=turno)
         fallidos = list(r.fallidos)
-        if request.form.get("formato") == "pdf":
-            for ruta in list(r.generados):
+        finales = list(r.generados)
+        if formato != "docx":
+            finales = []
+            for ruta in r.generados:
                 try:
-                    documentos.a_pdf(ruta)
+                    pdf = documentos.a_pdf(ruta)
                 except Exception as exc:  # Word puede fallar archivo por archivo
                     fallidos.append(f"{os.path.basename(ruta)} (PDF): {exc}")
+                    finales.append(ruta)  # queda el Word para no perder la constancia
+                    continue
+                if formato == "pdf":
+                    try:
+                        os.remove(ruta)
+                    except OSError:
+                        finales.append(ruta)
+                else:
+                    finales.append(ruta)
+                finales.append(pdf)
         año = int(e["fecha"][:4])
         return render_template(
             "evento.html", e=e, candidatos=historial.activos_en(con(), año),
             presentes=set(eventos.presentes(con(), id)), firmas=_firmas(),
             plantillas=_plantillas(),
-            resultado={"carpeta": carpeta, "generados": r.generados, "fallidos": fallidos})
+            resultado={"carpeta": carpeta, "generados": finales, "fallidos": fallidos})
 
     # ---------- Plantillas ----------
     @app.route("/plantillas", methods=["GET", "POST"])
@@ -405,12 +443,13 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         base = config["listas"]
         if not os.path.isdir(base):
             return []
-        años = sorted((d for d in os.listdir(base) if d.isdigit()), reverse=True)
-        return [(a, sorted(os.listdir(os.path.join(base, a)))) for a in años]
+        carpetas_ = sorted((d for d in os.listdir(base)
+                            if os.path.isdir(os.path.join(base, d))), reverse=True)
+        return [(a, sorted(os.listdir(os.path.join(base, a)))) for a in carpetas_]
 
     @app.route("/importar", methods=["GET", "POST"])
     def importar():
-        resumen = token = None
+        resumen = token = multi = None
         anio_lista = request.form.get("anio", str(datetime.date.today().year - 1))
         if request.method == "POST":
             archivo = request.files.get("archivo")
@@ -425,20 +464,28 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 ruta = os.path.join(carpeta_importar, f"{token}__{original}{ext}")
                 archivo.save(ruta)
                 try:
-                    resumen = importar_listas.reconstruir_historial(
-                        con(), int(anio_lista), importar_listas.leer_lista(ruta))
+                    por_anio = (importar_listas.leer_xlsx_por_anio(ruta)
+                                if ext == ".xlsx" else {})
+                    if por_anio:  # una hoja por año
+                        multi = [(a, importar_listas.reconstruir_historial(con(), a, f))
+                                 for a, f in sorted(por_anio.items())]
+                        anio_lista = "multi"
+                    else:
+                        resumen = importar_listas.reconstruir_historial(
+                            con(), int(anio_lista), importar_listas.leer_lista(ruta))
                 except Exception as e:  # noqa: BLE001 - archivo ilegible, Word caído, etc.
                     detalle = str(e) if isinstance(e, ValueError) else \
                         "Revisá que el archivo no esté dañado ni protegido con contraseña."
                     flash(f"No se pudo leer ese archivo. {detalle}", "error")
                     os.remove(ruta)
                     token = None
-        return render_template("importar.html", resumen=resumen, token=token,
+        return render_template("importar.html", resumen=resumen, multi=multi, token=token,
                                anio_lista=anio_lista, guardadas=_listas_guardadas())
 
     def _guardar_copia(ruta, anio_lista):
         """Deja la lista subida en la carpeta de listas para poder verla después."""
-        carpeta = os.path.join(config["listas"], anio_lista)
+        carpeta = os.path.join(config["listas"],
+                               "Varios años" if anio_lista == "multi" else anio_lista)
         os.makedirs(carpeta, exist_ok=True)
         nombre = os.path.basename(ruta).split("__", 1)[1]
         destino, n = os.path.join(carpeta, nombre), 2
@@ -450,7 +497,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     @app.post("/importar/aplicar")
     def importar_aplicar():
         token, anio_lista = request.form.get("token", ""), request.form.get("anio", "")
-        if not re.fullmatch(r"[0-9a-f]{12}", token) or not anio_lista.isdigit():
+        if not re.fullmatch(r"[0-9a-f]{12}", token) \
+                or not (anio_lista.isdigit() or anio_lista == "multi"):
             abort(400, "Ese archivo ya no está disponible. Subilo de nuevo.")
         candidatos = [f for f in (os.listdir(carpeta_importar)
                                   if os.path.isdir(carpeta_importar) else [])
@@ -459,8 +507,14 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(400, "Ese archivo ya no está disponible. Subilo de nuevo.")
         ruta = os.path.join(carpeta_importar, candidatos[0])
         try:
-            r = importar_listas.reconstruir_historial(
-                con(), int(anio_lista), importar_listas.leer_lista(ruta), aplicar=True)
+            if anio_lista == "multi":
+                por_anio = importar_listas.leer_xlsx_por_anio(ruta)
+                r = {"coinciden": sum(
+                    importar_listas.reconstruir_historial(con(), a, f, aplicar=True)["coinciden"]
+                    for a, f in sorted(por_anio.items()))}
+            else:
+                r = importar_listas.reconstruir_historial(
+                    con(), int(anio_lista), importar_listas.leer_lista(ruta), aplicar=True)
         except Exception:  # noqa: BLE001
             flash("No se pudo aplicar la lista. No se cambió nada.", "error")
             return redirect(url_for("importar"))
@@ -472,6 +526,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                       "lista en la carpeta de listas. Revisá «Carpetas».", "error")
         finally:
             os.remove(ruta)
+        if anio_lista == "multi":
+            flash("Listo: se anotaron los años de todas las hojas en el historial.", "ok")
+            return redirect(url_for("importar"))
         flash(f"Listo: {r['coinciden']} docentes figuran ahora en {anio_lista}.", "ok")
         return redirect(url_for("anio", anio=int(anio_lista)))
 
@@ -524,6 +581,11 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             if nuevos["carpeta_firmas"] and not os.path.isdir(nuevos["carpeta_firmas"]):
                 errores.append(f"La carpeta de firmas «{nuevos['carpeta_firmas']}» no existe "
                                "o no hay acceso desde esta PC.")
+            for k, v in nuevos.items():
+                if re.match(r"^[A-Za-z]:[\\/]", v):
+                    flash(f"«{v}» empieza con una letra de unidad: esa ruta solo existe en "
+                          "esta PC y las demás no la van a encontrar. Si la app se usa desde "
+                          "otras PCs, usá la ruta de red (\\\\SECRETARIA\\...).", "aviso")
             if errores:
                 for m in errores:
                     flash(m, "error")
@@ -535,7 +597,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 config["carpeta_firmas"] = nuevos["carpeta_firmas"]
                 flash("Carpetas guardadas. Ya se usan desde ahora.", "ok")
                 return redirect(url_for("carpetas"))
-        return render_template("carpetas.html", valores=valores, actuales=config)
+        base = config.get("base", "")
+        return render_template("carpetas.html", valores=valores, actuales=config,
+                               pc=socket.gethostname(), base=base,
+                               base_local=bool(re.match(r"^[A-Za-z]:[\\/]", base)))
 
     @app.post("/abrir")
     def abrir():

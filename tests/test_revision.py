@@ -79,11 +79,12 @@ def con(tmp_path):
     return db.conectar(str(tmp_path / "t.db"))
 
 
-def test_cambiar_estado_exige_fecha(con):
+def test_cambiar_estado_sin_fecha_queda_pendiente(con):
+    """Decisión del usuario (24/11/2026): se puede cambiar sin fecha y cargarla después."""
     i = docentes.crear(con, "Pérez", "Ana", "1")
-    with pytest.raises(ValueError, match="fecha"):
-        docentes.cambiar_estado(con, i, "jubilado", None)
-    assert docentes.obtener(con, i)["estado"] == "activo"
+    docentes.cambiar_estado(con, i, "jubilado", None)
+    assert docentes.obtener(con, i)["estado"] == "jubilado"
+    assert docentes.con_fecha_pendiente(con) == {i}
 
 
 def test_fecha_anterior_al_periodo_abierto_se_rechaza(con):
@@ -106,12 +107,12 @@ def test_cargar_fecha_de_ingreso_actualiza_el_primer_periodo(con):
     assert len(historial.activos_en(con, 2021)) == 1
 
 
-def test_web_estado_sin_fecha_no_cambia_nada(entorno):
+def test_web_estado_sin_fecha_avisa_que_falta(entorno):
     app, ruta, _ = entorno
     r, c = post(app, "/docente/1/estado", {"estado": "baja", "fecha": ""},
                 follow_redirects=True)
-    assert "fecha" in r.get_data(as_text=True)
-    assert sqlite3.connect(ruta).execute("SELECT estado FROM docente").fetchone()[0] == "activo"
+    assert "sin fecha" in r.get_data(as_text=True)
+    assert sqlite3.connect(ruta).execute("SELECT estado FROM docente").fetchone()[0] == "baja"
 
 
 # ---- I5: errores entendibles y sin confundir base bloqueada con dañada ----

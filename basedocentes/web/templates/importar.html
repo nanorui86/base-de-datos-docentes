@@ -20,6 +20,19 @@
   </div>
   <div class="acciones"><button class="btn primario" type="submit">Revisar la lista</button></div>
 </form>
+{% if multi %}
+<div class="tarjeta">
+  <h2>Este Excel tiene una hoja por año</h2>
+  <p>Se usan los años que dicen las hojas (el año que escribiste arriba se ignora). No cambia datos de nadie: solo anota esos años en el historial de los docentes que ya están.</p>
+  <table class="tabla"><thead><tr><th>Año</th><th>Ya están en la base</th><th>No están en la base</th></tr></thead><tbody>
+  {% for a, r in multi %}<tr><td><strong>{{ a }}</strong></td><td>{{ r.coinciden }}</td><td>{{ r.nuevos | length }}</td></tr>{% endfor %}
+  </tbody></table>
+  <form method="post" action="{{ url_for('importar_aplicar') }}" class="acciones" data-ocupado="Anotando los años en el historial…">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="anio" value="multi">
+    <button class="btn primario" type="submit">Aplicar los {{ multi | length }} años</button>
+  </form>
+</div>
+{% endif %}
 {% if resumen %}
 <div class="tarjeta">
   <h2>Qué encontré en la lista de {{ anio_lista }}</h2>

@@ -29,13 +29,16 @@
     <div><label for="plantilla">Modelo de constancia</label>
       <select id="plantilla" name="plantilla"><option value="">Constancia de jornada (estándar)</option>{% for p in plantillas %}<option value="{{ p['id'] }}">{{ p['nombre'] }}</option>{% endfor %}</select></div>
     <div><label for="formato">Formato</label>
-      <select id="formato" name="formato"><option value="docx">Word</option><option value="pdf">Word y PDF</option></select></div>
+      <select id="formato" name="formato"><option value="docx">Solo Word</option><option value="pdf">Solo PDF</option><option value="ambos">Word y PDF</option></select></div>
+    <div><label for="turno">Turno que figura</label>
+      <input type="text" id="turno" name="turno" list="turnos" placeholder="El de cada docente (si lo tiene cargado)" autocomplete="off">
+      <datalist id="turnos"><option value="MAÑANA"><option value="TARDE"><option value="VESPERTINO"><option value="MAÑANA Y TARDE"></datalist></div>
     {% if escuelas() | length > 1 %}
     <div><label for="institucion">Escuela que figura</label>
       <select id="institucion" name="institucion"><option value="">La de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select></div>
     {% endif %}
   </div>
-  <p class="tenue pequeno">Se emite una constancia por cada presente guardado. Guardá los presentes antes de emitir. Se crean en la carpeta de constancias (se cambia en «Carpetas»).</p>
+  <p class="tenue pequeno">Si escribís un turno, sale el mismo en todas las constancias; si lo dejás vacío, sale el que cada docente tiene en su ficha. Se emite una constancia por cada presente guardado. Guardá los presentes antes de emitir. Se crean en la carpeta de constancias (se cambia en «Carpetas»).</p>
   <div class="acciones"><button class="btn primario" type="submit" {{ 'disabled' if not presentes }}>Emitir {{ presentes | length }} constancias</button></div>
 </form>
 {% endblock %}
