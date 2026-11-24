@@ -53,7 +53,7 @@ Si un jubilado deja de trabajar más adelante, pasalo a *Baja* con la fecha. Si 
 En **Lista por año** elegí el año con las flechas. Podés bajarla en Word o en Excel.
 
 ### Libro de asistencia de cada docente
-En **Lista por año**, tocá **Generar el libro de asistencia de cada docente**. Se crea un Word por cada docente en actividad ese año, en la carpeta `Documentos\Planillas AAAA`, con el nombre `APELLIDO, Nombre.docx`. Si un archivo estaba abierto en Word, la pantalla lo avisa: cerralo y generá de nuevo.
+En **Lista por año** tildá a quién le querés generar el libro de asistencia (uno, algunos o todos; hay un filtro por nombre y «Seleccionar todos») y tocá **Generar**. También se puede generar el de un solo docente desde su ficha. Se crea un Word por docente en `Documentos\Planillas AAAA`, con el nombre `APELLIDO, Nombre.docx`. Mientras se generan se ve una barra de avance y un botón **Cancelar**: se detiene al terminar el documento en curso y lo ya generado queda guardado. Cada libro tarda unos 2 segundos. Si un archivo estaba abierto en Word, la pantalla lo avisa: cerralo y generá de nuevo solo ese.
 
 ## Constancias de una jornada
 
@@ -63,6 +63,24 @@ En **Lista por año**, tocá **Generar el libro de asistencia de cada docente**.
 4. Tocá **Emitir constancias**. Se crea una por cada presente en la carpeta `Documentos\Constancias AAAA\<nombre de la jornada>`.
 
 Si algún archivo estaba abierto en Word, la pantalla lo avisa: cerralo y volvé a emitir.
+
+## Horas planta
+
+La planilla que se presenta a Recursos Humanos para liquidar. Se arma por año y compara siempre con el año anterior (2027 contra 2026, y así).
+
+**Cargar la planilla por primera vez.** Entrá a **Horas planta**, elegí el año y tocá **Cargar desde Excel** con tu planilla (la hoja de ese año). Se traen todas las filas tal como están escritas. Las que no coinciden con ningún docente de la base (por ejemplo, el nombre está escrito distinto) quedan igual en la planilla con la marca **sin ficha**: abajo podés **vincularlas** a un docente que ya existe o **crear su ficha** (queda sin DNI, para completarlo después). Nunca se descarta una fila.
+
+**Qué se escribe en cada celda.** Las columnas son: horas subvencionadas y no subvencionadas de cada escuela (por DIEGEP) y «fuera de planta». En cada celda se escribe lo mismo que en el Excel: un número (`6`), una suma (`3+6+1`), un código (`C`, `P`, `LIC`, `JEF`, `INT`, `CONT`…) o una mezcla (`C+9`). Los números se suman; **los códigos no suman horas**. Una coma es decimal (`4,5`). Un `*` al final es la llamada a una nota (`12+3*` son 15 horas con una nota) y no cambia las horas. Si una celda trae algo que la app no entiende (por ejemplo `3hs`), la fila se marca **Revisar**: ese texto no se cuenta como horas hasta que lo corrijas.
+
+**Total y observaciones.** Los calcula la app al tocar **Guardar**; ya no dependen de fórmulas de Excel. En «Observaciones» sale *Igual*, *Sube N hs* o *BAJA N hs* respecto del año anterior, y si cambian los códigos, también *Cambia: +BIBLIO* o *-C* (por ejemplo, un docente que pasó a preceptor). La columna **Nota** es un texto libre tuyo (por ejemplo `LIC`, `Jub`, `*2`).
+
+**Si el total está escrito a mano en el Excel.** La app calcula siempre desde las cinco columnas. Si en tu planilla había un total tipeado que no coincidía con las celdas (por ejemplo `10+T` con un `T` que no estaba en ninguna columna), en la app aparece lo que suman las celdas: poné el código en la celda que corresponda.
+
+**Pasar de año.** En la última planilla, **Crear AAAA+1 copiando AAAA** deja la del año siguiente con las horas vigentes para editar solo lo que cambió. La columna del año anterior se completa sola con los totales del año que termina. No se copian las notas ni las llamadas `*` (son de cada año), ni quienes ya figuraban sin horas (su baja ya se informó).
+
+**Bajar en Excel.** **Bajar en Excel** genera el mismo diseño que presentás: fecha de corte, columnas, leyenda y notas al pie. Salen valores y no fórmulas, así que abre igual en cualquier Excel. Está preparada para imprimir en hoja apaisada, con el encabezado repetido en cada página. Es un archivo nuevo: nunca pisa tu planilla original.
+
+**Desde la ficha.** En la ficha de cada docente hay una tabla con sus horas de cada año.
 
 ## Usarla desde varias PCs
 

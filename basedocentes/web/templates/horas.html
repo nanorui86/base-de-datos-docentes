@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block titulo %}Horas planta {{ anio }}{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <h1>Horas planta {{ anio }}</h1>
+  {% for n in anios %}<a class="btn{{ ' primario' if n == anio }}" href="{{ url_for('horas_anio', anio=n) }}">{{ n }}</a>{% endfor %}
+</div>
+
+{% if not existe %}
+<div class="tarjeta">
+  <h2>Todavía no hay planilla {{ anio }}</h2>
+  {% if hay_previo %}
+  <p>Podés armarla a partir de la {{ anio - 1 }}: se copian las horas vigentes y solo editás lo que cambió. La columna «{{ anio - 1 }}» sale sola del total del año anterior.</p>
+  <form method="post" action="{{ url_for('horas_crear', anio=anio) }}" class="acciones">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn primario" type="submit">Crear {{ anio }} copiando {{ anio - 1 }}</button>
+  </form>
+  {% endif %}
+  <h3>Cargar desde Excel</h3>
+  <p class="tenue pequeno">Sirve para traer la planilla que ya tenés (la hoja del año {{ anio }}). Se cargan las filas tal cual están escritas; los totales y las observaciones los calcula la app.</p>
+  <form method="post" action="{{ url_for('horas_importar', anio=anio) }}" enctype="multipart/form-data" data-ocupado="Cargando la planilla…">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="archivo" accept=".xlsx" required aria-label="Planilla de Excel">
+    <div class="acciones"><button class="btn{{ '' if hay_previo else ' primario' }}" type="submit">Cargar desde Excel</button></div>
+  </form>
+</div>
+{% else %}
+
+<p class="tenue">Las horas se guardan como las escribís (por ejemplo <code>3+6+1</code> o <code>C+9</code>). Los números se suman; las letras (C, P, LIC, JEF…) no suman horas, pero si cambian entre un año y otro figuran en «Observaciones». Un <code>*</code> al final es la llamada a una nota. Los totales y las observaciones se recalculan al guardar.</p>
+
+{% if para_revisar %}<div class="mensaje error">Hay {{ para_revisar }} filas con celdas que no se entienden (marcadas «Revisar»). No se cuentan como horas: corregilas o dejalas como texto.</div>{% endif %}
+
+<form method="post" action="{{ url_for('horas_guardar', anio=anio) }}" id="horas">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="barra">
+    <button class="btn primario" type="submit">Guardar</button>
+    <a class="btn" href="{{ url_for('horas_xlsx', anio=anio) }}">Bajar en Excel</a>
+    <input type="search" id="filtro" placeholder="Filtrar por nombre…" autocomplete="off" aria-label="Filtrar">
+    <span class="tenue pequeno">{{ filas | length }} filas</span>
+  </div>
+  <div class="tarjeta">
+    <div class="barra">
+      <label for="corte">Fecha de corte</label><input type="text" id="corte" name="corte" value="{{ a['corte'] }}" placeholder="AL 31/03/{{ anio }}" style="max-width:190px">
+      <label for="e1">Escuelas (DIEGEP)</label>
+      <input type="text" id="e1" name="escuela_1" value="{{ a['escuela_1'] }}" style="max-width:90px" aria-label="Primera escuela">
+      <input type="text" name="escuela_2" value="{{ a['escuela_2'] }}" style="max-width:90px" aria-label="Segunda escuela">
+    </div>
+  </div>
+
+  <div class="tarjeta desplazable">
+    <table class="tabla tabla-horas" id="tabla-horas">
+      <thead>
+        <tr>
+          <th>Nombre y apellido</th><th>{{ anio - 1 }}</th>
+          <th>Subv.<small>{{ a['escuela_1'] }}</small></th><th>Subv.<small>{{ a['escuela_2'] }}</small></th>
+          <th>No subv.<small>{{ a['escuela_1'] }}</small></th><th>No subv.<small>{{ a['escuela_2'] }}</small></th>
+          <th>Fuera de planta</th><th>Total {{ anio }}</th><th>Observaciones</th><th>Nota</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for f in filas %}
+        {% set cls = 'baja' if f['comparacion'].startswith('BAJA') else ('sube' if f['comparacion'].startswith('Sube') else ('cambia' if 'Cambia' in f['comparacion'] else '')) %}
+        <tr class="{{ cls }}">
+          <td>{% if f['vinculada'] %}<a href="{{ url_for('docente', id=f['docente_id']) }}">{{ f['nombre'] }}</a>{% else %}{{ f['nombre'] }} <span class="insignia baja" title="No hay un docente con este nombre: abajo podés vincularla o crear su ficha">sin ficha</span>{% endif %}</td>
+          <td class="num">{% if f['anterior_fijo'] %}<input type="text" name="f{{ f['id'] }}_anterior" value="{{ f['anterior'] }}" aria-label="Total {{ anio - 1 }} de {{ f['nombre'] }}">{% else %}{{ f['anterior'] }}{% endif %}</td>
+          {% for c in columnas %}<td><input type="text" name="f{{ f['id'] }}_{{ c }}" value="{{ f[c] }}" aria-label="{{ c }} de {{ f['nombre'] }}"></td>{% endfor %}
+          <td class="total">{{ f['total'] }}</td>
+          <td class="obs">{{ f['comparacion'] }}{% if f['dudosas'] %}<span class="aviso">Revisar: {{ f['dudosas'] | join(', ') }}</span>{% endif %}</td>
+          <td><input type="text" class="nota" name="f{{ f['id'] }}_nota" value="{{ f['nota'] }}" aria-label="Nota de {{ f['nombre'] }}"></td>
+          <td><button class="btn" type="submit" formaction="{{ url_for('horas_quitar', id=f['id']) }}" formnovalidate onclick="return confirm('¿Quitar esta fila de la planilla {{ anio }}? El docente no se borra.')" title="Quitar de esta planilla" aria-label="Quitar a {{ f['nombre'] }}">Quitar</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="tarjeta">
+    <h2>Leyenda y notas al pie</h2>
+    <p class="tenue pequeno">Una línea por renglón. Es lo que sale debajo de la planilla en el Excel (por ejemplo «C= CARGO» o «* APELLIDO: bajó 6 hs…»). Las notas con asterisco son de cada año y no pasan al año siguiente.</p>
+    <textarea name="anotaciones" rows="8" aria-label="Leyenda y notas">{{ a['anotaciones'] }}</textarea>
+  </div>
+  <div class="barra"><button class="btn primario" type="submit">Guardar</button></div>
+</form>
+
+{% if sin_ficha %}
+<div class="tarjeta">
+  <h2>Filas sin ficha ({{ sin_ficha | length }})</h2>
+  <p class="tenue pequeno">Estas filas no coinciden con ningún docente de la base (por ejemplo, el nombre está escrito distinto). Siguen en la planilla y salen en el Excel. Podés vincularlas a un docente que ya existe o crear su ficha (queda sin DNI, para completarlo después).</p>
+  <table class="tabla"><tbody>
+  {% for f in sin_ficha %}<tr>
+    <td>{{ f['nombre'] }}</td>
+    <td><form method="post" action="{{ url_for('horas_vincular', id=f['id']) }}" class="barra">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <select name="docente" aria-label="Docente de la base para {{ f['nombre'] }}"><option value="">Vincular con…</option>{% for d in faltan %}<option value="{{ d['id'] }}">{{ d['apellido'] }}, {{ d['nombre'] }}</option>{% endfor %}</select>
+      <button class="btn" type="submit">Vincular</button></form></td>
+    <td><form method="post" action="{{ url_for('horas_ficha', id=f['id']) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Crear ficha</button></form></td>
+  </tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+
+<div class="tarjeta">
+  <h2>Agregar un docente a la planilla</h2>
+  <form method="post" action="{{ url_for('horas_agregar', anio=anio) }}" class="barra">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <select name="docente" aria-label="Docente a agregar"><option value="">Elegí un docente…</option>{% for d in faltan %}<option value="{{ d['id'] }}">{{ d['apellido'] }}, {{ d['nombre'] }}</option>{% endfor %}</select>
+    <button class="btn" type="submit">Agregar</button>
+  </form>
+</div>
+
+<div class="tarjeta">
+  <h2>Año siguiente</h2>
+  {% if (anio + 1) in anios %}
+  <p><a class="btn" href="{{ url_for('horas_anio', anio=anio + 1) }}">Ver la planilla {{ anio + 1 }}</a></p>
+  {% else %}
+  <p class="tenue pequeno">Crea la planilla {{ anio + 1 }} con las horas vigentes de {{ anio }}. Quienes ya figuran sin horas en {{ anio }} (bajas ya informadas) no se copian. La columna «{{ anio }}» se completa sola con los totales de {{ anio }}.</p>
+  <form method="post" action="{{ url_for('horas_crear', anio=anio + 1) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Crear {{ anio + 1 }} copiando {{ anio }}</button></form>
+  {% endif %}
+  <details><summary>Volver a cargar {{ anio }} desde un Excel</summary>
+    <p class="tenue pequeno">Reemplaza todo lo cargado de {{ anio }}.</p>
+    <form method="post" action="{{ url_for('horas_importar', anio=anio) }}" enctype="multipart/form-data" data-ocupado="Cargando la planilla…">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="file" name="archivo" accept=".xlsx" required aria-label="Planilla de Excel">
+      <label><input type="checkbox" name="reemplazar" value="1"> Entiendo que se reemplaza lo de {{ anio }}</label>
+      <div class="acciones"><button class="btn" type="submit">Cargar desde Excel</button></div>
+    </form>
+  </details>
+</div>
+
+<script>
+(function () {
+  var filtro = document.getElementById('filtro');
+  var filas = Array.prototype.slice.call(document.querySelectorAll('#tabla-horas tbody tr'));
+  function norm(t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  filtro.addEventListener('input', function () {
+    var q = norm(filtro.value).trim().split(/\s+/);
+    filas.forEach(function (f) {
+      var t = norm(f.cells[0].textContent);
+      f.style.display = q.every(function (p) { return t.indexOf(p) >= 0; }) ? '' : 'none';
+    });
+  });
+  filtro.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();
+</script>
+{% endif %}
+{% endblock %}

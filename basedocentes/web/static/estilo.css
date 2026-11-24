@@ -142,3 +142,15 @@ a.ruta code { background: var(--indigo-suave); }
 progress { width: 100%; height: 14px; accent-color: var(--indigo); }
 .check-todos { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; color: var(--texto); }
 .tabla td input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--indigo); }
+
+.tabla-horas { font-size: 0.88rem; }
+.tabla-horas input[type=text] { width: 76px; padding: 4px 6px; min-width: 0; }
+.tabla-horas input.nota { width: 110px; }
+.tabla-horas th small { display: block; font-weight: 400; color: var(--tenue, #666); }
+.tabla-horas td.total { font-weight: 600; text-align: center; }
+.tabla-horas td.obs { min-width: 150px; }
+.tabla-horas tr.baja td.obs { color: #b3261e; font-weight: 600; }
+.tabla-horas tr.sube td.obs { color: #1b6e3a; }
+.tabla-horas tr.cambia td.obs { color: #8a5a00; }
+.aviso { display: block; color: #8a5a00; font-size: 0.8rem; }
+.desplazable { overflow-x: auto; }

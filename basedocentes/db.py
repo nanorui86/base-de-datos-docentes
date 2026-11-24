@@ -77,6 +77,26 @@ CREATE TABLE IF NOT EXISTS firma (
     nombre TEXT NOT NULL,
     archivo TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hs_anio (
+    anio INTEGER PRIMARY KEY,
+    corte TEXT NOT NULL DEFAULT '',
+    escuela_1 TEXT NOT NULL DEFAULT '',
+    escuela_2 TEXT NOT NULL DEFAULT '',
+    anotaciones TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS hs_fila (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    anio INTEGER NOT NULL REFERENCES hs_anio(anio),
+    docente_id INTEGER REFERENCES docente(id),
+    nombre TEXT NOT NULL,
+    orden INTEGER NOT NULL DEFAULT 0,
+    anterior TEXT,
+    sub_1 TEXT NOT NULL DEFAULT '', sub_2 TEXT NOT NULL DEFAULT '',
+    nosub_1 TEXT NOT NULL DEFAULT '', nosub_2 TEXT NOT NULL DEFAULT '',
+    fuera TEXT NOT NULL DEFAULT '',
+    nota TEXT NOT NULL DEFAULT '',
+    UNIQUE (anio, docente_id)
+);
 """
 
 

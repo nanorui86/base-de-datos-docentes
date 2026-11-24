@@ -15,6 +15,7 @@
     ("lista", "Docentes", url_for('lista'), "personas"),
     ("anio", "Lista por año", url_for('anio', anio=anio_actual), "lista"),
     ("eventos_lista", "Jornadas y constancias", url_for('eventos_lista'), "jornada"),
+    ("horas_inicio", "Horas planta", url_for('horas_inicio'), "lista"),
     ("plantillas", "Plantillas", url_for('plantillas'), "plantilla"),
     ("importar", "Importar listas", url_for('importar'), "respaldo"),
     ("respaldos", "Respaldos", url_for('respaldos'), "respaldo"),
@@ -24,7 +25,7 @@
     ("ayuda", "Ayuda", url_for('ayuda'), "ayuda")] %}
   <nav aria-label="Secciones">
     {% for clave, texto, destino, ic in items %}
-    <a href="{{ destino }}" class="{{ 'activa' if endpoint == clave or (clave == 'lista' and endpoint in ('docente', 'docente_nuevo')) or (clave == 'eventos_lista' and endpoint == 'evento') }}">{{ icono(ic) }}{{ texto }}</a>
+    <a href="{{ destino }}" class="{{ 'activa' if endpoint == clave or (clave == 'lista' and endpoint in ('docente', 'docente_nuevo')) or (clave == 'eventos_lista' and endpoint == 'evento') or (clave == 'horas_inicio' and endpoint == 'horas_anio') }}">{{ icono(ic) }}{{ texto }}</a>
     {% endfor %}
   </nav>
   <form method="post" action="{{ url_for('salir') }}" class="pie-lateral">

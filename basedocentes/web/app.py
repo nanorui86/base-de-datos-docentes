@@ -8,6 +8,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import tempfile
 import threading
 from pathlib import Path
 
@@ -18,7 +19,8 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, r
 from openpyxl import Workbook
 
 from .. import (db, docentes, documentos, eventos, historial, importar_listas,
-                instituciones, planillas as libros, respaldo, trabajos, ventanas)
+                instituciones, planilla_horas as ph, planillas as libros, respaldo, trabajos,
+                   ventanas)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
@@ -197,6 +199,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             (id,)).fetchall()
         return render_template("docente.html", d=actual, nuevo=False, id=id,
                                extras=_extras(id), periodos=periodos,
+                               horas_docente=ph.del_docente(con(), id),
                                pendiente=id in docentes.con_fecha_pendiente(con()))
 
     @app.post("/docente/<int:id>/estado")
@@ -461,6 +464,141 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 c, id, carpeta, ruta_firma, plantilla, institucion_id=escuela, turno=turno,
                 formato=formato, progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado), url_for("evento", id=id))
+
+    # ---------- Horas planta ----------
+    def _fila_horas(fila_id):
+        try:
+            return ph.fila(con(), fila_id)
+        except KeyError:
+            abort(404)
+
+    @app.get("/horas")
+    def horas_inicio():
+        existentes = ph.anios(con())
+        return redirect(url_for("horas_anio", anio=existentes[-1] if existentes
+                                else datetime.date.today().year))
+
+    @app.get("/horas/<int:anio>")
+    def horas_anio(anio):
+        existentes = ph.anios(con())
+        if anio not in existentes:
+            return render_template("horas.html", anio=anio, existe=False, anios=existentes,
+                                   hay_previo=(anio - 1) in existentes)
+        filas_ = ph.filas(con(), anio)
+        en_planilla = {f["docente_id"] for f in filas_ if f["docente_id"]}
+        faltan = [d for d in con().execute(
+            "SELECT id, apellido, nombre FROM docente ORDER BY busqueda")
+            if d["id"] not in en_planilla]
+        por_diegep = {i["diegep"]: i["escuela"] for i in instituciones.listar(con())
+                      if i["diegep"]}
+        return render_template(
+            "horas.html", anio=anio, existe=True, anios=existentes, a=ph.anio(con(), anio),
+            filas=filas_, faltan=faltan, columnas=ph.COLUMNAS, por_diegep=por_diegep,
+            sin_ficha=[f for f in filas_ if not f["vinculada"]],
+            para_revisar=sum(1 for f in filas_ if f["dudosas"]))
+
+    @app.post("/horas/<int:anio>/guardar")
+    def horas_guardar(anio):
+        if anio not in ph.anios(con()):
+            abort(404)
+        for f in ph.filas(con(), anio):
+            cambios = {}
+            for c in ph.COLUMNAS + ["nota"] + (["anterior"] if f["anterior_fijo"] else []):
+                nuevo = request.form.get(f"f{f['id']}_{c}")
+                if nuevo is not None and nuevo.strip() != f[c].strip():
+                    cambios[c] = nuevo
+            if cambios:
+                ph.guardar_fila(con(), f["id"], cambios)
+        ph.guardar_anio(con(), anio, corte=request.form.get("corte"),
+                        anotaciones=request.form.get("anotaciones"),
+                        escuela_1=request.form.get("escuela_1"),
+                        escuela_2=request.form.get("escuela_2"))
+        flash("Guardado.", "ok")
+        return redirect(url_for("horas_anio", anio=anio))
+
+    @app.post("/horas/<int:anio>/crear")
+    def horas_crear(anio):
+        previo = anio - 1 if (anio - 1) in ph.anios(con()) else None
+        try:
+            ph.crear_anio(con(), anio, desde=previo)
+            flash(f"Planilla {anio} creada" + (f" con las horas de {previo} para editar."
+                                               if previo else "."), "ok")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(url_for("horas_anio", anio=anio))
+
+    @app.post("/horas/<int:anio>/importar")
+    def horas_importar(anio):
+        archivo = request.files.get("archivo")
+        if not archivo or not archivo.filename.lower().endswith(".xlsx"):
+            flash("Elegí la planilla de Excel (.xlsx).", "error")
+            return redirect(url_for("horas_anio", anio=anio))
+        with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
+            archivo.save(tmp)
+        try:
+            r = ph.importar_xlsx(con(), tmp.name, anio,
+                                 reemplazar=bool(request.form.get("reemplazar")))
+            partes = [f"Se cargaron {r['filas']} filas."]
+            if r["sin_vincular"]:
+                partes.append(f"{len(r['sin_vincular'])} no coinciden con ningún docente "
+                              "(más abajo podés vincularlas o crear su ficha).")
+            if r["dudosas"]:
+                partes.append(f"{len(r['dudosas'])} celdas para revisar.")
+            flash(" ".join(partes), "ok")
+        except ValueError as e:
+            flash(str(e), "error")
+        except Exception:  # noqa: BLE001 - archivo dañado o protegido
+            flash("No se pudo leer ese archivo. Revisá que sea la planilla de Excel, sin "
+                  "contraseña.", "error")
+        finally:
+            os.remove(tmp.name)
+        return redirect(url_for("horas_anio", anio=anio))
+
+    @app.get("/horas/<int:anio>.xlsx")
+    def horas_xlsx(anio):
+        if anio not in ph.anios(con()):
+            abort(404)
+        buf = io.BytesIO()
+        ph.exportar_xlsx(con(), anio, buf)
+        buf.seek(0)
+        return send_file(buf, as_attachment=True, download_name=f"Horas Planta {anio}.xlsx")
+
+    @app.post("/horas/<int:anio>/agregar")
+    def horas_agregar(anio):
+        try:
+            ph.agregar_docente(con(), anio, int(request.form.get("docente", "")))
+            flash("Docente agregado.", "ok")
+        except (ValueError, KeyError) as e:
+            flash(str(e) if isinstance(e, ValueError) else "Elegí un docente.", "error")
+        return redirect(url_for("horas_anio", anio=anio))
+
+    @app.post("/horas/fila/<int:id>/quitar")
+    def horas_quitar(id):
+        f = _fila_horas(id)
+        ph.quitar_fila(con(), id)
+        flash(f"Se quitó a {f['nombre']} de la planilla {f['anio']}.", "ok")
+        return redirect(url_for("horas_anio", anio=f["anio"]))
+
+    @app.post("/horas/fila/<int:id>/vincular")
+    def horas_vincular(id):
+        f = _fila_horas(id)
+        try:
+            ph.vincular(con(), id, int(request.form.get("docente", "")))
+            flash("Vinculada.", "ok")
+        except (ValueError, KeyError) as e:
+            flash(str(e) if isinstance(e, ValueError) else "Elegí un docente.", "error")
+        return redirect(url_for("horas_anio", anio=f["anio"]))
+
+    @app.post("/horas/fila/<int:id>/ficha")
+    def horas_ficha(id):
+        f = _fila_horas(id)
+        try:
+            ph.crear_ficha(con(), id)
+            flash(f"Se creó la ficha de {f['nombre']}. Completá su DNI y demás datos desde "
+                  "Docentes.", "ok")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(url_for("horas_anio", anio=f["anio"]))
 
     # ---------- Plantillas ----------
     @app.route("/plantillas", methods=["GET", "POST"])

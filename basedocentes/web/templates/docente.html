@@ -64,6 +64,14 @@
     <label for="anio_libro">Año</label><input type="number" id="anio_libro" name="anio" value="{{ anio_actual }}" min="1990" max="2100" style="max-width:120px">
     <div class="acciones"><button class="btn" type="submit">Generar el libro</button></div>
   </form>
+  {% if horas_docente %}
+  <div class="tarjeta">
+    <h2>Horas planta</h2>
+    <table class="tabla"><thead><tr><th>Año</th><th>Total</th><th>Respecto del año anterior</th></tr></thead><tbody>
+    {% for h in horas_docente %}<tr><td><a href="{{ url_for('horas_anio', anio=h['anio']) }}">{{ h['anio'] }}</a></td><td>{{ h['total'] or '—' }}</td><td class="pequeno">{{ h['comparacion'] }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% endif %}
   <div class="tarjeta">
     <h2>Historial</h2>
     {% if periodos %}<table class="tabla"><tbody>
