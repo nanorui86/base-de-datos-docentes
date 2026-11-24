@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS docente (
     apellido TEXT NOT NULL,
     nombre TEXT NOT NULL,
     tratamiento TEXT DEFAULT '',
-    dni TEXT NOT NULL UNIQUE,
+    dni TEXT UNIQUE,
     cohorte TEXT DEFAULT '',
     email TEXT DEFAULT '',
     telefono TEXT DEFAULT '',

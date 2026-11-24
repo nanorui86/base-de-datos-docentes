@@ -27,6 +27,13 @@ def test_dni_duplicado_falla(con):
         docentes.crear(con, "Gómez", "Luis", "30.111.222")
 
 
+def test_varios_docentes_sin_dni_conviven(con):
+    a = docentes.crear(con, "Sosa", "Eva", "")
+    b = docentes.crear(con, "Díaz", "Ana", None)
+    assert docentes.obtener(con, a)["dni"] is None
+    assert docentes.obtener(con, b)["dni"] is None
+
+
 def test_buscar_sin_tildes_ni_mayusculas(con):
     docentes.crear(con, "BENÍTEZ", "Hugo", "20000001")
     docentes.crear(con, "Muiño", "Rosa", "20000002")

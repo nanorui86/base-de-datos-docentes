@@ -17,8 +17,8 @@ def normalizar_dni(texto: str) -> str:
     return re.sub(r"\D", "", texto or "")
 
 
-def _busqueda(apellido: str, nombre: str, dni: str) -> str:
-    return sin_tildes(f"{apellido} {nombre} {dni}")
+def _busqueda(apellido: str, nombre: str, dni: str | None) -> str:
+    return sin_tildes(f"{apellido} {nombre} {dni or ''}")
 
 
 def _validar_campos(campos: dict) -> None:
@@ -27,11 +27,10 @@ def _validar_campos(campos: dict) -> None:
         raise ValueError(f"Campo desconocido: {', '.join(sorted(desconocidos))}")
 
 
-def crear(con, apellido: str, nombre: str, dni: str, **campos) -> int:
+def crear(con, apellido: str, nombre: str, dni: str | None, **campos) -> int:
+    """El DNI puede faltar (datos viejos): queda vacío y se completa después."""
     _validar_campos(campos)
-    dni = normalizar_dni(dni)
-    if not dni:
-        raise ValueError("Falta el DNI.")
+    dni = normalizar_dni(dni) or None
     if not apellido.strip() or not nombre.strip():
         raise ValueError("Faltan apellido y nombre.")
     columnas = ["apellido", "nombre", "dni", "busqueda", *campos]
