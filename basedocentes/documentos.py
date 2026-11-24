@@ -5,6 +5,8 @@ import os
 from docx.shared import Mm
 from docxtpl import DocxTemplate, InlineImage
 
+from . import word
+
 MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO",
          "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
 ANCHO_FIRMA_MM = 45
@@ -52,32 +54,6 @@ def generar(plantilla: str, contexto: dict, salida: str,
 
 def a_pdf(docx: str) -> str:
     """Convierte con Word (instalado en todas las PCs de la escuela)."""
-    import time
-
-    import pythoncom
-    import pywintypes
-    import win32com.client
     pdf = os.path.splitext(os.path.abspath(docx))[0] + ".pdf"
-    for intento in range(3):
-        pythoncom.CoInitialize()
-        # DispatchEx abre una instancia propia: nunca toca el Word que el usuario
-        # tenga abierto con otros documentos (y Quit() tampoco se lo cierra).
-        word = win32com.client.DispatchEx("Word.Application")
-        try:
-            word.Visible = False
-            word.DisplayAlerts = 0
-            d = word.Documents.Open(os.path.abspath(docx), ReadOnly=True)
-            d.ExportAsFixedFormat(pdf, 17)  # wdExportFormatPDF
-            d.Close(False)
-            return pdf
-        except pywintypes.com_error:
-            if intento == 2:
-                raise
-            time.sleep(2)
-        finally:
-            try:
-                word.Quit()
-            except pywintypes.com_error:
-                pass
-            pythoncom.CoUninitialize()
+    word.con_documento(docx, lambda d: d.ExportAsFixedFormat(pdf, 17))  # wdExportFormatPDF
     return pdf

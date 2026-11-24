@@ -156,3 +156,38 @@ def test_subir_plantilla(cli, entorno):
 def test_campo_extra(cli):
     cli.post("/campos", {"nombre": "Título habilitante"})
     assert "Título habilitante" in texto(cli.get("/docente/1"))
+
+
+def _lista_xlsx():
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Nombre", "Apellidos", "DNI"])
+    ws.append(["Hugo", "BENÍTEZ", 20000001])
+    ws.append(["Nuevo", "Nadie", None])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def test_importar_lista_vista_previa_no_modifica(cli):
+    r = cli.post("/importar", {"anio": "2010", "archivo": (_lista_xlsx(), "lista.xlsx")},
+                 content_type="multipart/form-data")
+    t = texto(r)
+    assert r.status_code == 200 and "Nadie, Nuevo" in t and "Aplicar" in t
+    assert "BENÍTEZ" not in texto(cli.get("/anio/2010"))
+
+
+def test_importar_lista_aplicar_suma_el_anio(cli):
+    r = cli.post("/importar", {"anio": "2010", "archivo": (_lista_xlsx(), "lista.xlsx")},
+                 content_type="multipart/form-data")
+    token = re.search(r'name="token" value="([0-9a-f]+)"', texto(r)).group(1)
+    r = cli.post("/importar/aplicar", {"token": token, "anio": "2010"}, follow_redirects=True)
+    assert r.status_code == 200
+    assert "BENÍTEZ" in texto(cli.get("/anio/2010"))
+
+
+def test_importar_token_invalido_se_rechaza(cli):
+    r = cli.post("/importar/aplicar", {"token": "../../x", "anio": "2010"})
+    assert r.status_code == 400

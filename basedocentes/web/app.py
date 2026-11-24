@@ -13,7 +13,8 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request,
                    send_file, session, url_for)
 from openpyxl import Workbook
 
-from .. import db, docentes, documentos, eventos, historial, respaldo
+from .. import (db, docentes, documentos, eventos, historial, importar_listas,
+                respaldo)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
@@ -310,6 +311,51 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return render_template("plantillas.html", filas=_plantillas("constancia")
                                + _plantillas("lista") + _plantillas("otro"),
                                marcadores=MARCADORES)
+
+    # ---------- Importar listas viejas ----------
+    carpeta_importar = os.path.join(config["salida"], "_importar")
+
+    @app.route("/importar", methods=["GET", "POST"])
+    def importar():
+        resumen = token = None
+        anio_lista = request.form.get("anio", str(datetime.date.today().year - 1))
+        if request.method == "POST":
+            archivo = request.files.get("archivo")
+            ext = os.path.splitext(archivo.filename)[1].lower() if archivo else ""
+            if not archivo or ext not in (".xlsx", ".docx", ".doc") \
+                    or not anio_lista.isdigit():
+                flash("Elegí una lista en Word (.doc, .docx) o Excel (.xlsx) y el año.", "error")
+            else:
+                os.makedirs(carpeta_importar, exist_ok=True)
+                token = secrets.token_hex(6)
+                ruta = os.path.join(carpeta_importar, token + ext)
+                archivo.save(ruta)
+                try:
+                    resumen = importar_listas.reconstruir_historial(
+                        con(), int(anio_lista), importar_listas.leer_lista(ruta))
+                except ValueError as e:
+                    flash(str(e), "error")
+                    os.remove(ruta)
+                    token = None
+        return render_template("importar.html", resumen=resumen, token=token,
+                               anio_lista=anio_lista)
+
+    @app.post("/importar/aplicar")
+    def importar_aplicar():
+        token, anio_lista = request.form.get("token", ""), request.form.get("anio", "")
+        if not re.fullmatch(r"[0-9a-f]{12}", token) or not anio_lista.isdigit():
+            abort(400, "Ese archivo ya no está disponible. Subilo de nuevo.")
+        candidatos = [f for f in (os.listdir(carpeta_importar)
+                                  if os.path.isdir(carpeta_importar) else [])
+                      if f.startswith(token + ".")]
+        if not candidatos:
+            abort(400, "Ese archivo ya no está disponible. Subilo de nuevo.")
+        ruta = os.path.join(carpeta_importar, candidatos[0])
+        r = importar_listas.reconstruir_historial(
+            con(), int(anio_lista), importar_listas.leer_lista(ruta), aplicar=True)
+        os.remove(ruta)
+        flash(f"Listo: {r['coinciden']} docentes figuran ahora en {anio_lista}.", "ok")
+        return redirect(url_for("anio", anio=int(anio_lista)))
 
     # ---------- Datos de la escuela y campos extra ----------
     @app.route("/escuela", methods=["GET", "POST"])

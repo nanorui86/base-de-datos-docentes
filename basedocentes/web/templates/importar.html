@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Importar listas{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Importar una lista vieja</h1></div>
+<p class="tenue">Subí una lista de personal de un año anterior (Word o Excel) para reconstruir el historial. Primero se muestra qué cambiaría; no se modifica nada hasta que confirmes.</p>
+<form method="post" enctype="multipart/form-data" class="tarjeta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="rejilla">
+    <div><label for="anio">Año de la lista</label><input type="number" id="anio" name="anio" value="{{ anio_lista }}" min="1990" max="2100" required></div>
+    <div><label for="archivo">Lista (.doc, .docx o .xlsx)</label><input type="file" id="archivo" name="archivo" accept=".doc,.docx,.xlsx" required></div>
+  </div>
+  <div class="acciones"><button class="btn primario" type="submit">Revisar la lista</button></div>
+</form>
+{% if resumen %}
+<div class="tarjeta">
+  <h2>Qué encontré en la lista de {{ anio_lista }}</h2>
+  <p><strong>{{ resumen.coinciden }}</strong> docentes ya están en la base.
+     {% if resumen.nuevos %}<strong>{{ resumen.nuevos | length }}</strong> no aparecen en la base.{% endif %}</p>
+  {% if resumen.nuevos %}<details><summary>No están en la base (hay que cargarlos a mano)</summary><ul>{% for n in resumen.nuevos %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if resumen.ambiguos %}<details><summary>Hay más de un docente con el mismo nombre</summary><ul>{% for n in resumen.ambiguos %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if resumen.ausentes %}<details><summary>Están en la base como activos ese año pero no en la lista ({{ resumen.ausentes | length }})</summary><ul>{% for n in resumen.ausentes %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
+  <form method="post" action="{{ url_for('importar_aplicar') }}" class="acciones">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="anio" value="{{ anio_lista }}">
+    <button class="btn primario" type="submit">Aplicar: sumar {{ anio_lista }} al historial de los {{ resumen.coinciden }}</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
