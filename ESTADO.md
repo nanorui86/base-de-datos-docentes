@@ -103,3 +103,12 @@
 - Hecho: casillas por docente + filtro + «Seleccionar todos» en la lista del año; libro individual desde la ficha; generación en segundo plano (`trabajos.py`) con barra de avance, Cancelar y resultado con carpeta clicable; constancias igual. Una generación a la vez. 170 pruebas.
 - Medición: ~2 s por libro, es CPU (docxtpl), no la red; por eso no se aceleró, se evita generar de más.
 - Instalado en la carpeta de red; el usuario lo probó y dice «todo ok».
+
+## 2026-11-24 (noche, 6): horas planta
+- Pedido: la planilla actual (2026) que se presenta a Recursos Humanos para liquidar; siempre compara año anterior vs. vigente; la fórmula de «Observaciones» no era robusta. El usuario aclaró: `*` = llamada a una nota (las horas cuentan), los códigos (C, P, LIC, JEF, INT, CONT) no suman horas, el diseño es para RR.HH. pero también se usa internamente.
+- Hecho: `horas.py` (leer celda, total, comparar), `planilla_horas.py` (tablas `hs_anio`/`hs_fila`, importar Excel, nuevo año, exportar con el mismo diseño y valores en vez de fórmulas, vincular/crear ficha), pantalla **Horas planta** + tarjeta en la ficha + menú, manual. 255 pruebas.
+- Se guarda lo escrito en cada celda; total y observación se calculan (Decimal, sin errores de coma flotante; códigos comparados como multiconjunto). Celdas que no se entienden quedan marcadas «Revisar» y no se descartan.
+- Verificación con la hoja real: 117 filas importadas = 117 de la hoja; las sumas por columna coinciden; al exportar coinciden nombre, año anterior, D–H y notas; difieren 3 totales y 13 observaciones (ver abajo).
+- (Detalle de casos concretos con nombres de personas: retirado del repositorio; se informó al usuario y está en su planilla.)
+- (Detalle de casos concretos con nombres de personas: retirado del repositorio; se informó al usuario y está en su planilla.)
+- **Pendiente:** instalar el exe nuevo (la app estaba abierta en SECRETARIA3 y no se pudo reemplazar); cargar la planilla 2026 en la base instalada desde la pantalla; que el usuario decida los casos de arriba y las 10 fichas; ex-docentes de las listas viejas y reconstruir ingreso/baja (sigue pendiente de antes).
