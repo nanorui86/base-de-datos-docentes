@@ -704,10 +704,13 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.get("/horas/<int:anio>")
     def horas_anio(anio):
+        if not (1990 <= anio <= 2100):
+            abort(404)
         existentes = ph.anios(con())
+        anios_nav = sorted(set(existentes) | {anio})
         if anio not in existentes:
             return render_template("horas.html", anio=anio, existe=False, anios=existentes,
-                                   hay_previo=(anio - 1) in existentes)
+                                   anios_nav=anios_nav, hay_previo=(anio - 1) in existentes)
         filas_ = ph.filas(con(), anio)
         en_planilla = {f["docente_id"] for f in filas_ if f["docente_id"]}
         faltan = [d for d in con().execute(
@@ -721,9 +724,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             tot_c = sum((_hs.leer(f[col]).horas for f in filas_), start=_hs.Decimal(0))
             sumas[col] = _hs.formatear(tot_c)
         return render_template(
-            "horas.html", anio=anio, existe=True, anios=existentes, a=ph.anio(con(), anio),
-            filas=filas_, faltan=faltan, columnas=ph.COLUMNAS, por_diegep=por_diegep,
-            sumas=sumas,
+            "horas.html", anio=anio, existe=True, anios=existentes, anios_nav=anios_nav,
+            a=ph.anio(con(), anio), filas=filas_, faltan=faltan, columnas=ph.COLUMNAS,
+            por_diegep=por_diegep, sumas=sumas,
             sin_ficha=[f for f in filas_ if not f["vinculada"]],
             para_revisar=sum(1 for f in filas_ if f["dudosas"]))
 
@@ -795,8 +798,12 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.post("/horas/<int:anio>/agregar")
     def horas_agregar(anio):
+        doc_raw = request.form.get("docente", "").strip()
+        if not doc_raw.isdigit():
+            flash("Elegí un docente.", "error")
+            return redirect(url_for("horas_anio", anio=anio))
         try:
-            ph.agregar_docente(con(), anio, int(request.form.get("docente", "")))
+            ph.agregar_docente(con(), anio, int(doc_raw))
             flash("Docente agregado.", "ok")
         except (ValueError, KeyError) as e:
             flash(str(e) if isinstance(e, ValueError) else "Elegí un docente.", "error")
@@ -812,8 +819,12 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     @app.post("/horas/fila/<int:id>/vincular")
     def horas_vincular(id):
         f = _fila_horas(id)
+        doc_raw = request.form.get("docente", "").strip()
+        if not doc_raw.isdigit():
+            flash("Elegí un docente.", "error")
+            return redirect(url_for("horas_anio", anio=f["anio"]))
         try:
-            ph.vincular(con(), id, int(request.form.get("docente", "")))
+            ph.vincular(con(), id, int(doc_raw))
             flash("Vinculada.", "ok")
         except (ValueError, KeyError) as e:
             flash(str(e) if isinstance(e, ValueError) else "Elegí un docente.", "error")

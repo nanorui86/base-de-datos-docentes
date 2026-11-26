@@ -63,3 +63,24 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
 - [ ] Incorporar ex-docentes de listas viejas y reconstruir fechas de ingreso/baja históricas.
 
 ## Contexto de Antigravity desde el 25/11/2026
+
+## 2026-11-26 — Relevamiento offline/instalación y mejoras en Horas planta
+
+### 1. Relevamiento de instalación y funcionamiento sin internet
+- Se auditó el arranque (`lanzador.py`), empaquetado (`BaseDocentes.spec`), servidor local Flask (`web/app.py`), conversión a PDF y lectura `.doc` por Word COM (`word.py`, `documentos.py`, `importar_listas.py`), consulta de feriados (`feriados.py`) y todos los recursos frontend (`base.html`, `estilo.css`, plantillas HTML).
+- **Frontend y uso diario 100% sin internet:** no hay dependencias de CDN, fuentes ni librerías externas; todo se sirve localmente desde `127.0.0.1` embebido en `BaseDocentes.exe`.
+- **Red local (LAN) vs. internet:** las 3 PCs (`SECRETARIA`, `SECRETARIA2`, `SECRETARIA3`) comparten una sola carpeta de red con `BaseDocentes.exe`, `docentes.db` y `config.json` (rutas relativas o UNC), usando red local sin necesidad de internet.
+- **Microsoft Word local:** requerido en cada PC solo para generar PDF y leer listas viejas `.doc` (sin Word igualmente funcionan `.docx`, `.xlsx`, fichas y Horas planta).
+- **Únicas funciones que usan internet (opcionales y no bloqueantes):** el botón «Traer feriados (ArgentinaDatos)» en *Lista por año* (degrada con aviso claro y carga manual) y la sincronización en la nube de `respaldos` vía Google Drive.
+
+### 2. Reorganización de recuadros inferiores en «Horas planta» (sin tocar la planilla)
+- Se mantuvo intacta la planilla `#tabla-horas` (columnas, estructura, totales sticky, colores por grupo y cálculos).
+- Se reemplazaron las dos grillas desparejas debajo de la planilla por una sección estructurada («Notas y gestión de la planilla AAAA») respetando la paleta cálida/índigo y los temas Cálido / Sistema / Oscuro:
+  - Grilla equilibrada de 2 columnas: **Leyendas y notas al pie** (izquierda, asociada al formulario `#horas` vía `form="horas"`) y una columna derecha con **Agregar un docente a la planilla AAAA** + **Volver a cargar AAAA desde Excel** (desplegable integrado en una sola tarjeta, sin doble recuadro).
+  - Panel de ancho completo con acento ámbar para **Filas sin ficha (N)** cuando existen pendientes (más acceso rápido en la barra superior), con filas alineadas en grilla y scroll acotado para listas largas.
+
+### 3. Revisión y correcciones para otros años de «Horas planta»
+- **Navegación a años anteriores y no cargados:** se incorporó acceso directo al año previo (`‹ AAAA`) y a los años cargados en la cabecera, permitiendo abrir o importar años anteriores (ej. 2025, 2024…) sin editar la URL a mano.
+- **Etiquetas y acciones dinámicas por año:** todos los títulos, ayudas (`no pasan a AAAA+1`), acciones de recarga, alta, vinculación y filas sin ficha reflejan el año activo y operan aislados por año.
+- **Correcciones backend:** validación explícita en español al enviar «Agregar» o «Vincular» sin elegir docente (evitando error crudo de conversión a entero), cierre limpio del workbook en `importar_xlsx`, y manejo seguro al importar sobre un `hs_anio` vacío existente.
+- **Pruebas:** ampliada la suite `tests/test_horas_web.py` cubriendo años anteriores, año vigente, año futuro, navegación, validaciones y recuadros dinámicos.

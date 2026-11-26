@@ -7,13 +7,18 @@
       <h1 class="page-title">Horas planta {{ anio }}</h1>
       <p class="page-sub">Escribí igual que en Excel (<code>6</code>, <code>3+6+1</code>, <code>C+9</code>, <code>12+3*</code>, <code>4,5</code>). Los números se suman exactos y <code>LIC</code> en Nota marca licencia en vez de baja.</p>
     </div>
-    <div class="row-bar" style="gap:6px">
-      {% for n in anios %}<a class="btn btn-sm{{ ' btn-primary' if n == anio }}" href="{{ url_for('horas_anio', anio=n) }}">{{ n }}</a>{% endfor %}
+    <div class="row-bar horas-anios-bar" aria-label="Años de planilla">
+      <a class="btn btn-sm" href="{{ url_for('horas_anio', anio=anios_nav[0] - 1) }}" title="Ver o cargar {{ anios_nav[0] - 1 }}">‹ {{ anios_nav[0] - 1 }}</a>
+      {% for n in anios_nav %}
+      <a class="btn btn-sm{{ ' btn-primary' if n == anio }}" href="{{ url_for('horas_anio', anio=n) }}"{% if n == anio and not existe %} title="Año {{ n }} todavía sin cargar"{% endif %}>{{ n }}</a>
+      {% endfor %}
       {% if existe and (anio + 1) not in anios %}
-      <form method="post" action="{{ url_for('horas_crear', anio=anio + 1) }}" style="margin:0">
+      <form method="post" action="{{ url_for('horas_crear', anio=anio + 1) }}" style="margin:0" onsubmit="return confirm('¿Crear la planilla {{ anio + 1 }} copiando las horas vigentes de {{ anio }}?')">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="btn btn-sm" type="submit">+ Crear {{ anio + 1 }}</button>
       </form>
+      {% elif not existe and (anio + 1) not in anios %}
+      <a class="btn btn-sm" href="{{ url_for('horas_anio', anio=anio + 1) }}" title="Ir al año {{ anio + 1 }}">{{ anio + 1 }} ›</a>
       {% endif %}
     </div>
   </div>
@@ -22,18 +27,20 @@
   <div class="surface-card stack-md" style="max-width:680px">
     <h2 class="sec-title">Todavía no hay planilla {{ anio }}</h2>
     {% if hay_previo %}
-    <p class="text-xs text-muted" style="margin:0">Podés crearla copiando las horas vigentes de {{ anio - 1 }}: la columna «{{ anio - 1 }}» se calcula sola con los totales del año anterior y no se arrastran las bajas ya informadas.</p>
-    <form method="post" action="{{ url_for('horas_crear', anio=anio) }}">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn btn-primary" type="submit">Crear {{ anio }} copiando {{ anio - 1 }}</button>
-    </form>
-    {% endif %}
-    <div style="padding-top:12px;border-top:1px solid var(--border)" class="stack-sm">
-      <h3 style="margin:0;font-size:14px">Cargar desde Excel</h3>
-      <p class="text-xs text-muted" style="margin:0">Importa la hoja del año {{ anio }} tal cual está escrita; los totales y observaciones los calcula la app.</p>
-      <form method="post" action="{{ url_for('horas_importar', anio=anio) }}" enctype="multipart/form-data" data-ocupado="Cargando la planilla…" class="row-bar">
+    <div class="stack-sm">
+      <p class="text-xs text-muted" style="margin:0">Podés crearla copiando las horas vigentes de {{ anio - 1 }}: la columna «{{ anio - 1 }}» se calcula sola con los totales del año anterior y no se arrastran las bajas ya informadas.</p>
+      <form method="post" action="{{ url_for('horas_crear', anio=anio) }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="file" name="archivo" accept=".xlsx" required aria-label="Planilla de Excel" style="max-width:340px">
+        <button class="btn btn-primary" type="submit">Crear {{ anio }} copiando {{ anio - 1 }}</button>
+      </form>
+    </div>
+    {% endif %}
+    <div{% if hay_previo %} style="padding-top:12px;border-top:1px solid var(--border)"{% endif %} class="stack-sm">
+      <h3 style="margin:0;font-size:14px">Cargar {{ anio }} desde Excel</h3>
+      <p class="text-xs text-muted" style="margin:0">Importa la hoja del año {{ anio }} tal cual está escrita; los totales y observaciones los calcula la app.</p>
+      <form method="post" action="{{ url_for('horas_importar', anio=anio) }}" enctype="multipart/form-data" data-ocupado="Cargando la planilla {{ anio }}…" class="row-bar">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="file" name="archivo" accept=".xlsx" required aria-label="Planilla de Excel {{ anio }}" style="max-width:340px">
         <button class="btn{{ '' if hay_previo else ' btn-primary' }}" type="submit">Cargar desde Excel</button>
       </form>
     </div>
@@ -58,7 +65,12 @@
           <input type="search" id="filtro" placeholder="Filtrar por nombre…" autocomplete="off" aria-label="Filtrar">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </div>
-        <span class="text-xs text-muted ml-auto tabular">{{ filas | length }} filas</span>
+        <div class="row-bar ml-auto" style="gap:8px">
+          {% if sin_ficha %}
+          <a href="#sin-ficha" class="badge badge-aviso" style="text-decoration:none" title="Ir al listado de filas sin ficha">{{ sin_ficha | length }} sin ficha ↓</a>
+          {% endif %}
+          <span class="text-xs text-muted tabular">{{ filas | length }} filas</span>
+        </div>
       </div>
       <div class="row-bar text-xs" style="padding-top:8px;border-top:1px solid var(--border);gap:14px">
         <div class="row-bar" style="gap:6px">
@@ -133,61 +145,114 @@
         </tfoot>
       </table>
     </div>
+  </form>
 
-    <!-- Leyenda al pie -->
-    <div class="split-2">
-      <div class="surface-card stack-sm">
-        <h2 class="sec-title">Leyenda y notas al pie</h2>
-        <p class="text-xs text-muted" style="margin:0">Salen debajo de la planilla al bajar el Excel. Las líneas que empiezan con <code>*</code> son de este año y no pasan al siguiente.</p>
-        <textarea name="anotaciones" rows="6" aria-label="Leyenda y notas" style="font-family:ui-monospace,Consolas,monospace;font-size:12px">{{ a['anotaciones'] }}</textarea>
-        <div><button class="btn btn-primary" type="submit">Guardar cambios</button></div>
-      </div>
+  <!-- Gestión y notas debajo de la planilla -->
+  <section class="horas-gestion" aria-label="Gestión y notas de la planilla {{ anio }}">
+    <div class="horas-sec-head">
+      <span>Notas y gestión de la planilla {{ anio }}</span>
+    </div>
 
-      <div class="stack-md">
-        <div class="surface-card stack-sm">
-          <h2 class="sec-title">Volver a cargar {{ anio }} desde Excel</h2>
-          <details class="collapsible-card">
-            <summary><span class="text-xs" style="font-weight:600">Importar / reemplazar planilla {{ anio }}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></summary>
-            <div class="collapsible-body stack-sm">
-              <p class="text-xs text-muted" style="margin:0">Reemplaza todo lo cargado de {{ anio }} por el Excel subido.</p>
-              <input type="file" name="archivo" accept=".xlsx" form="form-reimp-hs" required aria-label="Planilla de Excel">
-              <label class="check-inline"><input type="checkbox" name="reemplazar" value="1" form="form-reimp-hs"> Entiendo que se reemplaza lo de {{ anio }}</label>
-              <div><button class="btn btn-sm" type="submit" form="form-reimp-hs">Cargar desde Excel</button></div>
-            </div>
-          </details>
+    <div class="horas-bottom-grid">
+      <!-- Leyendas y notas al pie (asociada al formulario principal #horas) -->
+      <div class="surface-card horas-card horas-leyendas-card">
+        <div class="horas-card-head">
+          <div class="horas-card-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </div>
+          <div class="horas-card-titles">
+            <h2 class="sec-title">Leyendas y notas al pie</h2>
+            <p class="sec-sub">Salen debajo de la planilla al bajar el Excel de {{ anio }}. Las líneas que empiezan con <code>*</code> son de {{ anio }} y no pasan a {{ anio + 1 }}.</p>
+          </div>
+          <span class="badge badge-neutro tabular">{{ anio }}</span>
+        </div>
+        <textarea name="anotaciones" form="horas" rows="7" class="horas-anotaciones" aria-label="Leyendas y notas al pie {{ anio }}" placeholder="Ej.: C= CARGO&#10;P= PRECEPTOR&#10;* Observación de {{ anio }}…">{{ a['anotaciones'] }}</textarea>
+        <div class="horas-card-foot">
+          <button class="btn btn-primary btn-sm" type="submit" form="horas">Guardar cambios</button>
+          <span class="text-11 text-muted">Guarda también las celdas editadas en la planilla {{ anio }}.</span>
         </div>
       </div>
-    </div>
-  </form>
 
-  <form id="form-reimp-hs" method="post" action="{{ url_for('horas_importar', anio=anio) }}" enctype="multipart/form-data" data-ocupado="Cargando la planilla…">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-  </form>
+      <!-- Acciones sobre la planilla del año -->
+      <div class="horas-side-stack">
+        <div class="surface-card horas-card">
+          <div class="horas-card-head">
+            <div class="horas-card-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            </div>
+            <div class="horas-card-titles">
+              <h2 class="sec-title">Agregar un docente a la planilla {{ anio }}</h2>
+              <p class="sec-sub">Sumá a alguien de la base que todavía no figura en {{ anio }}.</p>
+            </div>
+            <span class="badge badge-neutro tabular">{{ faltan | length }} disponible{{ 's' if (faltan | length) != 1 }}</span>
+          </div>
+          {% if faltan %}
+          <form method="post" action="{{ url_for('horas_agregar', anio=anio) }}" class="row-bar">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <select name="docente" required aria-label="Docente a agregar a {{ anio }}" style="flex:1;min-width:190px">
+              <option value="">Elegí un docente de la base…</option>
+              {% for d in faltan %}<option value="{{ d['id'] }}">{{ d['apellido'] }}, {{ d['nombre'] }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-sm" type="submit">Agregar</button>
+          </form>
+          {% else %}
+          <p class="text-xs text-muted" style="margin:0">Todos los docentes de la base ya figuran en la planilla {{ anio }}.</p>
+          {% endif %}
+        </div>
 
-  <div class="split-2">
-    <div class="surface-card stack-sm">
-      <h2 class="sec-title">Agregar un docente a la planilla {{ anio }}</h2>
-      <form method="post" action="{{ url_for('horas_agregar', anio=anio) }}" class="row-bar">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <select name="docente" aria-label="Docente a agregar" style="flex:1;min-width:200px"><option value="">Elegí un docente de la base…</option>{% for d in faltan %}<option value="{{ d['id'] }}">{{ d['apellido'] }}, {{ d['nombre'] }}</option>{% endfor %}</select>
-        <button class="btn" type="submit">Agregar</button>
-      </form>
+        <details class="collapsible-card horas-reimport">
+          <summary>
+            <div class="horas-card-head" style="flex:1;min-width:0">
+              <div class="horas-card-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <div class="horas-card-titles">
+                <span class="sec-title" style="display:block;font-size:14.5px">Volver a cargar {{ anio }} desde Excel</span>
+                <span class="sec-sub" style="display:block">Importar un archivo .xlsx para reemplazar {{ anio }}</span>
+              </div>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <div class="collapsible-body">
+            <form method="post" action="{{ url_for('horas_importar', anio=anio) }}" enctype="multipart/form-data" data-ocupado="Cargando la planilla {{ anio }}…" class="stack-sm">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <div class="banner banner-aviso text-xs" style="padding:9px 12px">
+                Reemplaza todas las filas, totales y notas cargadas de <strong>{{ anio }}</strong> por la hoja {{ anio }} del Excel subido.
+              </div>
+              <input type="file" name="archivo" accept=".xlsx" required aria-label="Planilla de Excel {{ anio }}">
+              <label class="check-inline"><input type="checkbox" name="reemplazar" value="1" required> Entiendo que se reemplaza lo de {{ anio }}</label>
+              <div><button class="btn btn-sm" type="submit">Cargar {{ anio }} desde Excel</button></div>
+            </form>
+          </div>
+        </details>
+      </div>
     </div>
 
     {% if sin_ficha %}
-    <div class="surface-card stack-sm" style="border-left:4px solid var(--warning)">
-      <div>
-        <h2 class="sec-title">Filas sin ficha ({{ sin_ficha | length }})</h2>
-        <p class="sec-sub">Nunca se descartan: podés vincularlas a un docente existente o crear su ficha (queda sin DNI para completarlo después).</p>
+    <div id="sin-ficha" class="surface-card p-0 horas-sin-ficha">
+      <div class="horas-sin-ficha-head">
+        <div class="horas-card-head" style="flex:1;min-width:0">
+          <div class="horas-card-ico horas-card-ico-warn" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <div class="horas-card-titles">
+            <h2 class="sec-title">Filas sin ficha ({{ sin_ficha | length }})</h2>
+            <p class="sec-sub">Filas de {{ anio }} que no coinciden con ninguna ficha: nunca se descartan. Vinculalas a un docente existente o creá su ficha (queda sin DNI para completarlo después).</p>
+          </div>
+        </div>
+        <span class="badge badge-aviso tabular">{{ sin_ficha | length }} pendiente{{ 's' if (sin_ficha | length) != 1 }}</span>
       </div>
-      <div class="stack-sm">
+      <div class="sin-ficha-list">
       {% for f in sin_ficha %}
-        <div class="row-bar" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px">
-          <span class="text-xs" style="font-weight:600;flex:1;min-width:130px">{{ f['nombre'] }}</span>
-          <form method="post" action="{{ url_for('horas_vincular', id=f['id']) }}" class="row-bar" style="margin:0;gap:6px">
+        <div class="sin-ficha-row">
+          <span class="sin-ficha-nombre">{{ f['nombre'] }}</span>
+          <form method="post" action="{{ url_for('horas_vincular', id=f['id']) }}" class="row-bar sin-ficha-vincular">
             <input type="hidden" name="csrf" value="{{ csrf }}">
-            <select name="docente" aria-label="Docente de la base para {{ f['nombre'] }}" style="width:170px;padding:4px 8px;font-size:12px"><option value="">Vincular con…</option>{% for d in faltan %}<option value="{{ d['id'] }}">{{ d['apellido'] }}, {{ d['nombre'] }}</option>{% endfor %}</select>
-            <button class="btn btn-sm" type="submit">Vincular</button>
+            <select name="docente" required aria-label="Docente de la base para {{ f['nombre'] }}" class="sin-ficha-select"{% if not faltan %} disabled{% endif %}>
+              <option value="">{% if faltan %}Vincular con…{% else %}Sin docentes disponibles{% endif %}</option>
+              {% for d in faltan %}<option value="{{ d['id'] }}">{{ d['apellido'] }}, {{ d['nombre'] }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-sm" type="submit"{% if not faltan %} disabled{% endif %}>Vincular</button>
           </form>
           <form method="post" action="{{ url_for('horas_ficha', id=f['id']) }}" style="margin:0">
             <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -198,7 +263,7 @@
       </div>
     </div>
     {% endif %}
-  </div>
+  </section>
 
   <script>
   (function () {

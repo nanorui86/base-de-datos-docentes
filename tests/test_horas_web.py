@@ -197,3 +197,92 @@ def test_el_menu_tiene_horas(entorno):
 def test_fila_inexistente_da_404(entorno):
     app, ruta, cl, post, xlsx = entorno
     assert post("/horas/fila/999/quitar").status_code == 404
+
+
+def test_agregar_y_vincular_sin_elegir_docente_avisan_en_espanol(entorno):
+    app, ruta, cl, post, xlsx = entorno
+    importar(post, xlsx)
+    r_add = texto(post("/horas/2026/agregar", {"docente": ""}, follow_redirects=True))
+    assert "Elegí un docente." in r_add and "invalid literal" not in r_add
+
+    c = db.conectar(ruta, inicializar=False)
+    fid = next(f["id"] for f in ph.filas(c, 2026) if not f["vinculada"])
+    c.close()
+    r_vinc = texto(post(f"/horas/fila/{fid}/vincular", {"docente": ""}, follow_redirects=True))
+    assert "Elegí un docente." in r_vinc and "invalid literal" not in r_vinc
+
+
+def test_otros_anios_navegacion_recuadros_dinamicos_y_acciones(entorno, tmp_path):
+    app, ruta, cl, post, xlsx = entorno
+    # Importar 2026 primero y verificar navegación a un año anterior aún sin cargar (2025)
+    t26 = texto(importar(post, xlsx, anio="2026"))
+    assert 'href="/horas/2025"' in t26
+    assert "Leyendas y notas al pie" in t26
+    assert "Volver a cargar 2026 desde Excel" in t26
+    assert "Agregar un docente a la planilla 2026" in t26
+    assert "Filas sin ficha (1)" in t26
+    assert 'name="anotaciones" form="horas"' in t26
+
+    # Navegar a 2025 (sin cargar): debe ofrecer cargar 2025 desde Excel y navegar a 2024 y 2026
+    t25_vacio = texto(cl.get("/horas/2025"))
+    assert "Todavía no hay planilla 2025" in t25_vacio
+    assert "Cargar 2025 desde Excel" in t25_vacio
+    assert 'href="/horas/2024"' in t25_vacio and 'href="/horas/2026"' in t25_vacio
+
+    # Armar e importar un Excel de 2025 (año anterior)
+    xlsx25 = str(tmp_path / "hs2025.xlsx")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Hs Planta (Personal) 2025"
+    ws["B1"] = "AL 31/03/2025"
+    ws["B3"], ws["C3"], ws["D3"], ws["E3"] = "NOMBRE APELLIDO", 2024, 4991, 4258
+    ws["B4"], ws["C4"], ws["D4"] = "AGUIRRE, Marta", 16, 19
+    ws["B5"], ws["C5"], ws["D5"] = "PERALTA, Rosa", 8, 8
+    ws["B6"] = "C= CARGO"
+    wb.save(xlsx25)
+
+    t25 = texto(importar(post, xlsx25, anio="2025"))
+    assert "Horas planta 2025" in t25
+    assert "Volver a cargar 2025 desde Excel" in t25
+    assert "Agregar un docente a la planilla 2025" in t25
+    assert "Filas sin ficha (1)" in t25 and "PERALTA, Rosa" in t25
+    assert "no pasan a 2026" in t25
+    assert 'action="/horas/2025/agregar"' in t25
+    assert 'action="/horas/2025/importar"' in t25
+    assert 'href="/horas/2024"' in t25 and 'href="/horas/2026"' in t25
+
+    # Editar leyendas y agregar un docente en 2025 no altera 2026
+    post("/horas/2025/guardar", {"anotaciones": "C= CARGO\n* Nota 2025", "corte": "AL 30/04/2025"})
+    c = db.conectar(ruta, inicializar=False)
+    nuevo = docentes.crear(c, "MENDEZ", "Carlos", "55")
+    fid25 = next(f["id"] for f in ph.filas(c, 2025) if f["nombre"] == "PERALTA, Rosa")
+    c.close()
+
+    r_add25 = post("/horas/2025/agregar", {"docente": str(nuevo)}, follow_redirects=True)
+    assert "MENDEZ, Carlos" in texto(r_add25)
+    r_ficha25 = post(f"/horas/fila/{fid25}/ficha", follow_redirects=True)
+    assert "Se creó la ficha de PERALTA, Rosa" in texto(r_ficha25)
+    assert "Filas sin ficha" not in texto(r_ficha25)
+
+    c = db.conectar(ruta, inicializar=False)
+    assert "Nota 2025" in ph.anio(c, 2025)["anotaciones"]
+    assert "Nota 2025" not in ph.anio(c, 2026)["anotaciones"]
+    assert not any(f["nombre"].startswith("MENDEZ") for f in ph.filas(c, 2026))
+    c.close()
+
+    # Crear 2027 desde 2026 y verificar sus recuadros dinámicos (sin filas sin ficha)
+    t27 = texto(post("/horas/2027/crear", follow_redirects=True))
+    assert "Horas planta 2027" in t27
+    assert "Volver a cargar 2027 desde Excel" in t27
+    assert "Agregar un docente a la planilla 2027" in t27
+    assert "no pasan a 2028" in t27
+    assert "Filas sin ficha" not in t27
+
+
+def test_importar_en_anio_vacio_existente_no_falla(entorno):
+    app, ruta, cl, post, xlsx = entorno
+    c = db.conectar(ruta, inicializar=False)
+    ph.crear_anio(c, 2026)  # existe en hs_anio, pero 0 filas en hs_fila
+    c.close()
+    t = texto(importar(post, xlsx, anio="2026"))
+    assert "Se cargaron 4 filas." in t and "AGUIRRE, Marta" in t

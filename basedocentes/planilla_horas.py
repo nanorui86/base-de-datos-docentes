@@ -217,13 +217,16 @@ def importar_xlsx(con, ruta: str, n: int, reemplazar: bool = False) -> dict:
     """Carga la hoja del año `n` de la planilla de Excel. No descarta ninguna fila: las que no
     se pueden vincular a un docente quedan con el nombre tal cual figura en la planilla."""
     wb = openpyxl.load_workbook(ruta, data_only=True)
-    hoja = next((ws for ws in wb if str(n) in ws.title), None)
-    if hoja is None:
-        raise ValueError(f"El archivo no tiene una hoja del año {n}.")
-    if con.execute("SELECT 1 FROM hs_fila WHERE anio = ?", (n,)).fetchone() and not reemplazar:
-        raise ValueError(f"El año {n} ya tiene horas cargadas. Si seguís, se reemplazan.")
+    try:
+        hoja = next((ws for ws in wb if str(n) in ws.title), None)
+        if hoja is None:
+            raise ValueError(f"El archivo no tiene una hoja del año {n}.")
+        if con.execute("SELECT 1 FROM hs_fila WHERE anio = ?", (n,)).fetchone() and not reemplazar:
+            raise ValueError(f"El año {n} ya tiene horas cargadas. Si seguís, se reemplazan.")
 
-    filas_ = list(hoja.iter_rows(values_only=True))
+        filas_ = list(hoja.iter_rows(values_only=True))
+    finally:
+        wb.close()
     enc = next((i for i, f in enumerate(filas_) if len(f) > 1 and str(f[1] or "").strip().upper()
                 == "NOMBRE APELLIDO"), None)
     if enc is None:
@@ -267,7 +270,7 @@ def importar_xlsx(con, ruta: str, n: int, reemplazar: bool = False) -> dict:
     buscar = _buscar(con)
     if reemplazar:
         con.execute("DELETE FROM hs_fila WHERE anio = ?", (n,))
-        con.execute("DELETE FROM hs_anio WHERE anio = ?", (n,))
+    con.execute("DELETE FROM hs_anio WHERE anio = ?", (n,))
     con.execute("INSERT INTO hs_anio (anio, corte, escuela_1, escuela_2, anotaciones) "
                 "VALUES (?, ?, ?, ?, ?)", (n, corte, esc[0], esc[1], "\n".join(leyenda + notas)))
     vistos: set[int] = set()
