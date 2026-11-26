@@ -14,13 +14,17 @@ from pathlib import Path
 
 import markdown
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 from openpyxl import Workbook
 
-from .. import (db, docentes, documentos, eventos, historial, importar_listas,
-                instituciones, planilla_horas as ph, planillas as libros, respaldo, trabajos,
-                   ventanas)
+from .. import (db, docentes, documentos, eventos, feriados, historial, importar_listas,
+                instituciones, planilla_horas as ph, planillas as libros, plantillas_editor,
+                respaldo, trabajos, ventanas)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "baja": "Baja", "jubilado": "Jubilado"}
@@ -31,6 +35,8 @@ MARCADORES = [
     ("cue", "CUE"), ("distrito", "Distrito"), ("region", "Región"),
     ("nivel", "Nivel o modalidad"), ("jornada", "Jornada (ej. DE LA PRIMERA JORNADA)"),
     ("dia", "Día"), ("mes", "Mes en mayúsculas"), ("anio", "Año"),
+    ("fecha_en_letras", "Fecha en letras (ej. a los veinticinco días del mes de…)"),
+    ("tratamiento_art", "Tratamiento con artículo (ej. el Prof. / la Sra.)"),
     ("horas", "Carga horaria"), ("firma", "Imagen de firma o sello"),
 ]
 CAMPOS_FORM = ["apellido", "nombre", "tratamiento", "dni", "cohorte", "email",
@@ -38,7 +44,8 @@ CAMPOS_FORM = ["apellido", "nombre", "tratamiento", "dni", "cohorte", "email",
                "fecha_ingreso", "institucion_id", "observaciones"]
 OPCIONALES = ("fecha_nacimiento", "fecha_ingreso", "institucion_id")
 CARPETAS = ("salida", "respaldos", "plantillas", "listas")
-PLANTILLAS_BASE = {"constancia_jornada.docx": "Constancia de jornada",
+PLANTILLAS_BASE = {"constancia_jornada.docx": "Constancia de jornada (PNFP / Formación Situada)",
+                   "constancia_laboral.docx": "Constancia laboral / general (con fecha en letras)",
                    "libro_asistencia.docx": "Libro de asistencia individual"}
 
 
@@ -105,6 +112,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     def comunes():
         return {"csrf": session.get("csrf", ""), "ESTADOS": ESTADOS,
                 "escuelas": lambda: instituciones.listar(con()),
+                "total_fichas": lambda: con().execute("SELECT COUNT(*) FROM docente").fetchone()[0],
                 "anio_actual": datetime.date.today().year, "endpoint": request.endpoint}
 
     @app.template_filter("fecha")
@@ -123,13 +131,32 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     # ---------- Docentes ----------
     @app.get("/")
     def lista():
-        q, estado = request.args.get("q", ""), request.args.get("estado", "")
+        q = request.args.get("q", "")
+        estado = request.args.get("estado", "")
+        alerta = request.args.get("alerta", "")
+        pendientes = docentes.con_fecha_pendiente(con())
         filas = docentes.buscar(con(), q, estado or None)
+        if alerta == "sin_dni":
+            filas = [f for f in filas if not (f["dni"] or "").strip()]
+        elif alerta == "pendiente":
+            filas = [f for f in filas if f["id"] in pendientes]
+        elif alerta == "sin_escuela":
+            filas = [f for f in filas if not f["institucion_id"]]
         cuentas = {e: len(docentes.buscar(con(), q, e)) for e in ESTADOS}
+        todos_base = con().execute("SELECT id, estado, dni, institucion_id FROM docente").fetchall()
+        kpi = {
+            "activos": sum(1 for r in todos_base if r["estado"] == "activo"),
+            "jubilados": sum(1 for r in todos_base if r["estado"] == "jubilado"),
+            "bajas": sum(1 for r in todos_base if r["estado"] == "baja"),
+            "total": len(todos_base),
+            "sin_dni": sum(1 for r in todos_base if not (r["dni"] or "").strip()),
+            "pendientes": len(pendientes),
+            "sin_escuela": sum(1 for r in todos_base if not r["institucion_id"]),
+        }
         nombres = {i["id"]: i["escuela"] for i in instituciones.listar(con())}
         plantilla = "_resultado_docentes.html" if request.args.get("parcial") else "lista.html"
-        return render_template(plantilla, filas=filas, q=q, estado=estado, nombres=nombres,
-                               pendientes=docentes.con_fecha_pendiente(con()),
+        return render_template(plantilla, filas=filas, q=q, estado=estado, alerta=alerta,
+                               nombres=nombres, pendientes=pendientes, kpi=kpi,
                                cuentas=cuentas, total=sum(cuentas.values()))
 
     def _extras(docente_id=None):
@@ -200,6 +227,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return render_template("docente.html", d=actual, nuevo=False, id=id,
                                extras=_extras(id), periodos=periodos,
                                horas_docente=ph.del_docente(con(), id),
+                               firmas=_firmas(), plantillas=_plantillas(),
+                               hoy=datetime.date.today().isoformat(),
                                pendiente=id in docentes.con_fecha_pendiente(con()))
 
     @app.post("/docente/<int:id>/estado")
@@ -269,12 +298,42 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     def _libros(anio, ids, volver):
         carpeta = os.path.join(config["salida"], f"Planillas {anio}")
         escuela = _escuela_elegida()
+        formato = request.form.get("formato", "docx")
+        if formato not in ("docx", "pdf", "ambos"):
+            abort(400, "Ese formato no existe.")
+        modo = request.form.get("modo", "individual")
+        if modo not in ("combinado", "individual"):
+            abort(400, "Ese modo de salida no existe.")
+        combinado = modo == "combinado"
+        tachar_enero = (bool(request.form.get("tachar_enero"))
+                        if request.form.get("calendario_enviado") else True)
+        fechas_fer = feriados.parsear_fechas(request.form.get("feriados", ""), anio)
         return _lanzar(
             f"Libros de asistencia {anio}", len(ids), carpeta,
             lambda c, t: libros.generar_libros(
                 c, anio, carpeta, institucion_id=escuela, ids=ids,
+                formato=formato, combinado=combinado,
+                tachar_enero=tachar_enero, feriados=fechas_fer,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado), volver)
+
+    @app.get("/api/feriados/<int:anio>")
+    def api_feriados(anio):
+        if not (1990 <= anio <= 2100):
+            return jsonify({"ok": False, "error": "Año inválido."}), 400
+        incluir_escolares = request.args.get("escolares", "1") != "0"
+        omitir_enero = request.args.get("omitir_enero", "1") != "0"
+        try:
+            lista_f = feriados.obtener_feriados(anio, incluir_escolares=incluir_escolares)
+        except RuntimeError as e:
+            return jsonify({"ok": False, "error": str(e)}), 502
+        return jsonify({
+            "ok": True,
+            "anio": anio,
+            "cantidad": len(lista_f),
+            "texto": feriados.formatear_fechas(lista_f, omitir_enero=omitir_enero),
+            "feriados": lista_f,
+        })
 
     @app.post("/anio/<int:anio>/libros")
     def anio_libros(anio):
@@ -296,6 +355,54 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         if not (anio_txt.isdigit() and 1990 <= int(anio_txt) <= 2100):
             abort(400, "Ese año no es válido.")
         return _libros(int(anio_txt), [id], url_for("docente", id=id))
+
+    @app.post("/docente/<int:id>/constancia")
+    def docente_constancia(id):
+        try:
+            d = docentes.obtener(con(), id)
+        except KeyError:
+            abort(404)
+        texto_lab = request.form.get("texto_laboral", "").strip()
+        if not texto_lab:
+            flash("Escribí el detalle laboral o motivo de la constancia.", "error")
+            return redirect(url_for("docente", id=id))
+        destinatario = request.form.get("destinatario", "").strip() or "quien corresponda"
+        pie_firma = request.form.get("pie_firma", "").strip() or "Dirección de Educación Secundaria"
+        try:
+            fecha = datetime.date.fromisoformat(
+                request.form.get("fecha") or datetime.date.today().isoformat())
+        except ValueError:
+            abort(400, "Esa fecha no es válida.")
+        formato = request.form.get("formato", "docx")
+        if formato not in ("docx", "pdf", "ambos"):
+            abort(400, "Ese formato no existe.")
+        firma = request.form.get("firma", "")
+        ruta_firma = None
+        if firma:
+            if firma != os.path.basename(firma) or firma not in _firmas():
+                abort(400, "Esa firma no está en la carpeta de firmas.")
+            ruta_firma = os.path.join(config["carpeta_firmas"], firma)
+        escuela = _escuela_elegida()
+        carpeta = os.path.join(config["salida"], f"Constancias {fecha.year}", "Individuales")
+        plantilla = str(RAIZ / "plantillas" / "constancia_laboral.docx")
+        if request.form.get("plantilla"):
+            p = con().execute("SELECT * FROM plantilla WHERE id = ?",
+                              (request.form["plantilla"],)).fetchone()
+            if p is None:
+                abort(400, "No existe esa plantilla.")
+            plantilla = os.path.join(config["plantillas"], p["archivo"])
+        nombre_doc = f"Constancia - {documentos.nombre_archivo(d['apellido'], d['nombre'])}"
+        return _lanzar(
+            f"Constancia individual: {d['apellido']}, {d['nombre']}", 1, carpeta,
+            lambda c, t: documentos.lote(
+                [docentes.obtener(c, id)], plantilla, carpeta,
+                lambda doc_row: documentos.contexto(
+                    doc_row, instituciones.para_docente(c, doc_row, escuela), None, fecha,
+                    texto_laboral=texto_lab, destinatario=destinatario, pie_firma=pie_firma),
+                ruta_firma, formato=formato, combinado=True, nombre_combinado=nombre_doc,
+                progreso=lambda h, total, nombre: t.avanzar(h, nombre),
+                cancelado=lambda: t.cancelado),
+            url_for("docente", id=id))
 
     @app.get("/trabajo/<int:id>")
     def trabajo(id):
@@ -353,6 +460,85 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                          download_name=f"Lista de personal {anio}.xlsx")
 
     def _docx_anio(anio):
+        """Formato oficial fiel a LISTA DE PERSONAL 2026.doc: recuadro centrado,
+        Times New Roman 12pt cursiva y línea punteada de firmas a la derecha."""
+        doc = Document()
+        sec = doc.sections[0]
+        sec.page_width = Cm(21.0)
+        sec.page_height = Cm(29.7)
+        sec.top_margin = Cm(1.2)
+        sec.bottom_margin = Cm(1.1)
+        sec.left_margin = Cm(2.6)
+        sec.right_margin = Cm(2.5)
+
+        # Recuadro negro centrado con el título espaciado
+        tbl_tit = doc.add_table(rows=1, cols=1)
+        tbl_tit.autofit = False
+        cell_t = tbl_tit.rows[0].cells[0]
+        cell_t.width = Cm(15.9)
+        tc_pr = cell_t._tc.get_or_add_tcPr()
+        borders = OxmlElement("w:tcBorders")
+        for lado in ("top", "left", "bottom", "right"):
+            b = OxmlElement(f"w:{lado}")
+            b.set(qn("w:val"), "single")
+            b.set(qn("w:sz"), "12")
+            b.set(qn("w:space"), "0")
+            b.set(qn("w:color"), "000000")
+            borders.append(b)
+        tc_pr.append(borders)
+        pt = cell_t.paragraphs[0]
+        pt.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pt.paragraph_format.space_before = Pt(8)
+        pt.paragraph_format.space_after = Pt(8)
+        rt = pt.add_run(f"L I S T A   D E   P E R S O N A L   D O C E N T E   {anio}")
+        rt.font.name = "Times New Roman"
+        rt.font.size = Pt(12)
+        rt.bold = True
+
+        sp = doc.add_paragraph()
+        sp.paragraph_format.space_before = Pt(0)
+        sp.paragraph_format.space_after = Pt(12)
+
+        filas = historial.activos_en(con(), anio)
+        tbl = doc.add_table(rows=0, cols=2)
+        tbl.autofit = False
+        # Quitar todos los bordes de la tabla de nombres/firmas
+        tbl_pr = tbl._tbl.tblPr
+        tb = OxmlElement("w:tblBorders")
+        for lado in ("top", "left", "bottom", "right", "insideH", "insideV"):
+            b = OxmlElement(f"w:{lado}")
+            b.set(qn("w:val"), "none")
+            tb.append(b)
+        tbl_pr.append(tb)
+
+        puntos = "." * 82
+        for f in filas:
+            row = tbl.add_row()
+            c0, c1 = row.cells[0], row.cells[1]
+            c0.width = Cm(6.7)
+            c1.width = Cm(9.2)
+            p0 = c0.paragraphs[0]
+            p0.paragraph_format.space_before = Pt(7)
+            p0.paragraph_format.space_after = Pt(7)
+            r0 = p0.add_run(f"{f['apellido'].upper()}, {documentos.nombre_tipo_titulo(f['nombre'])}")
+            r0.font.name = "Times New Roman"
+            r0.font.size = Pt(12)
+            r0.italic = True
+
+            p1 = c1.paragraphs[0]
+            p1.paragraph_format.space_before = Pt(7)
+            p1.paragraph_format.space_after = Pt(7)
+            r1 = p1.add_run(puntos)
+            r1.font.name = "Times New Roman"
+            r1.font.size = Pt(10.5)
+
+        buf = io.BytesIO()
+        doc.save(buf)
+        buf.seek(0)
+        return buf
+
+    def _docx_anio_tabla(anio):
+        """Tabla alternativa con DNI, Cohorte y columna Firma."""
         doc = Document()
         doc.add_heading(f"Lista de personal {anio}", level=1)
         filas = historial.activos_en(con(), anio)
@@ -374,6 +560,11 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     def anio_docx(anio):
         return send_file(_docx_anio(anio), as_attachment=True,
                          download_name=f"Lista de personal {anio}.docx")
+
+    @app.get("/anio/<int:anio>-tabla.docx")
+    def anio_docx_tabla(anio):
+        return send_file(_docx_anio_tabla(anio), as_attachment=True,
+                         download_name=f"Lista de personal {anio} (tabla con DNI).docx")
 
     # ---------- Jornadas y constancias ----------
     def _plantillas(tipo="constancia"):
@@ -403,7 +594,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     nuevo = eventos.crear(con(), titulo, request.form["fecha"], horas)
                     return redirect(url_for("evento", id=nuevo))
         filas = con().execute(
-            "SELECT e.*, (SELECT COUNT(*) FROM asistencia a WHERE a.evento_id = e.id) AS n "
+            "SELECT e.*, "
+            "(SELECT COUNT(*) FROM asistencia a WHERE a.evento_id = e.id) AS n, "
+            "(SELECT COUNT(*) FROM asistencia a WHERE a.evento_id = e.id AND a.emitida IS NOT NULL) AS n_emitidas "
             "FROM evento e ORDER BY fecha DESC").fetchall()
         return render_template("eventos.html", filas=filas,
                                hoy=datetime.date.today().isoformat())
@@ -445,6 +638,13 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         flash(f"Guardado: {len(ids)} presentes.", "ok")
         return redirect(url_for("evento", id=id))
 
+    @app.post("/evento/<int:id>/eliminar")
+    def evento_eliminar(id):
+        e = _evento(id)
+        eventos.eliminar(con(), id)
+        flash(f"Jornada «{e['titulo']}» eliminada. Las constancias ya guardadas en tu carpeta no se borraron.", "ok")
+        return redirect(url_for("eventos_lista"))
+
     @app.post("/evento/<int:id>/emitir")
     def evento_emitir(id):
         e = _evento(id)
@@ -465,6 +665,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         formato = request.form.get("formato", "docx")
         if formato not in ("docx", "pdf", "ambos"):
             abort(400, "Ese formato no existe.")
+        modo = request.form.get("modo", "individual")
+        if modo not in ("combinado", "individual"):
+            abort(400, "Ese modo de salida no existe.")
+        combinado = modo == "combinado"
         turno = request.form.get("turno", "").strip()[:30] or None
         escuela = _escuela_elegida()
         reemitir = bool(request.form.get("reemitir"))
@@ -481,7 +685,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             f"Constancias: {e['titulo']}", n, carpeta,
             lambda c, t: eventos.emitir_constancias(
                 c, id, carpeta, ruta_firma, plantilla, institucion_id=escuela, turno=turno,
-                formato=formato, reemitir=reemitir,
+                formato=formato, reemitir=reemitir, combinado=combinado,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado), url_for("evento", id=id))
 
@@ -511,9 +715,15 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             if d["id"] not in en_planilla]
         por_diegep = {i["diegep"]: i["escuela"] for i in instituciones.listar(con())
                       if i["diegep"]}
+        from .. import horas as _hs
+        sumas = {}
+        for col in ("anterior", *ph.COLUMNAS, "total"):
+            tot_c = sum((_hs.leer(f[col]).horas for f in filas_), start=_hs.Decimal(0))
+            sumas[col] = _hs.formatear(tot_c)
         return render_template(
             "horas.html", anio=anio, existe=True, anios=existentes, a=ph.anio(con(), anio),
             filas=filas_, faltan=faltan, columnas=ph.COLUMNAS, por_diegep=por_diegep,
+            sumas=sumas,
             sin_ficha=[f for f in filas_ if not f["vinculada"]],
             para_revisar=sum(1 for f in filas_ if f["dudosas"]))
 
@@ -621,6 +831,21 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return redirect(url_for("horas_anio", anio=f["anio"]))
 
     # ---------- Plantillas ----------
+    def _plantillas_detalladas():
+        filas_p = _plantillas("constancia")
+        resultado_p = []
+        for p in filas_p:
+            ruta_p = os.path.join(config["plantillas"], p["archivo"])
+            meta = plantillas_editor.leer_meta(ruta_p)
+            resultado_p.append({
+                "id": p["id"],
+                "nombre": p["nombre"],
+                "archivo": p["archivo"],
+                "editable": meta is not None,
+                "meta": meta,
+            })
+        return resultado_p
+
     @app.route("/plantillas", methods=["GET", "POST"])
     def plantillas():
         if request.method == "POST":
@@ -640,8 +865,109 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 con().commit()
                 flash("Plantilla agregada.", "ok")
                 return redirect(url_for("plantillas"))
-        return render_template("plantillas.html", filas=_plantillas("constancia"),
-                               marcadores=MARCADORES, base=PLANTILLAS_BASE)
+
+        filas_det = _plantillas_detalladas()
+        editar_id = request.args.get("editar", "")
+        editando = None
+        if editar_id.isdigit():
+            for item in filas_det:
+                if item["id"] == int(editar_id) and item["editable"]:
+                    editando = item
+                    break
+        modelo_inicial = editando["meta"] if editando else plantillas_editor.PRESET_LABORAL
+        esc_lista = instituciones.listar(con())
+        esc_demo = dict(esc_lista[0]) if esc_lista else {
+            "escuela": "Escuela de Educación Secundaria", "cue": "060000000",
+            "diegep": "0000", "distrito": "General San Martín", "region": "7",
+            "nivel": "Secundaria",
+        }
+        return render_template(
+            "plantillas.html", filas=filas_det, marcadores=MARCADORES,
+            base=PLANTILLAS_BASE, firmas=_firmas(),
+            carpeta_firmas=config.get("carpeta_firmas", ""),
+            membretes=plantillas_editor.MEMBRETES,
+            editando=editando, modelo=modelo_inicial,
+            preset_laboral=plantillas_editor.PRESET_LABORAL,
+            preset_jornada=plantillas_editor.PRESET_JORNADA,
+            esc_demo=esc_demo)
+
+    @app.post("/plantillas/editor")
+    def plantillas_editor_guardar():
+        nombre = request.form.get("nombre", "").strip()
+        cuerpo = request.form.get("cuerpo", "").strip()
+        if not nombre or not cuerpo:
+            flash("Escribí un nombre y el texto de la constancia.", "error")
+            return redirect(url_for("plantillas"))
+        modelo = {
+            "titulo": request.form.get("titulo", "").strip(),
+            "membrete": request.form.get("membrete", "holters").strip(),
+            "membrete_l1": request.form.get("membrete_l1", "").strip(),
+            "membrete_l2": request.form.get("membrete_l2", "").strip(),
+            "membrete_l3": request.form.get("membrete_l3", "").strip(),
+            "cuerpo": cuerpo,
+            "pie_firma": request.form.get("pie_firma", "").strip(),
+        }
+        edit_id = request.form.get("id", "").strip()
+        if edit_id.isdigit():
+            p = con().execute("SELECT * FROM plantilla WHERE id = ?", (int(edit_id),)).fetchone()
+            if p is None:
+                abort(404)
+            ruta = os.path.join(config["plantillas"], p["archivo"])
+            plantillas_editor.construir_docx(modelo, ruta)
+            con().execute("UPDATE plantilla SET nombre = ? WHERE id = ?", (nombre, int(edit_id)))
+            con().commit()
+            flash(f"Modelo «{nombre}» actualizado.", "ok")
+        else:
+            archivo = f"{secrets.token_hex(4)}-{_nombre_seguro(nombre)}.docx"
+            ruta = os.path.join(config["plantillas"], archivo)
+            plantillas_editor.construir_docx(modelo, ruta)
+            con().execute("INSERT INTO plantilla (nombre, archivo, tipo) VALUES (?,?,?)",
+                          (nombre, archivo, "constancia"))
+            con().commit()
+            flash(f"Modelo «{nombre}» creado. Ya podés elegirlo al emitir constancias.", "ok")
+        return redirect(url_for("plantillas"))
+
+    @app.get("/plantillas/<int:id>/bajar")
+    def plantilla_bajar(id):
+        p = con().execute("SELECT * FROM plantilla WHERE id = ?", (id,)).fetchone()
+        if p is None:
+            abort(404)
+        ruta = os.path.join(config["plantillas"], p["archivo"])
+        if not os.path.exists(ruta):
+            abort(404)
+        return send_file(ruta, as_attachment=True,
+                         download_name=f"{_nombre_seguro(p['nombre'])}.docx")
+
+    @app.post("/plantillas/<int:id>/eliminar")
+    def plantilla_eliminar(id):
+        p = con().execute("SELECT * FROM plantilla WHERE id = ?", (id,)).fetchone()
+        if p is None:
+            abort(404)
+        ruta = os.path.join(config["plantillas"], p["archivo"])
+        con().execute("DELETE FROM plantilla WHERE id = ?", (id,))
+        con().commit()
+        for f_del in (ruta, plantillas_editor.ruta_meta(ruta)):
+            try:
+                if os.path.exists(f_del):
+                    os.remove(f_del)
+            except OSError:
+                pass
+        flash(f"Plantilla «{p['nombre']}» eliminada.", "ok")
+        return redirect(url_for("plantillas"))
+
+    @app.get("/plantillas/membrete/<clave>")
+    def plantilla_membrete_img(clave):
+        res = plantillas_editor.leer_imagen_membrete(clave)
+        if res is None:
+            abort(404)
+        datos, mime = res
+        return send_file(io.BytesIO(datos), mimetype=mime)
+
+    @app.get("/firmas/<nombre>")
+    def firma_imagen(nombre):
+        if nombre != os.path.basename(nombre) or nombre not in _firmas():
+            abort(404)
+        return send_file(os.path.join(config["carpeta_firmas"], nombre))
 
     @app.get("/plantillas/base/<nombre>")
     def plantilla_base(nombre):

@@ -1,22 +1,84 @@
 {% extends "base.html" %}
-{% block titulo %}Jornadas{% endblock %}
+{% block titulo %}Jornadas y constancias{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Jornadas y constancias</h1></div>
-<form method="post" class="tarjeta">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <h2>Nueva jornada</h2>
-  <div class="rejilla">
-    <div class="ancho"><label for="titulo">Nombre de la jornada</label><input type="text" id="titulo" name="titulo" placeholder="Ej.: Primera jornada de noviembre" required></div>
-    <div><label for="fecha">Fecha</label><input type="date" id="fecha" name="fecha" value="{{ hoy }}" required></div>
-    <div><label for="horas">Carga horaria (hs)</label><input type="number" id="horas" name="horas" value="4" min="1" max="24"></div>
+<div class="page-stack">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Jornadas y constancias</h1>
+      <p class="page-sub">Creá cada jornada, marcá los presentes y emití solo las constancias pendientes.</p>
+    </div>
   </div>
-  <div class="acciones"><button class="btn primario" type="submit">Crear jornada</button></div>
-</form>
-<div class="tarjeta">
-  {% if filas %}
-  <table class="tabla"><thead><tr><th>Jornada</th><th>Fecha</th><th>Presentes</th></tr></thead><tbody>
-  {% for f in filas %}<tr><td><a href="{{ url_for('evento', id=f['id']) }}">{{ f['titulo'] }}</a></td><td>{{ f['fecha'] | fecha }}</td><td>{{ f['n'] }}</td></tr>{% endfor %}
-  </tbody></table>
-  {% else %}<div class="vacio">Todavía no hay jornadas. Creá la primera arriba.</div>{% endif %}
+
+  <form method="post" class="surface-card stack-md">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 class="sec-title">Nueva jornada</h2>
+    <div class="form-grid-4">
+      <div class="span-2">
+        <label for="titulo">Nombre de la jornada *</label>
+        <input type="text" id="titulo" name="titulo" placeholder="Ej.: Primera jornada de noviembre" required>
+      </div>
+      <div>
+        <label for="fecha">Fecha *</label>
+        <input type="date" id="fecha" name="fecha" value="{{ hoy }}" required>
+      </div>
+      <div>
+        <label for="horas">Carga horaria (hs)</label>
+        <input type="number" id="horas" name="horas" value="4" min="1" max="24" class="tabular">
+      </div>
+    </div>
+    <div><button class="btn btn-primary" type="submit">Crear jornada</button></div>
+  </form>
+
+  <div class="surface-card stack-sm">
+    <div class="row-bar" style="justify-content:space-between">
+      <h2 class="sec-title">Jornadas registradas ({{ filas | length }})</h2>
+    </div>
+    {% if filas %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Jornada</th>
+            <th>Fecha</th>
+            <th>Horas</th>
+            <th>Presentes</th>
+            <th>Estado de constancias</th>
+            <th style="text-align:right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for f in filas %}
+          {% set pend = f['n'] - f['n_emitidas'] %}
+          <tr>
+            <td><a href="{{ url_for('evento', id=f['id']) }}" class="doc-link">{{ f['titulo'] }}</a></td>
+            <td class="tabular" style="white-space:nowrap">{{ f['fecha'] | fecha }}</td>
+            <td class="tabular">{{ f['horas'] }} hs</td>
+            <td class="tabular">{{ f['n'] }}</td>
+            <td>
+              <div class="row-bar" style="gap:6px">
+                {% if f['n_emitidas'] %}<span class="badge badge-activo">{{ f['n_emitidas'] }} emitida{{ 's' if f['n_emitidas'] != 1 }}</span>{% endif %}
+                {% if pend > 0 %}<span class="badge badge-aviso">{{ pend }} pendiente{{ 's' if pend != 1 }}</span>{% endif %}
+                {% if not f['n'] %}<span class="badge badge-neutro">Sin presentes</span>{% endif %}
+              </div>
+            </td>
+            <td style="text-align:right;white-space:nowrap">
+              <div class="row-bar" style="justify-content:flex-end;gap:6px">
+                <a class="btn btn-sm" href="{{ url_for('evento', id=f['id']) }}">Abrir</a>
+                <form method="post" action="{{ url_for('evento_eliminar', id=f['id']) }}" style="margin:0"
+                      onsubmit="return confirm('¿Eliminar la jornada «{{ f['titulo'] | replace("'", "") }}» y su lista de presentes?\n\nLas constancias ya guardadas en tu carpeta no se borran.');">
+                  <input type="hidden" name="csrf" value="{{ csrf }}">
+                  <button class="btn btn-danger btn-sm" type="submit">Eliminar</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">Todavía no hay jornadas. Creá la primera arriba.</div>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

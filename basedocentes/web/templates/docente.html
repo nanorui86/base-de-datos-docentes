@@ -2,84 +2,226 @@
 {% set titulo_ficha = 'Nuevo docente' if nuevo else (d['apellido'] ~ ', ' ~ d['nombre']) %}
 {% block titulo %}{{ titulo_ficha }}{% endblock %}
 {% block contenido %}
-<div class="cabecera">
-  <h1>{{ titulo_ficha }}</h1>
-  {% if not nuevo %}<span class="insignia {{ d['estado'] }}">{{ ESTADOS[d['estado']] }}</span>{% endif %}
+<div class="page-stack">
+  <div class="page-head">
+    <div class="row-bar">
+      <a class="btn btn-sm" href="{{ url_for('lista') }}">← Volver</a>
+      <h1 class="page-title">{{ titulo_ficha }}</h1>
+      {% if not nuevo %}<span class="badge badge-{{ d['estado'] }}">{{ ESTADOS[d['estado']] }}</span>{% endif %}
+      {% if not nuevo and pendiente %}<span class="badge badge-aviso">Fecha pendiente</span>{% endif %}
+    </div>
+  </div>
+
+  <div class="{{ 'split-main-side' if not nuevo else '' }}">
+    <!-- Formulario principal -->
+    <form method="post" class="surface-card stack-md">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <h2 class="sec-title">Datos personales y laborales</h2>
+      <div class="form-grid-2">
+        <div>
+          <label for="apellido">Apellido *</label>
+          <input type="text" id="apellido" name="apellido" value="{{ d['apellido'] or '' }}" required>
+        </div>
+        <div>
+          <label for="nombre">Nombre *</label>
+          <input type="text" id="nombre" name="nombre" value="{{ d['nombre'] or '' }}" required>
+        </div>
+        <div>
+          <label for="dni">DNI <span style="font-weight:400">(opcional)</span></label>
+          <input type="text" id="dni" name="dni" inputmode="numeric" class="tabular" value="{{ d['dni'] or '' }}" placeholder="Ej.: 28.451.902">
+          {% if not nuevo and not d['dni'] %}<div class="text-11" style="color:var(--warning);margin-top:3px">Falta cargar el DNI.</div>{% endif %}
+        </div>
+        <div>
+          <label for="tratamiento">Tratamiento</label>
+          <input type="text" id="tratamiento" name="tratamiento" value="{{ d['tratamiento'] or '' }}" placeholder="Ej.: Prof., Lic., Sra.">
+        </div>
+        <div>
+          <label for="institucion_id">Escuela asignada</label>
+          <select id="institucion_id" name="institucion_id">
+            <option value="">Sin asignar (sale con la primera)</option>
+            {% for s in escuelas() %}<option value="{{ s['id'] }}" {{ 'selected' if d['institucion_id'] == s['id'] }}>{{ s['escuela'] or 'Escuela sin nombre' }}{% if s['diegep'] %} (DIEGEP {{ s['diegep'] }}){% endif %}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cohorte">Cohorte</label>
+          <input type="text" id="cohorte" name="cohorte" value="{{ d['cohorte'] or '' }}" placeholder="Ej.: SEGUNDA COHORTE">
+        </div>
+        <div>
+          <label for="cargo">Cargo</label>
+          <input type="text" id="cargo" name="cargo" value="{{ d['cargo'] or '' }}" placeholder="Ej.: Profesor de Matemática">
+        </div>
+        <div>
+          <label for="turno">Turno</label>
+          <input type="text" id="turno" name="turno" list="turnos" value="{{ d['turno'] or '' }}" placeholder="Ej.: MAÑANA">
+          <datalist id="turnos"><option value="MAÑANA"><option value="TARDE"><option value="VESPERTINO"><option value="MAÑANA Y TARDE"></datalist>
+        </div>
+        <div>
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" value="{{ d['email'] or '' }}">
+        </div>
+        <div>
+          <label for="telefono">Teléfono</label>
+          <input type="text" id="telefono" name="telefono" value="{{ d['telefono'] or '' }}">
+        </div>
+        <div>
+          <label for="telefono2">Teléfono 2</label>
+          <input type="text" id="telefono2" name="telefono2" value="{{ d['telefono2'] or '' }}">
+        </div>
+        <div>
+          <label for="fecha_nacimiento">Fecha de nacimiento</label>
+          <input type="date" id="fecha_nacimiento" name="fecha_nacimiento" value="{{ d['fecha_nacimiento'] or '' }}">
+        </div>
+        <div>
+          <label for="fecha_ingreso">Fecha de ingreso</label>
+          <input type="date" id="fecha_ingreso" name="fecha_ingreso" value="{{ d['fecha_ingreso'] or '' }}">
+        </div>
+        {% for x in extras %}
+        <div>
+          <label for="extra_{{ x['id'] }}">{{ x['nombre'] }}</label>
+          <input type="text" id="extra_{{ x['id'] }}" name="extra_{{ x['id'] }}" value="{{ x['valor'] }}">
+        </div>
+        {% endfor %}
+        <div class="span-all">
+          <label for="observaciones">Observaciones</label>
+          <textarea id="observaciones" name="observaciones" rows="3">{{ d['observaciones'] or '' }}</textarea>
+        </div>
+      </div>
+      <div class="row-bar">
+        <button class="btn btn-primary" type="submit">Guardar cambios</button>
+        <a class="btn" href="{{ url_for('lista') }}">Volver a la lista</a>
+      </div>
+    </form>
+
+    {% if not nuevo %}
+    <div class="stack-md">
+      {% if pendiente %}
+      <form method="post" action="{{ url_for('docente_fecha', id=id) }}" class="banner banner-aviso stack-sm">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div style="font-weight:600">Falta la fecha del último cambio de estado</div>
+        <div class="text-xs">{% if d['estado'] == 'baja' %}Hasta que la cargues, figura en los años anteriores pero no en el actual.{% else %}Solo queda anotada en el historial; no cambia en qué listas figura.{% endif %}</div>
+        <div>
+          <label for="fecha_pendiente">¿Desde qué día?</label>
+          <input type="date" id="fecha_pendiente" name="fecha" required>
+        </div>
+        <div><button class="btn btn-primary btn-sm" type="submit">Cargar la fecha</button></div>
+      </form>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('docente_estado', id=id) }}" class="surface-card p-sm stack-sm" onsubmit="return confirm('¿Cambiar el estado de este docente? Queda anotado en el historial.')">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <h2 class="sec-title">Cambiar estado</h2>
+        <p class="text-xs text-muted" style="margin:0"><strong>Jubilado:</strong> sigue en las listas.<br><strong>Baja:</strong> sale de las listas desde esa fecha pero queda su historial.</p>
+        <div>
+          <label for="estado">Nuevo estado</label>
+          <select id="estado" name="estado">{% for k, t in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if k == d['estado'] }}>{{ t }}</option>{% endfor %}</select>
+        </div>
+        <div>
+          <label for="fecha">Desde el día <span style="font-weight:400">(opcional)</span></label>
+          <input type="date" id="fecha" name="fecha">
+        </div>
+        <div>
+          <label for="motivo">Motivo <span style="font-weight:400">(opcional)</span></label>
+          <input type="text" id="motivo" name="motivo" placeholder="Ej.: Jubilación ordinaria">
+        </div>
+        <button class="btn btn-sm w-full" type="submit">Actualizar estado</button>
+      </form>
+
+      <form method="post" action="{{ url_for('docente_libro', id=id) }}" class="surface-card p-sm stack-sm">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="calendario_enviado" value="1">
+        <input type="hidden" name="modo" value="combinado">
+        <h2 class="sec-title">Libro de asistencia</h2>
+        <p class="text-xs text-muted" style="margin:0">Calendario automático del año elegido (fines de semana y días inexistentes tachados).</p>
+        <div class="form-grid-2">
+          <div><label for="anio_libro">Año</label><input type="number" id="anio_libro" name="anio" value="{{ anio_actual }}" min="1990" max="2100" class="tabular"></div>
+          <div><label for="formato_libro_ind">Formato</label><select id="formato_libro_ind" name="formato"><option value="docx">Solo Word</option><option value="pdf">Solo PDF</option><option value="ambos">Word y PDF</option></select></div>
+        </div>
+        <label class="check-inline"><input type="checkbox" name="tachar_enero" value="1" checked> Tachar enero completo (receso)</label>
+        <button class="btn btn-sm w-full" type="submit">Generar el libro</button>
+      </form>
+
+      <form method="post" action="{{ url_for('docente_constancia', id=id) }}" class="surface-card p-sm stack-sm" id="form-const-lab">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <h2 class="sec-title">Constancia individual / laboral</h2>
+        <p class="text-xs text-muted" style="margin:0">Membrete oficial Hölters y fecha automática en letras.</p>
+        {% if plantillas %}
+        <div>
+          <label for="plantilla_lab">Modelo</label>
+          <select id="plantilla_lab" name="plantilla">
+            <option value="">Constancia laboral oficial (Hölters)</option>
+            {% for p in plantillas %}<option value="{{ p['id'] }}">{{ p['nombre'] }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="chips">
+          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="trabaja en nuestra institución desde {{ (d['fecha_ingreso'] | fecha) if d['fecha_ingreso'] else '...' }} y continúa">Trabajo actual</button>
+          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="trabaja en este establecimiento concurriendo los días ... en el horario de ... a ... hs">Días y horarios</button>
+          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="se desempeñó como docente en nuestra institución desde ... hasta ...">Servicios</button>
+          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="participó de la Reunión de Personal en nuestra institución el día ... de ... a ... hs">Reunión / acto</button>
+        </div>
+        <div>
+          <label for="texto_laboral">Detalle de la constancia</label>
+          <textarea id="texto_laboral" name="texto_laboral" rows="3" required>trabaja en la Institución sito en la calle Independencia 5886 de la localidad de Villa Ballester, partido de General San Martín</textarea>
+        </div>
+        <div class="form-grid-2">
+          <div><label for="destinatario_lab">Ante quién</label><input type="text" id="destinatario_lab" name="destinatario" value="quien corresponda"></div>
+          <div><label for="fecha_lab">Fecha</label><input type="date" id="fecha_lab" name="fecha" value="{{ hoy }}"></div>
+          <div><label for="formato_lab">Formato</label><select id="formato_lab" name="formato"><option value="docx">Solo Word</option><option value="pdf">Solo PDF</option><option value="ambos">Word y PDF</option></select></div>
+          <div><label for="firma_lab">Firma / sello</label><select id="firma_lab" name="firma"><option value="">Sin firma ni sello</option>{% for f in firmas %}<option>{{ f }}</option>{% endfor %}</select></div>
+        </div>
+        <div>
+          <label for="pie_firma_lab">Pie de firma</label>
+          <input type="text" id="pie_firma_lab" name="pie_firma" value="Dirección de Educación Secundaria">
+        </div>
+        <button class="btn btn-primary btn-sm w-full" type="submit">Emitir constancia</button>
+      </form>
+
+      {% if horas_docente %}
+      <div class="surface-card p-sm stack-sm">
+        <h2 class="sec-title">Horas planta</h2>
+        <table class="data-table text-xs">
+          <thead><tr><th>Año</th><th>Total</th><th>Observación</th></tr></thead>
+          <tbody>
+          {% for h in horas_docente %}
+            <tr>
+              <td><a href="{{ url_for('horas_anio', anio=h['anio']) }}" style="font-weight:600">{{ h['anio'] }}</a></td>
+              <td class="tabular" style="font-weight:600">{{ h['total'] or '—' }}</td>
+              <td class="text-muted">{{ h['comparacion'] or '—' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+      <div class="surface-card p-sm stack-sm">
+        <h2 class="sec-title">Historial de períodos</h2>
+        {% if periodos %}
+          {% for p in periodos %}
+          <div class="periodo-item">
+            <div>
+              <div class="tabular" style="font-weight:500">{{ (p['desde'] | fecha) or 'Sin fecha' }} → {{ (p['hasta'] | fecha) or ('fecha pendiente' if p['hasta_desconocida'] else 'hoy') }}</div>
+              {% if p['motivo'] %}<div class="text-muted" style="margin-top:2px">{{ p['motivo'] }}</div>{% endif %}
+            </div>
+            <span class="badge badge-{{ p['estado'] }}">{{ ESTADOS[p['estado']] }}</span>
+          </div>
+          {% endfor %}
+        {% else %}<p class="text-xs text-muted" style="margin:0">Sin movimientos registrados.</p>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
 </div>
-<div class="dos">
-<form method="post" class="tarjeta">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="rejilla">
-    <div><label for="apellido">Apellido</label><input type="text" id="apellido" name="apellido" value="{{ d['apellido'] or '' }}" required></div>
-    <div><label for="nombre">Nombre</label><input type="text" id="nombre" name="nombre" value="{{ d['nombre'] or '' }}" required></div>
-    <div><label for="tratamiento">Tratamiento</label><input type="text" id="tratamiento" name="tratamiento" value="{{ d['tratamiento'] or '' }}"></div>
-    <div><label for="dni">DNI</label><input type="text" id="dni" name="dni" inputmode="numeric" value="{{ d['dni'] or '' }}">{% if not nuevo and not d['dni'] %}<span class="pequeno tenue">Falta cargar el DNI.</span>{% endif %}</div>
-    <div><label for="cohorte">Cohorte</label><input type="text" id="cohorte" name="cohorte" value="{{ d['cohorte'] or '' }}" placeholder="Ej.: SEGUNDA COHORTE"></div>
-    <div><label for="cargo">Cargo</label><input type="text" id="cargo" name="cargo" value="{{ d['cargo'] or '' }}"></div>
-    <div><label for="turno">Turno</label><input type="text" id="turno" name="turno" list="turnos" value="{{ d['turno'] or '' }}" placeholder="Ej.: MAÑANA"><datalist id="turnos"><option value="MAÑANA"><option value="TARDE"><option value="VESPERTINO"><option value="MAÑANA Y TARDE"></datalist></div>
-    <div><label for="email">Email</label><input type="email" id="email" name="email" value="{{ d['email'] or '' }}"></div>
-    <div><label for="telefono">Teléfono</label><input type="text" id="telefono" name="telefono" value="{{ d['telefono'] or '' }}"></div>
-    <div><label for="telefono2">Teléfono 2</label><input type="text" id="telefono2" name="telefono2" value="{{ d['telefono2'] or '' }}"></div>
-    <div><label for="fecha_nacimiento">Fecha de nacimiento</label><input type="date" id="fecha_nacimiento" name="fecha_nacimiento" value="{{ d['fecha_nacimiento'] or '' }}"></div>
-    <div><label for="fecha_ingreso">Fecha de ingreso</label><input type="date" id="fecha_ingreso" name="fecha_ingreso" value="{{ d['fecha_ingreso'] or '' }}"></div>
-    <div><label for="institucion_id">Escuela</label>
-      <select id="institucion_id" name="institucion_id"><option value="">Sin asignar (sale con la primera)</option>{% for s in escuelas() %}<option value="{{ s['id'] }}" {{ 'selected' if d['institucion_id'] == s['id'] }}>{{ s['escuela'] or 'Escuela sin nombre' }}</option>{% endfor %}</select></div>
-    {% for x in extras %}
-    <div><label for="extra_{{ x['id'] }}">{{ x['nombre'] }}</label><input type="text" id="extra_{{ x['id'] }}" name="extra_{{ x['id'] }}" value="{{ x['valor'] }}"></div>
-    {% endfor %}
-    <div class="ancho"><label for="observaciones">Observaciones</label><textarea id="observaciones" name="observaciones" rows="3">{{ d['observaciones'] or '' }}</textarea></div>
-  </div>
-  <div class="acciones">
-    <button class="btn primario" type="submit">Guardar cambios</button>
-    <a class="btn" href="{{ url_for('lista') }}">Volver a la lista</a>
-  </div>
-</form>
+
 {% if not nuevo %}
-<div>
-  {% if pendiente %}
-  <form method="post" action="{{ url_for('docente_fecha', id=id) }}" class="tarjeta aviso-tarjeta">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <h2>Falta la fecha del último cambio de estado</h2>
-    <p class="pequeno">{% if d['estado'] == 'baja' %}Hasta que la cargues, figura en las listas de los años anteriores pero no en la del año actual.{% else %}Solo queda anotada en el historial; no cambia en qué listas figura.{% endif %}</p>
-    <label for="fecha_pendiente">¿Desde qué día?</label><input type="date" id="fecha_pendiente" name="fecha" required>
-    <div class="acciones"><button class="btn primario" type="submit">Cargar la fecha</button></div>
-  </form>
-  {% endif %}
-  <form method="post" action="{{ url_for('docente_estado', id=id) }}" class="tarjeta" onsubmit="return confirm('¿Cambiar el estado de este docente? Queda anotado en el historial.')">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <h2>Cambiar estado</h2>
-    <p class="tenue pequeno">Nadie se borra: al cambiar el estado queda anotado en el historial.</p>
-    <p class="pequeno"><strong>Jubilado:</strong> se jubiló pero puede seguir trabajando; sigue en las listas.<br><strong>Baja:</strong> dejó de trabajar en la escuela; sale de las listas desde esa fecha.</p>
-    <label for="estado">Nuevo estado</label>
-    <select id="estado" name="estado">{% for k, t in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if k == d['estado'] }}>{{ t }}</option>{% endfor %}</select>
-    <label for="fecha" style="margin-top:12px">Desde el día (opcional)</label><input type="date" id="fecha" name="fecha">
-    <p class="tenue pequeno">Si todavía no tenés la fecha, dejala vacía y cargala después desde esta misma ficha.</p>
-    <label for="motivo" style="margin-top:12px">Motivo (opcional)</label><input type="text" id="motivo" name="motivo" placeholder="Ej.: jubilación ordinaria">
-    <div class="acciones"><button class="btn" type="submit">Cambiar estado</button></div>
-  </form>
-  <form method="post" action="{{ url_for('docente_libro', id=id) }}" class="tarjeta">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <h2>Libro de asistencia</h2>
-    <p class="tenue pequeno">Genera el libro de este docente en Word, en la carpeta de planillas del año.</p>
-    <label for="anio_libro">Año</label><input type="number" id="anio_libro" name="anio" value="{{ anio_actual }}" min="1990" max="2100" style="max-width:120px">
-    <div class="acciones"><button class="btn" type="submit">Generar el libro</button></div>
-  </form>
-  {% if horas_docente %}
-  <div class="tarjeta">
-    <h2>Horas planta</h2>
-    <table class="tabla"><thead><tr><th>Año</th><th>Total</th><th>Respecto del año anterior</th></tr></thead><tbody>
-    {% for h in horas_docente %}<tr><td><a href="{{ url_for('horas_anio', anio=h['anio']) }}">{{ h['anio'] }}</a></td><td>{{ h['total'] or '—' }}</td><td class="pequeno">{{ h['comparacion'] }}</td></tr>{% endfor %}
-    </tbody></table>
-  </div>
-  {% endif %}
-  <div class="tarjeta">
-    <h2>Historial</h2>
-    {% if periodos %}<table class="tabla"><tbody>
-    {% for p in periodos %}<tr><td><span class="insignia {{ p['estado'] }}">{{ ESTADOS[p['estado']] }}</span></td>
-      <td class="pequeno">{{ (p['desde'] | fecha) or 'sin fecha' }} → {{ (p['hasta'] | fecha) or ('fecha pendiente' if p['hasta_desconocida'] else 'hoy') }}{% if p['motivo'] %}<br><span class="tenue">{{ p['motivo'] }}</span>{% endif %}</td></tr>{% endfor %}
-    </tbody></table>{% else %}<p class="tenue">Sin movimientos.</p>{% endif %}
-  </div>
-</div>
+<script>
+(function () {
+  var box = document.getElementById('texto_laboral');
+  if (!box) return;
+  document.querySelectorAll('#form-const-lab [data-preset]').forEach(function (b) {
+    b.addEventListener('click', function () { box.value = b.dataset.preset; box.focus(); });
+  });
+})();
+</script>
 {% endif %}
-</div>
 {% endblock %}

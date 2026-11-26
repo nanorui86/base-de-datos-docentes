@@ -1,26 +1,53 @@
-<div class="chips">
-  <a class="chip {{ 'on' if not estado }}" href="{{ url_for('lista', q=q) }}">Todos ({{ total }})</a>
+<div class="chips" style="margin-bottom:12px">
+  <a class="chip {{ 'on' if not estado and not alerta }}" href="{{ url_for('lista', q=q) }}">Todos ({{ total }})</a>
   {% for clave, texto in ESTADOS.items() %}
-  <a class="chip {{ 'on' if estado == clave }}" href="{{ url_for('lista', q=q, estado=clave) }}" data-estado="{{ clave }}">{{ texto }}s ({{ cuentas[clave] }})</a>
+  <a class="chip {{ 'on' if estado == clave and not alerta }}" href="{{ url_for('lista', q=q, estado=clave) }}" data-estado="{{ clave }}">{{ texto }}s ({{ cuentas[clave] }})</a>
   {% endfor %}
+  {% if kpi.sin_dni %}<a class="chip {{ 'on' if alerta == 'sin_dni' }}" href="{{ url_for('lista', q=q, alerta='sin_dni') }}" data-alerta="sin_dni">Sin DNI ({{ kpi.sin_dni }})</a>{% endif %}
+  {% if kpi.pendientes %}<a class="chip {{ 'on' if alerta == 'pendiente' }}" href="{{ url_for('lista', q=q, alerta='pendiente') }}" data-alerta="pendiente">Fecha pendiente ({{ kpi.pendientes }})</a>{% endif %}
+  {% if kpi.sin_escuela %}<a class="chip {{ 'on' if alerta == 'sin_escuela' }}" href="{{ url_for('lista', q=q, alerta='sin_escuela') }}" data-alerta="sin_escuela">Sin escuela ({{ kpi.sin_escuela }})</a>{% endif %}
 </div>
-<div class="tarjeta">
-  {% if filas %}
-  <table class="tabla">
-    <thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th>{% if nombres | length > 1 %}<th>Escuela</th>{% endif %}<th>Estado</th></tr></thead>
+
+{% if filas %}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Apellido y nombre</th>
+        <th>DNI</th>
+        {% if nombres | length > 1 %}<th>Escuela</th>{% endif %}
+        <th>Cohorte / Cargo</th>
+        <th>Estado</th>
+      </tr>
+    </thead>
     <tbody>
     {% for f in filas %}
       <tr>
-        <td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a></td>
-        <td class="num">{% if f['dni'] %}{{ f['dni'] | dni }}{% else %}<span class="insignia aviso">Sin DNI</span>{% endif %}</td>
-        <td>{{ f['cohorte'] }}</td>
-        {% if nombres | length > 1 %}<td class="pequeno">{{ nombres.get(f['institucion_id']) or '—' }}</td>{% endif %}
-        <td><span class="insignia {{ f['estado'] }}">{{ ESTADOS[f['estado']] }}</span>{% if f['id'] in pendientes %} <span class="insignia aviso" title="Falta cargar desde qué día">Fecha pendiente</span>{% endif %}</td>
+        <td>
+          <a href="{{ url_for('docente', id=f['id']) }}" class="doc-link">{{ f['apellido'] }}, {{ f['nombre'] }}</a>
+          {% if f['email'] %}<div class="text-xs text-muted">{{ f['email'] }}</div>{% endif %}
+        </td>
+        <td class="tabular" style="white-space:nowrap">
+          {% if f['dni'] %}{{ f['dni'] | dni }}{% else %}<span class="badge badge-aviso">Sin DNI</span>{% endif %}
+        </td>
+        {% if nombres | length > 1 %}
+        <td class="text-xs">
+          {% if nombres.get(f['institucion_id']) %}{{ nombres.get(f['institucion_id']) }}{% else %}<span class="text-muted" style="font-style:italic">Sin asignar</span>{% endif %}
+        </td>
+        {% endif %}
+        <td class="text-xs">
+          <div>{{ f['cohorte'] or '—' }}</div>
+          {% if f['cargo'] %}<div class="text-muted">{{ f['cargo'] }}</div>{% endif %}
+        </td>
+        <td>
+          <span class="badge badge-{{ f['estado'] }}">{{ ESTADOS[f['estado']] }}</span>
+          {% if f['id'] in pendientes %} <span class="badge badge-aviso" title="Falta cargar desde qué día">Fecha pendiente</span>{% endif %}
+        </td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <div class="vacio">{% if q or estado %}No hay docentes que coincidan con la búsqueda.{% else %}Todavía no hay docentes. Agregá el primero con «Nuevo docente».{% endif %}</div>
-  {% endif %}
 </div>
+{% else %}
+<div class="empty-state">{% if q or estado or alerta %}No hay docentes que coincidan con el filtro.{% else %}Todavía no hay docentes. Agregá el primero con «Nuevo docente».{% endif %}</div>
+{% endif %}

@@ -1,38 +1,49 @@
 {% extends "base.html" %}
 {% block titulo %}Escuelas{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Escuelas</h1></div>
-<p class="tenue">Acá se cargan las escuelas del establecimiento. Cada docente se asigna a una en su ficha, y su constancia sale con el nombre, CUE y DIEGEP de esa escuela. Los docentes sin escuela asignada salen con la primera de la lista. Al emitir constancias también podés elegir que todas salgan con una escuela puntual.</p>
-{% for s in escuelas %}
-<form method="post" class="tarjeta">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <input type="hidden" name="id" value="{{ s['id'] }}">
-  <h2>{{ s['escuela'] or 'Escuela sin nombre' }} <span class="tenue pequeno">· {{ cuentas.get(s['id'], 0) }} docentes</span></h2>
-  <div class="rejilla">
-    <div class="ancho"><label for="escuela{{ s['id'] }}">Nombre de la escuela</label><input type="text" id="escuela{{ s['id'] }}" name="escuela" value="{{ s['escuela'] }}"></div>
-    <div><label>CUE</label><input type="text" name="cue" value="{{ s['cue'] }}"></div>
-    <div><label>DIEGEP</label><input type="text" name="diegep" value="{{ s['diegep'] }}"></div>
-    <div><label>Distrito</label><input type="text" name="distrito" value="{{ s['distrito'] }}"></div>
-    <div><label>Región</label><input type="text" name="region" value="{{ s['region'] }}"></div>
-    <div><label>Nivel o modalidad</label><input type="text" name="nivel" value="{{ s['nivel'] }}"></div>
-    <div><label>Representante legal</label><input type="text" name="representante_legal" value="{{ s['representante_legal'] }}"></div>
+<div class="page-stack" style="max-width:980px">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Escuelas</h1>
+      <p class="page-sub">Cada docente se asigna a una escuela en su ficha y sus constancias salen con esos datos (CUE, DIEGEP, distrito y nivel). Sin escuela asignada, sale con la primera.</p>
+    </div>
   </div>
-  <div class="acciones"><button class="btn primario" type="submit">Guardar</button></div>
-</form>
-{% endfor %}
-<form method="post" class="tarjeta">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <input type="hidden" name="id" value="">
-  <h2>Agregar otra escuela</h2>
-  <div class="rejilla">
-    <div class="ancho"><label for="escuela_nueva">Nombre de la escuela</label><input type="text" id="escuela_nueva" name="escuela" required></div>
-    <div><label>CUE</label><input type="text" name="cue"></div>
-    <div><label>DIEGEP</label><input type="text" name="diegep"></div>
-    <div><label>Distrito</label><input type="text" name="distrito"></div>
-    <div><label>Región</label><input type="text" name="region"></div>
-    <div><label>Nivel o modalidad</label><input type="text" name="nivel"></div>
-    <div><label>Representante legal</label><input type="text" name="representante_legal"></div>
-  </div>
-  <div class="acciones"><button class="btn" type="submit">Agregar escuela</button></div>
-</form>
+
+  {% for s in escuelas %}
+  <form method="post" class="surface-card stack-md">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="id" value="{{ s['id'] }}">
+    <div class="row-bar" style="justify-content:space-between">
+      <h2 class="sec-title">{{ s['escuela'] or 'Escuela sin nombre' }}</h2>
+      <span class="badge badge-neutro tabular">{{ cuentas.get(s['id'], 0) }} docentes</span>
+    </div>
+    <div class="form-grid-3">
+      <div class="span-all"><label for="escuela{{ s['id'] }}">Nombre de la escuela</label><input type="text" id="escuela{{ s['id'] }}" name="escuela" value="{{ s['escuela'] }}"></div>
+      <div><label>CUE</label><input type="text" name="cue" value="{{ s['cue'] }}"></div>
+      <div><label>DIEGEP</label><input type="text" name="diegep" value="{{ s['diegep'] }}"></div>
+      <div><label>Distrito</label><input type="text" name="distrito" value="{{ s['distrito'] }}"></div>
+      <div><label>Región</label><input type="text" name="region" value="{{ s['region'] }}"></div>
+      <div><label>Nivel o modalidad</label><input type="text" name="nivel" value="{{ s['nivel'] }}"></div>
+      <div><label>Representante legal</label><input type="text" name="representante_legal" value="{{ s['representante_legal'] }}"></div>
+    </div>
+    <div><button class="btn btn-primary" type="submit">Guardar</button></div>
+  </form>
+  {% endfor %}
+
+  <form method="post" class="surface-card stack-md">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="id" value="">
+    <h2 class="sec-title">Agregar otra escuela</h2>
+    <div class="form-grid-3">
+      <div class="span-all"><label for="escuela_nueva">Nombre de la escuela *</label><input type="text" id="escuela_nueva" name="escuela" required></div>
+      <div><label>CUE</label><input type="text" name="cue"></div>
+      <div><label>DIEGEP</label><input type="text" name="diegep"></div>
+      <div><label>Distrito</label><input type="text" name="distrito"></div>
+      <div><label>Región</label><input type="text" name="region"></div>
+      <div><label>Nivel o modalidad</label><input type="text" name="nivel"></div>
+      <div><label>Representante legal</label><input type="text" name="representante_legal"></div>
+    </div>
+    <div><button class="btn" type="submit">Agregar escuela</button></div>
+  </form>
+</div>
 {% endblock %}

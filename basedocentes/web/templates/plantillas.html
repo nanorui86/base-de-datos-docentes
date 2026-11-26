@@ -1,48 +1,342 @@
 {% extends "base.html" %}
-{% block titulo %}Plantillas{% endblock %}
+{% block titulo %}Plantillas y firmas{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Plantillas de Word</h1></div>
-<p class="tenue">Una plantilla es un documento de Word con «huecos». Cuando emitís constancias, la app copia la plantilla una vez por cada docente y completa los huecos con sus datos (nombre, DNI, escuela, fecha…). Si algún día cambia el diseño de la constancia, o necesitás otro tipo de constancia, se cambia la plantilla y no hay que tocar nada más.</p>
-<div class="dos">
-<div>
-  <div class="tarjeta">
-    <h2>Las que ya trae la app</h2>
-    <table class="tabla"><tbody>
-    {% for archivo, nombre in base.items() %}
-      <tr><td><strong>{{ nombre }}</strong><br><span class="pequeno tenue">{% if archivo.startswith('constancia') %}Se usa al emitir constancias de una jornada.{% else %}Se usa en «Lista por año» → «Generar el libro de asistencia de cada docente».{% endif %}</span></td>
-      <td><a class="btn" href="{{ url_for('plantilla_base', nombre=archivo) }}">Bajar para editarla</a></td></tr>
-    {% endfor %}
-    </tbody></table>
-  </div>
-  <div class="tarjeta">
-    <h2>Cómo hacer un modelo nuevo, paso a paso</h2>
-    <ol class="pasos">
-      <li><strong>Armá el Word.</strong> Lo más fácil: tocá «Bajar para editarla» arriba, o abrí una constancia tuya y guardala como <code>.docx</code> (Word moderno).</li>
-      <li><strong>Marcá los huecos.</strong> En cada lugar donde cambia un dato, borrá el texto y escribí el marcador entre llaves dobles. Por ejemplo, donde iba el nombre del docente escribí <code>{{ '{{ nombre_completo }}' }}</code> y donde iba el DNI, <code>{{ '{{ dni }}' }}</code>. La lista completa está a la derecha.</li>
-      <li><strong>Escribí cada marcador de corrido.</strong> Sin cambiar la letra a la mitad (por ejemplo, no pongas solo una parte en negrita). Si el marcador no se completa al emitir, borralo y escribilo de nuevo.</li>
-      <li><strong>Guardá y subilo</strong> en el formulario de abajo, con un nombre que lo identifique (por ejemplo «Constancia de curso»).</li>
-      <li><strong>Usalo.</strong> En <em>Jornadas y constancias</em> → abrí una jornada → en «Modelo de constancia» elegí el nuevo.</li>
-    </ol>
-    <p class="aviso pequeno">Probá siempre con una sola persona antes de emitir todas: marcá un solo presente, emití y abrí el Word para ver cómo quedó.</p>
-  </div>
-  <form method="post" enctype="multipart/form-data" class="tarjeta" data-ocupado="Subiendo la plantilla…">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <h2>Subir un modelo nuevo</h2>
-    <div class="rejilla">
-      <div><label for="nombre">Nombre</label><input type="text" id="nombre" name="nombre" placeholder="Ej.: Constancia de curso" required></div>
-      <div><label for="archivo">Archivo Word (.docx)</label><input type="file" id="archivo" name="archivo" accept=".docx" required></div>
+<div class="page-stack">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Plantillas y firmas</h1>
+      <p class="page-sub">Creá o editá modelos de constancias directamente desde acá con vista previa en vivo, o subí tus propios archivos Word (.docx).</p>
     </div>
-    <div class="acciones"><button class="btn primario" type="submit">Subir plantilla</button></div>
-  </form>
-  <div class="tarjeta">
-    <h2>Modelos que subiste</h2>
-    {% if filas %}<table class="tabla"><tbody>{% for f in filas %}<tr><td>{{ f['nombre'] }}</td><td class="tenue pequeno">Aparece en «Modelo de constancia»</td></tr>{% endfor %}</tbody></table>
-    {% else %}<p class="tenue">Todavía no subiste ninguno. Mientras tanto se usa la constancia de jornada que viene con la app.</p>{% endif %}
+  </div>
+
+  <!-- Desplegables compactos arriba (no recargan la visual) -->
+  <div class="split-2">
+    <details class="collapsible-card">
+      <summary>
+        <div class="row-bar" style="gap:8px">
+          <span style="font-weight:600;font-size:14px">Firmas y sellos disponibles</span>
+          <span class="badge badge-neutro">{{ firmas | length }}</span>
+        </div>
+        <div class="row-bar" style="gap:6px">
+          <span class="text-xs text-muted">Ver</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </summary>
+      <div class="collapsible-body stack-sm">
+        {% if firmas %}
+          {% for f in firmas %}
+          <div class="row-bar" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px">
+            <img src="{{ url_for('firma_imagen', nombre=f) }}" alt="{{ f }}" class="firma-thumb">
+            <span class="text-xs" style="font-weight:500">{{ f }}</span>
+          </div>
+          {% endfor %}
+        {% else %}
+          <p class="text-xs text-muted" style="margin:0">No hay imágenes en la carpeta de firmas. Configurá la carpeta en <a href="{{ url_for('carpetas') }}">Carpetas</a>.</p>
+        {% endif %}
+        {% if carpeta_firmas %}<div class="text-11 text-muted">Carpeta actual: <code>{{ carpeta_firmas }}</code></div>{% endif %}
+      </div>
+    </details>
+
+    <details class="collapsible-card">
+      <summary>
+        <div class="row-bar" style="gap:8px">
+          <span style="font-weight:600;font-size:14px">Subir archivo Word (.docx) ya armado</span>
+          <span class="badge badge-neutro">Opcional</span>
+        </div>
+        <div class="row-bar" style="gap:6px">
+          <span class="text-xs text-muted">Abrir</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </summary>
+      <div class="collapsible-body stack-md">
+        <form method="post" enctype="multipart/form-data" class="stack-sm" data-ocupado="Subiendo la plantilla…">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div>
+            <label for="nombre">Nombre para identificarlo *</label>
+            <input type="text" id="nombre" name="nombre" placeholder="Ej.: Constancia de curso" required>
+          </div>
+          <div>
+            <label for="archivo">Archivo Word (.docx) *</label>
+            <input type="file" id="archivo" name="archivo" accept=".docx" required>
+          </div>
+          <div><button class="btn btn-primary btn-sm" type="submit">Subir plantilla</button></div>
+        </form>
+        <div class="text-11 text-muted">Podés bajar una plantilla oficial de abajo, editarla en Word con marcadores <code>{{ '{{ nombre_completo }}' }}</code> y volver a subirla acá.</div>
+      </div>
+    </details>
+  </div>
+
+  <!-- Modelos oficiales incluidos + Modelos propios -->
+  <div class="surface-card stack-md">
+    <div class="row-bar" style="justify-content:space-between">
+      <h2 class="sec-title">Modelos guardados ({{ (base | length) + (filas | length) }})</h2>
+      <span class="text-xs text-muted">Los modelos que creás abajo aparecen automáticamente en Jornadas y en la Ficha docente.</span>
+    </div>
+
+    <div class="split-2" style="gap:10px">
+      {% for archivo, nombre in base.items() %}
+      <div class="row-bar" style="justify-content:space-between;padding:11px 14px;border:1px solid var(--border);border-radius:10px">
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:600;font-size:13px">{{ nombre }}</div>
+          <div class="text-11 text-muted">Modelo oficial incluido</div>
+        </div>
+        <div class="row-bar" style="gap:6px">
+          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre=archivo) }}">Bajar (.docx)</a>
+        </div>
+      </div>
+      {% endfor %}
+
+      {% for f in filas %}
+      <div class="row-bar" style="justify-content:space-between;padding:11px 14px;border:1px solid {{ 'var(--primary)' if editando and editando['id'] == f['id'] else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--primary) 6%, var(--card))' if editando and editando['id'] == f['id'] else 'transparent' }}">
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:600;font-size:13px">{{ f['nombre'] }}</div>
+          <div class="text-11 text-muted">{{ 'Creada con editor visual (editable in situ)' if f['editable'] else 'Archivo Word subido' }}</div>
+        </div>
+        <div class="row-bar" style="gap:6px">
+          {% if f['editable'] %}
+          <a class="btn btn-sm" href="{{ url_for('plantillas', editar=f['id']) }}#editor-constancias">Editar</a>
+          {% endif %}
+          <a class="btn btn-sm" href="{{ url_for('plantilla_bajar', id=f['id']) }}">Bajar</a>
+          <form method="post" action="{{ url_for('plantilla_eliminar', id=f['id']) }}" style="margin:0"
+                onsubmit="return confirm('¿Eliminar el modelo «{{ f['nombre'] | replace("'", "") }}»?');">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="btn btn-danger btn-sm" type="submit">Quitar</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- EDITOR VISUAL IN SITU + VISTA PREVIA EN VIVO -->
+  <div id="editor-constancias" class="split-2">
+    <form method="post" action="{{ url_for('plantillas_editor_guardar') }}" class="surface-card stack-md" id="form-editor-tpl">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if editando %}<input type="hidden" name="id" value="{{ editando['id'] }}">{% endif %}
+
+      <div class="row-bar" style="justify-content:space-between">
+        <div>
+          <h2 class="sec-title">{{ 'Editando: ' ~ editando['nombre'] if editando else 'Crear o editar constancia in situ' }}</h2>
+          <p class="sec-sub">Se guarda como archivo Word (.docx) real listo para emitir en Word y PDF.</p>
+        </div>
+        {% if editando %}
+        <a class="btn btn-sm" href="{{ url_for('plantillas') }}#editor-constancias">Cancelar edición</a>
+        {% endif %}
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label for="ed-nombre">Nombre del modelo *</label>
+          <input type="text" id="ed-nombre" name="nombre" value="{{ editando['nombre'] if editando else '' }}" placeholder="Ej.: Constancia de capacitación" required>
+        </div>
+        <div>
+          <label for="ed-titulo">Título grande en la hoja</label>
+          <input type="text" id="ed-titulo" name="titulo" value="{{ modelo['titulo'] }}" placeholder="Ej.: CONSTANCIA">
+        </div>
+        <div class="span-2">
+          <label for="ed-membrete">Encabezado / Membrete</label>
+          <select id="ed-membrete" name="membrete">
+            {% for clave, etiqueta in membretes %}
+            <option value="{{ clave }}" {{ 'selected' if modelo['membrete'] == clave }}>{{ etiqueta }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div id="wrap-mem-texto" class="stack-sm" {{ 'hidden' if modelo['membrete'] != 'texto' }}>
+        <input type="text" id="ed-m1" name="membrete_l1" value="{{ modelo['membrete_l1'] }}" placeholder="Línea 1 (ej. {{ '{{ escuela }}' }})">
+        <input type="text" id="ed-m2" name="membrete_l2" value="{{ modelo['membrete_l2'] }}" placeholder="Línea 2 (ej. DIEGEP {{ '{{ diegep }}' }} · CUE {{ '{{ cue }}' }})">
+        <input type="text" id="ed-m3" name="membrete_l3" value="{{ modelo['membrete_l3'] }}" placeholder="Línea 3 (opcional)">
+      </div>
+
+      <div class="stack-sm">
+        <div class="row-bar" style="justify-content:space-between">
+          <label for="ed-cuerpo" style="margin:0">Texto de la constancia *</label>
+          <span class="text-11 text-muted">Dejá un renglón vacío para separar párrafos</span>
+        </div>
+        <div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--background)" class="stack-sm">
+          <div class="text-11 text-muted" style="font-weight:600">Insertar dato automático (clic para agregar en el cursor):</div>
+          <div class="chips" id="chips-marcadores">
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ tratamiento_art }}' }}">+ El/la Prof.</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ nombre_completo }}' }}">+ Nombre completo</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ dni }}' }}">+ DNI</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ escuela }}' }}">+ Escuela</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ jornada }}' }}">+ Jornada</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ fecha_en_letras }}' }}">+ Fecha en letras</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ texto_laboral }}' }}">+ Detalle laboral</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ destinatario }}' }}">+ Ante quién</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ dia }}' }}">+ Día</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ mes }}' }}">+ Mes</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ anio }}' }}">+ Año</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ horas }}' }}">+ Horas</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ cargo }}' }}">+ Cargo</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ turno }}' }}">+ Turno</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ cohorte }}' }}">+ Cohorte</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ diegep }}' }}">+ DIEGEP</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ cue }}' }}">+ CUE</button>
+          </div>
+        </div>
+        <textarea id="ed-cuerpo" name="cuerpo" rows="7" required style="line-height:1.55">{{ modelo['cuerpo'] }}</textarea>
+      </div>
+
+      <div>
+        <label for="ed-pie">Texto debajo de la línea de firma</label>
+        <input type="text" id="ed-pie" name="pie_firma" value="{{ modelo['pie_firma'] }}" placeholder="Ej.: Dirección de Educación Secundaria">
+      </div>
+
+      <div class="row-bar">
+        <button class="btn btn-primary" type="submit">{{ 'Guardar cambios del modelo' if editando else 'Guardar modelo' }}</button>
+        <button type="button" class="btn btn-sm" id="btn-preset-lab">Cargar base Laboral</button>
+        <button type="button" class="btn btn-sm" id="btn-preset-jor">Cargar base Jornada</button>
+      </div>
+    </form>
+
+    <!-- VISTA PREVIA EN VIVO -->
+    <div class="surface-card sticky-side stack-sm">
+      <div>
+        <h2 class="sec-title">Vista previa en vivo</h2>
+        <p class="sec-sub">Se actualiza mientras escribís con datos de ejemplo.</p>
+      </div>
+      <div class="paper-frame">
+        <div id="live-preview" class="paper-sheet"></div>
+      </div>
+    </div>
   </div>
 </div>
-<div class="tarjeta"><h2>Marcadores que podés usar</h2>
-  <p class="pequeno tenue">Copialos tal cual, con las llaves.</p>
-  <table class="tabla"><tbody>{% for m, d in marcadores %}<tr><td><code>{{ '{{ ' ~ m ~ ' }}' }}</code></td><td class="pequeno tenue">{{ d }}</td></tr>{% endfor %}</tbody></table>
-</div>
-</div>
+
+<script>
+(function () {
+  var inpTit = document.getElementById('ed-titulo');
+  var selMem = document.getElementById('ed-membrete');
+  var wrapTxt = document.getElementById('wrap-mem-texto');
+  var inpM1 = document.getElementById('ed-m1');
+  var inpM2 = document.getElementById('ed-m2');
+  var inpM3 = document.getElementById('ed-m3');
+  var txtCuerpo = document.getElementById('ed-cuerpo');
+  var inpPie = document.getElementById('ed-pie');
+  var prev = document.getElementById('live-preview');
+
+  var PRESET_LAB = {{ preset_laboral | tojson }};
+  var PRESET_JOR = {{ preset_jornada | tojson }};
+  var URL_H_HDR = {{ url_for('plantilla_membrete_img', clave='holters_header') | tojson }};
+  var URL_H_FTR = {{ url_for('plantilla_membrete_img', clave='holters_footer') | tojson }};
+  var URL_P_HDR = {{ url_for('plantilla_membrete_img', clave='pnfp_header') | tojson }};
+
+  var DEMO = {
+    tratamiento_art: 'la Prof.',
+    tratamiento: 'Prof.',
+    nombre_completo: 'GARCÍA, María Laura',
+    apellido: 'GARCÍA',
+    nombre: 'María Laura',
+    dni: '30.456.789',
+    cargo: 'PROFESORA',
+    turno: 'MAÑANA',
+    cohorte: 'PRIMERA COHORTE',
+    escuela: {{ (esc_demo['escuela'] or 'Escuela de Educación Secundaria') | tojson }},
+    cue: {{ (esc_demo['cue'] or '060000000') | tojson }},
+    diegep: {{ (esc_demo['diegep'] or '0000') | tojson }},
+    distrito: {{ (esc_demo['distrito'] or 'General San Martín') | tojson }},
+    region: {{ (esc_demo['region'] or '7') | tojson }},
+    nivel: {{ (esc_demo['nivel'] or 'Secundaria') | tojson }},
+    jornada: 'DE LA PRIMERA JORNADA INSTITUCIONAL',
+    dia: '25',
+    mes: 'NOVIEMBRE',
+    anio: '{{ anio_actual }}',
+    fecha_en_letras: 'a los veinticinco días del mes de noviembre de {{ anio_actual }}',
+    horas: '4',
+    texto_laboral: 'trabaja en nuestra institución desde el 01/03/2021 y continúa',
+    destinatario: 'quien corresponda',
+    pie_firma: 'Dirección de Educación Secundaria'
+  };
+
+  function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function sustituir(texto) {
+    return esc(texto).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(DEMO, k) ? esc(DEMO[k]) : m;
+    });
+  }
+
+  function renderPreview() {
+    var modo = selMem.value;
+    wrapTxt.hidden = modo !== 'texto';
+    var html = '';
+
+    if (modo === 'holters') {
+      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_H_HDR + '" alt="Membrete Hölters" style="max-height:68px"></div>';
+    } else if (modo === 'pnfp') {
+      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_P_HDR + '" alt="Membrete PNFP" style="max-height:76px"></div>';
+    } else if (modo === 'texto') {
+      var l1 = sustituir(inpM1.value.trim()), l2 = sustituir(inpM2.value.trim()), l3 = sustituir(inpM3.value.trim());
+      html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:18px">'
+        + (l1 ? '<div style="font-size:14px;font-weight:700;color:#1e3a8a;text-transform:uppercase">' + l1 + '</div>' : '')
+        + (l2 ? '<div style="font-size:11px;color:#4b5563;margin-top:2px">' + l2 + '</div>' : '')
+        + (l3 ? '<div style="font-size:10.5px;color:#6b7280">' + l3 + '</div>' : '')
+        + '</div>';
+    }
+
+    var tit = inpTit.value.trim();
+    if (tit) {
+      html += '<div style="text-align:center;font-size:16px;font-weight:700;text-decoration:underline;margin:10px 0 18px;letter-spacing:0.5px">'
+        + sustituir(tit) + '</div>';
+    }
+
+    var bloques = txtCuerpo.value.replace(/\r\n/g, '\n').split(/\n\s*\n/).filter(function (b) { return b.trim(); });
+    html += '<div style="flex:1">';
+    bloques.forEach(function (b) {
+      html += '<p style="text-align:justify;text-indent:24px;margin:0 0 12px">'
+        + sustituir(b.trim()).replace(/\n/g, '<br>') + '</p>';
+    });
+    html += '</div>';
+
+    var pie = inpPie.value.trim();
+    html += '<div style="text-align:right;margin-top:34px;padding-right:10px">'
+      + '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:4px">[Firma y sello opcional]</div>'
+      + (pie ? '<div style="display:inline-block;border-top:1px solid #111827;padding-top:4px;min-width:190px;text-align:center;font-style:italic;font-size:11.5px">' + sustituir(pie) + '</div>' : '')
+      + '</div>';
+
+    if (modo === 'holters') {
+      html += '<div style="margin-top:22px;padding-top:10px"><img src="' + URL_H_FTR + '" alt="Pie Hölters" style="max-height:46px"></div>';
+    }
+
+    prev.innerHTML = html;
+  }
+
+  // Insertar marcador en el cursor del textarea
+  document.querySelectorAll('#chips-marcadores [data-ins]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var val = b.getAttribute('data-ins');
+      var ini = txtCuerpo.selectionStart || 0;
+      var fin = txtCuerpo.selectionEnd || 0;
+      txtCuerpo.value = txtCuerpo.value.slice(0, ini) + val + txtCuerpo.value.slice(fin);
+      txtCuerpo.focus();
+      txtCuerpo.selectionStart = txtCuerpo.selectionEnd = ini + val.length;
+      renderPreview();
+    });
+  });
+
+  function cargarPreset(p) {
+    inpTit.value = p.titulo || '';
+    selMem.value = p.membrete || 'holters';
+    inpM1.value = p.membrete_l1 || '';
+    inpM2.value = p.membrete_l2 || '';
+    inpM3.value = p.membrete_l3 || '';
+    txtCuerpo.value = p.cuerpo || '';
+    inpPie.value = p.pie_firma || '';
+    renderPreview();
+  }
+
+  document.getElementById('btn-preset-lab').addEventListener('click', function () { cargarPreset(PRESET_LAB); });
+  document.getElementById('btn-preset-jor').addEventListener('click', function () { cargarPreset(PRESET_JOR); });
+
+  [inpTit, selMem, inpM1, inpM2, inpM3, txtCuerpo, inpPie].forEach(function (el) {
+    el.addEventListener('input', renderPreview);
+    el.addEventListener('change', renderPreview);
+  });
+
+  renderPreview();
+})();
+</script>
 {% endblock %}

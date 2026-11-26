@@ -19,6 +19,13 @@ def crear(con, titulo: str, fecha: str, horas: int = 4) -> int:
     return cur.lastrowid
 
 
+def eliminar(con, evento_id: int) -> None:
+    """Elimina la jornada y su registro de asistencia en la base (no borra archivos ya generados)."""
+    con.execute("DELETE FROM asistencia WHERE evento_id = ?", (evento_id,))
+    con.execute("DELETE FROM evento WHERE id = ?", (evento_id,))
+    con.commit()
+
+
 def marcar_presentes(con, evento_id: int, docente_ids: list[int]) -> None:
     """Deja como presentes a `docente_ids`. A quienes ya estaban se les conserva la marca de
     constancia emitida; solo se borra a quien ya no figura."""
@@ -83,10 +90,11 @@ def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
                        plantilla: str = PLANTILLA_CONSTANCIA,
                        institucion_id: int | None = None,
                        turno: str | None = None, formato: str = "docx",
-                       progreso=None, cancelado=None, reemitir: bool = False) -> ResultadoLote:
+                       progreso=None, cancelado=None, reemitir: bool = False,
+                       combinado: bool = False) -> ResultadoLote:
     """Una constancia por cada presente al que todavía no se le emitió (con `reemitir`, por
-    todos). Cada una que queda guardada se marca como emitida; si un archivo falla se informa,
-    el lote sigue y esa persona queda pendiente."""
+    todos). Con `combinado=True`, genera un único archivo combinado (un docente por página).
+    Cada docente incluido queda marcado como emitido."""
     evento = con.execute("SELECT * FROM evento WHERE id = ?", (evento_id,)).fetchone()
     fecha = datetime.date.fromisoformat(evento["fecha"])
     filas = con.execute(
@@ -100,8 +108,16 @@ def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
                      evento_id, d["id"]))
         con.commit()
 
+    nombre_comb = None
+    if combinado:
+        if len(filas) == 1:
+            nombre_comb = documentos.nombre_archivo(filas[0]["apellido"], filas[0]["nombre"])
+        else:
+            nombre_comb = f"Constancias - {evento['titulo']} ({len(filas)})"
+
     return documentos.lote(
         filas, plantilla, carpeta,
         lambda d: documentos.contexto(
             d, instituciones.para_docente(con, d, institucion_id), evento, fecha, turno),
-        firma, formato=formato, progreso=progreso, cancelado=cancelado, al_generar=marcar)
+        firma, formato=formato, progreso=progreso, cancelado=cancelado, al_generar=marcar,
+        combinado=combinado, nombre_combinado=nombre_comb)

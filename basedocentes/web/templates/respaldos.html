@@ -1,16 +1,43 @@
 {% extends "base.html" %}
 {% block titulo %}Respaldos{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Respaldos</h1>
-  <form method="post" action="{{ url_for('respaldos_hacer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primario" type="submit">Hacer un respaldo ahora</button></form></div>
-<p class="tenue">La app también hace un respaldo cada vez que se abre y guarda los últimos 30.</p>
-<div class="tarjeta">
-  {% if filas %}
-  <table class="tabla"><tbody>
-  {% for f in filas %}<tr><td><code>{{ f }}</code></td><td style="text-align:right">
-    <form method="post" action="{{ url_for('respaldos_restaurar') }}" onsubmit="return confirm('Se va a reemplazar la base actual por este respaldo. La actual queda guardada como antes-de-restaurar. ¿Seguimos?')">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="archivo" value="{{ f }}"><button class="btn peligro" type="submit">Restaurar</button></form></td></tr>{% endfor %}
-  </tbody></table>
-  {% else %}<div class="vacio">Todavía no hay respaldos.</div>{% endif %}
+<div class="page-stack" style="max-width:920px">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Respaldos y copias de seguridad</h1>
+      <p class="page-sub">Se crea un respaldo automático al abrir (hasta 30 copias). Al restaurar, primero se guarda una copia de la base actual («antes-de-restaurar»).</p>
+    </div>
+    <form method="post" action="{{ url_for('respaldos_hacer') }}" style="margin:0">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-primary" type="submit">Hacer respaldo ahora</button>
+    </form>
+  </div>
+
+  <div class="surface-card stack-sm">
+    <h2 class="sec-title">Copias guardadas ({{ filas | length }})</h2>
+    {% if filas %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Archivo de respaldo</th><th style="text-align:right">Acción</th></tr></thead>
+        <tbody>
+        {% for f in filas %}
+          <tr>
+            <td><code>{{ f }}</code></td>
+            <td style="text-align:right">
+              <form method="post" action="{{ url_for('respaldos_restaurar') }}" style="margin:0" onsubmit="return confirm('Se va a reemplazar la base actual por este respaldo. La actual queda guardada como antes-de-restaurar. ¿Seguimos?')">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <input type="hidden" name="archivo" value="{{ f }}">
+                <button class="btn btn-danger btn-sm" type="submit">Restaurar</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">Todavía no hay respaldos guardados.</div>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

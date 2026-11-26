@@ -1,3 +1,13 @@
 {% extends "base.html" %}
-{% block titulo %}Ayuda{% endblock %}
-{% block contenido %}<div class="tarjeta manual">{{ contenido | safe }}</div>{% endblock %}
+{% block titulo %}Ayuda y manual{% endblock %}
+{% block contenido %}
+<div class="page-stack" style="max-width:860px">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Ayuda y manual de uso</h1>
+      <p class="page-sub">Guía práctica para las tareas diarias de Secretaría.</p>
+    </div>
+  </div>
+  <div class="surface-card manual">{{ contenido | safe }}</div>
+</div>
+{% endblock %}

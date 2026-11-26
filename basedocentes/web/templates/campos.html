@@ -1,20 +1,36 @@
 {% extends "base.html" %}
 {% block titulo %}Campos extra{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Campos extra</h1></div>
-<div class="tarjeta">
-  <h2>¿Para qué sirven?</h2>
-  <p>La ficha de cada docente ya trae los datos comunes (apellido, nombre, DNI, cohorte, email, teléfonos, cargo…). Si necesitás guardar <strong>otro dato que no está</strong> (por ejemplo «Título habilitante», «Legajo» o «Antigüedad»), lo agregás acá <strong>una sola vez</strong> con su nombre.</p>
-  <p><strong>Dónde aparece:</strong> en la ficha de <em>todos</em> los docentes (Docentes → tocar un nombre), al final de los datos y antes de «Observaciones», como una casilla más para completar. Se completa docente por docente.</p>
-  <p class="aviso pequeno">Por ahora el dato queda guardado en la ficha, pero <strong>no sale solo en las constancias ni en las listas</strong>. Si lo necesitás ahí, avisá a quien mantiene la app.</p>
-</div>
-<form method="post" class="tarjeta">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label for="nombre">Nombre del dato nuevo</label>
-  <input type="text" id="nombre" name="nombre" placeholder="Ej.: Título habilitante" required style="max-width:380px">
-  <div class="acciones"><button class="btn primario" type="submit">Agregar campo</button></div>
-</form>
-<div class="tarjeta"><h2>Campos que ya agregaste</h2>
-  {% if filas %}<ul>{% for f in filas %}<li>{{ f['nombre'] }}</li>{% endfor %}</ul>{% else %}<p class="tenue">Todavía no agregaste ninguno.</p>{% endif %}
+<div class="page-stack" style="max-width:860px">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Campos extra</h1>
+      <p class="page-sub">Agregá datos adicionales a las fichas de todos los docentes sin tocar código (ej. Título habilitante, Legajo, Antigüedad).</p>
+    </div>
+  </div>
+
+  <div class="banner banner-info text-xs">
+    Cada campo que agregues acá aparece automáticamente en la ficha de <strong>todos</strong> los docentes, justo antes de «Observaciones».
+  </div>
+
+  <form method="post" class="surface-card stack-sm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 class="sec-title">Nuevo campo</h2>
+    <div class="row-bar">
+      <input type="text" id="nombre" name="nombre" placeholder="Ej.: Título habilitante" required style="max-width:380px">
+      <button class="btn btn-primary" type="submit">Agregar campo</button>
+    </div>
+  </form>
+
+  <div class="surface-card stack-sm">
+    <h2 class="sec-title">Campos agregados ({{ filas | length }})</h2>
+    {% if filas %}
+    <div class="chips">
+      {% for f in filas %}<span class="badge badge-neutro" style="font-size:12.5px;padding:4px 12px">{{ f['nombre'] }}</span>{% endfor %}
+    </div>
+    {% else %}
+    <p class="text-xs text-muted" style="margin:0">Todavía no agregaste ningún campo extra.</p>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

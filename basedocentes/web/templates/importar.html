@@ -1,61 +1,71 @@
 {% extends "base.html" %}
 {% block titulo %}Importar listas{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Importar una lista vieja</h1></div>
-<div class="tarjeta">
-  <h2>¿Para qué sirve? ¿Pisa lo que ya está cargado?</h2>
-  <p><strong>No pisa nada.</strong> Una lista de un año anterior (por ejemplo, «Lista de personal 2018») sirve solo para anotar que esos docentes trabajaron ese año. La app:</p>
-  <ul>
-    <li><strong>no cambia</strong> los datos actuales de nadie (DNI, cohorte, estado, etc.);</li>
-    <li><strong>no crea</strong> docentes nuevos: los que figuran en la lista y no están en la base te los muestra para que los cargues a mano;</li>
-    <li>solo le suma a cada docente que ya está en la base ese año en su historial, así «Lista por año» de ese año sale completa.</li>
-  </ul>
-  <p>Antes de tocar nada te muestra qué encontró. Recién cuando apretás «Aplicar» se anota. Después queda una copia de la lista original en la carpeta de listas guardadas (abajo), así no hay que volver a buscarla.</p>
-</div>
-<form method="post" enctype="multipart/form-data" class="tarjeta" data-ocupado="Leyendo la lista… las listas en Word viejo (.doc) tardan un poco.">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="rejilla">
-    <div><label for="anio">Año de la lista</label><input type="number" id="anio" name="anio" value="{{ anio_lista }}" min="1990" max="2100" required></div>
-    <div><label for="archivo">Lista (.doc, .docx o .xlsx)</label><input type="file" id="archivo" name="archivo" accept=".doc,.docx,.xlsx" required></div>
+<div class="page-stack" style="max-width:980px">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Importar listas históricas</h1>
+      <p class="page-sub">Reconstruí el historial de años anteriores desde Word o Excel sin pisar ningún dato actual de los docentes.</p>
+    </div>
   </div>
-  <div class="acciones"><button class="btn primario" type="submit">Revisar la lista</button></div>
-</form>
-{% if multi %}
-<div class="tarjeta">
-  <h2>Este Excel tiene una hoja por año</h2>
-  <p>Se usan los años que dicen las hojas (el año que escribiste arriba se ignora). No cambia datos de nadie: solo anota esos años en el historial de los docentes que ya están.</p>
-  <table class="tabla"><thead><tr><th>Año</th><th>Ya están en la base</th><th>No están en la base</th></tr></thead><tbody>
-  {% for a, r in multi %}<tr><td><strong>{{ a }}</strong></td><td>{{ r.coinciden }}</td><td>{{ r.nuevos | length }}</td></tr>{% endfor %}
-  </tbody></table>
-  <form method="post" action="{{ url_for('importar_aplicar') }}" class="acciones" data-ocupado="Anotando los años en el historial…">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="anio" value="multi">
-    <button class="btn primario" type="submit">Aplicar los {{ multi | length }} años</button>
+
+  <div class="banner banner-info text-xs">
+    <strong>No pisa nada:</strong> no modifica DNI, cohorte ni estado actual, y antes de aplicar te muestra exactamente qué docentes coincidieron y cuáles no están en la base.
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="surface-card stack-md" data-ocupado="Leyendo la lista… las listas en Word viejo (.doc) tardan un poco.">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 class="sec-title">Subir lista histórica (.doc, .docx o .xlsx)</h2>
+    <div class="form-grid-2">
+      <div><label for="anio">Año de la lista</label><input type="number" id="anio" name="anio" value="{{ anio_lista }}" min="1990" max="2100" required class="tabular"></div>
+      <div><label for="archivo">Archivo (.doc, .docx o .xlsx)</label><input type="file" id="archivo" name="archivo" accept=".doc,.docx,.xlsx" required></div>
+    </div>
+    <div><button class="btn btn-primary" type="submit">Revisar la lista</button></div>
   </form>
-</div>
-{% endif %}
-{% if resumen %}
-<div class="tarjeta">
-  <h2>Qué encontré en la lista de {{ anio_lista }}</h2>
-  <p><strong>{{ resumen.coinciden }}</strong> docentes ya están en la base.
-     {% if resumen.nuevos %}<strong>{{ resumen.nuevos | length }}</strong> no aparecen en la base.{% endif %}</p>
-  {% if resumen.nuevos %}<details><summary>No están en la base (hay que cargarlos a mano)</summary><ul>{% for n in resumen.nuevos %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
-  {% if resumen.ambiguos %}<details><summary>Hay más de un docente con el mismo nombre</summary><ul>{% for n in resumen.ambiguos %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
-  {% if resumen.ausentes %}<details><summary>Están en la base como activos ese año pero no en la lista ({{ resumen.ausentes | length }})</summary><ul>{% for n in resumen.ausentes %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
-  <form method="post" action="{{ url_for('importar_aplicar') }}" class="acciones" data-ocupado="Anotando el año en el historial…">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="anio" value="{{ anio_lista }}">
-    <button class="btn primario" type="submit">Aplicar: sumar {{ anio_lista }} al historial de los {{ resumen.coinciden }}</button>
-  </form>
-</div>
-{% endif %}
-<div class="tarjeta">
-  <h2>Listas guardadas</h2>
-  {% if guardadas %}
-  {% for anio, archivos in guardadas %}
-    <p><strong>{{ anio }}</strong>: {{ archivos | join(', ') }}</p>
-  {% endfor %}
-  <p class="pequeno tenue">La carpeta se elige en «Carpetas». Ahí también quedan las listas que guardás desde «Lista por año».</p>
-  {% else %}
-  <p class="tenue">Todavía no hay listas guardadas. Cada lista que importes, y cada una que guardes desde «Lista por año», queda en la carpeta de listas.</p>
+
+  {% if multi %}
+  <div class="surface-card stack-md">
+    <h2 class="sec-title">Este Excel tiene una hoja por año</h2>
+    <p class="text-xs text-muted" style="margin:0">Se usan los años de las hojas. Solo se anota cada año en el historial de los docentes que ya están en la base.</p>
+    <table class="data-table">
+      <thead><tr><th>Año</th><th>Ya están en la base</th><th>No están en la base</th></tr></thead>
+      <tbody>{% for a, r in multi %}<tr><td><strong>{{ a }}</strong></td><td class="tabular">{{ r.coinciden }}</td><td class="tabular">{{ r.nuevos | length }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <form method="post" action="{{ url_for('importar_aplicar') }}" data-ocupado="Anotando los años en el historial…">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="anio" value="multi">
+      <button class="btn btn-primary" type="submit">Aplicar los {{ multi | length }} años</button>
+    </form>
+  </div>
   {% endif %}
+
+  {% if resumen %}
+  <div class="surface-card stack-md">
+    <h2 class="sec-title">Resultado de la lista {{ anio_lista }}</h2>
+    <div class="row-bar">
+      <span class="badge badge-activo">{{ resumen.coinciden }} coinciden en la base</span>
+      {% if resumen.nuevos %}<span class="badge badge-aviso">{{ resumen.nuevos | length }} no están en la base</span>{% endif %}
+    </div>
+    {% if resumen.nuevos %}<details class="collapsible-card"><summary><span class="text-xs" style="font-weight:600">No están en la base ({{ resumen.nuevos | length }})</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></summary><div class="collapsible-body"><ul class="text-xs" style="margin:0;padding-left:18px">{% for n in resumen.nuevos %}<li>{{ n }}</li>{% endfor %}</ul></div></details>{% endif %}
+    {% if resumen.ambiguos %}<details class="collapsible-card"><summary><span class="text-xs" style="font-weight:600">Nombres repetidos ({{ resumen.ambiguos | length }})</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></summary><div class="collapsible-body"><ul class="text-xs" style="margin:0;padding-left:18px">{% for n in resumen.ambiguos %}<li>{{ n }}</li>{% endfor %}</ul></div></details>{% endif %}
+    {% if resumen.ausentes %}<details class="collapsible-card"><summary><span class="text-xs" style="font-weight:600">Activos en base pero no en esta lista ({{ resumen.ausentes | length }})</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></summary><div class="collapsible-body"><ul class="text-xs" style="margin:0;padding-left:18px">{% for n in resumen.ausentes %}<li>{{ n }}</li>{% endfor %}</ul></div></details>{% endif %}
+    <form method="post" action="{{ url_for('importar_aplicar') }}" data-ocupado="Anotando el año en el historial…">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="anio" value="{{ anio_lista }}">
+      <button class="btn btn-primary" type="submit">Aplicar: sumar {{ anio_lista }} al historial de los {{ resumen.coinciden }}</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="surface-card stack-sm">
+    <h2 class="sec-title">Listas guardadas</h2>
+    {% if guardadas %}
+    <table class="data-table text-xs">
+      <thead><tr><th>Año</th><th>Archivos</th></tr></thead>
+      <tbody>{% for anio, archivos in guardadas %}<tr><td><strong>{{ anio }}</strong></td><td>{{ archivos | join(', ') }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="text-11 text-muted" style="margin:0">La carpeta se configura en «Carpetas».</p>
+    {% else %}
+    <p class="text-xs text-muted" style="margin:0">Todavía no hay listas guardadas. Cada lista importada o archivada desde «Lista por año» queda acá.</p>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

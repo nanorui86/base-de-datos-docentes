@@ -1,29 +1,70 @@
 {% extends "base.html" %}
-{% from "_iconos.html" import icono %}
+{% block titulo %}Docentes{% endblock %}
 {% block contenido %}
-<div class="cabecera">
-  <h1>Docentes</h1>
-  <a class="btn primario" href="{{ url_for('docente_nuevo') }}">{{ icono('mas') }}Nuevo docente</a>
+<div class="page-stack">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Docentes</h1>
+      <p class="page-sub">Registro histórico completo. Nadie se borra nunca: solo cambia de estado.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('docente_nuevo') }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Nuevo docente
+    </a>
+  </div>
+
+  <!-- 4 Tarjetas KPI (diseño Antigravity) -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-lbl">En actividad hoy</div>
+      <div class="kpi-val">{{ kpi.activos + kpi.jubilados }}</div>
+      <div class="kpi-sub">{{ kpi.activos }} activos · {{ kpi.jubilados }} jubilado{{ 's' if kpi.jubilados != 1 }} activo{{ 's' if kpi.jubilados != 1 }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-lbl">Histórico total</div>
+      <div class="kpi-val">{{ kpi.total }}</div>
+      <div class="kpi-sub">{{ kpi.bajas }} baja{{ 's' if kpi.bajas != 1 }} conservada{{ 's' if kpi.bajas != 1 }}</div>
+    </div>
+    <a href="{{ url_for('lista', alerta=('' if alerta == 'sin_dni' else 'sin_dni')) }}" class="kpi-card clickable {{ 'active-kpi' if alerta == 'sin_dni' }}" data-alerta-kpi="sin_dni">
+      <div class="kpi-lbl">Sin DNI cargado</div>
+      <div class="kpi-val {{ 'warn' if kpi.sin_dni else 'ok' }}">{{ kpi.sin_dni }}</div>
+      <div class="kpi-sub">{{ 'Clic para filtrar y completar' if kpi.sin_dni else 'Todos con DNI' }}</div>
+    </a>
+    <a href="{{ url_for('lista', alerta=('' if alerta == 'pendiente' else 'pendiente')) }}" class="kpi-card clickable {{ 'active-kpi' if alerta == 'pendiente' }}" data-alerta-kpi="pendiente">
+      <div class="kpi-lbl">Fechas pendientes</div>
+      <div class="kpi-val {{ 'warn' if kpi.pendientes else 'ok' }}">{{ kpi.pendientes }}</div>
+      <div class="kpi-sub">{{ 'Cambios de estado sin fecha' if kpi.pendientes else 'Historial completo' }}</div>
+    </a>
+  </div>
+
+  <!-- Buscador + Chips + Tabla dentro de una sola tarjeta limpia -->
+  <div class="surface-card stack-md">
+    <form method="get" id="buscador" role="search" class="row-bar">
+      <div class="search-wrap">
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscá por apellido, nombre, DNI o cohorte…" aria-label="Buscar" autocomplete="off" autofocus>
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </div>
+      <input type="hidden" name="estado" value="{{ estado }}">
+      <input type="hidden" name="alerta" value="{{ alerta }}">
+    </form>
+    <div id="resultado">{% include "_resultado_docentes.html" %}</div>
+  </div>
 </div>
-<form method="get" class="barra" id="buscador" role="search">
-  <input type="search" name="q" value="{{ q }}" placeholder="Escribí para buscar por apellido, nombre o DNI" aria-label="Buscar" autocomplete="off" autofocus>
-  <input type="hidden" name="estado" value="{{ estado }}">
-</form>
-<div id="resultado">{% include "_resultado_docentes.html" %}</div>
+
 <script>
 (function () {
-  var form = document.getElementById('buscador'), caja = form.q, estado = form.estado;
+  var form = document.getElementById('buscador'), caja = form.q, estado = form.estado, alerta = form.alerta;
   var destino = document.getElementById('resultado'), espera = null, ultimo = 0;
   function buscar() {
-    var n = ++ultimo, pars = new URLSearchParams({q: caja.value, estado: estado.value});
+    var n = ++ultimo, pars = new URLSearchParams({q: caja.value, estado: estado.value, alerta: alerta.value});
     fetch('{{ url_for("lista") }}?parcial=1&' + pars)
       .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
       .then(function (html) {
-        if (n !== ultimo) return;            // llegó tarde: ya hay una búsqueda más nueva
+        if (n !== ultimo) return;
         destino.innerHTML = html;
         history.replaceState(null, '', '?' + pars);
       })
-      .catch(function () { form.submit(); });  // sin JS que funcione, búsqueda normal
+      .catch(function () { form.submit(); });
   }
   caja.addEventListener('input', function () { clearTimeout(espera); espera = setTimeout(buscar, 150); });
   form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(espera); buscar(); });
@@ -31,8 +72,23 @@
     var chip = e.target.closest('a.chip');
     if (!chip) return;
     e.preventDefault();
-    estado.value = chip.dataset.estado || '';
+    if (chip.dataset.alerta !== undefined) {
+      alerta.value = (alerta.value === chip.dataset.alerta) ? '' : chip.dataset.alerta;
+      estado.value = '';
+    } else {
+      estado.value = chip.dataset.estado || '';
+      alerta.value = '';
+    }
     buscar();
+  });
+  document.querySelectorAll('[data-alerta-kpi]').forEach(function (card) {
+    card.addEventListener('click', function (e) {
+      e.preventDefault();
+      var k = card.dataset.alertaKpi;
+      alerta.value = (alerta.value === k) ? '' : k;
+      estado.value = '';
+      buscar();
+    });
   });
 })();
 </script>

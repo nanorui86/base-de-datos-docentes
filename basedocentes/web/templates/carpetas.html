@@ -1,39 +1,58 @@
 {% extends "base.html" %}
 {% block titulo %}Carpetas{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>Carpetas</h1></div>
-<p class="tenue">Dónde guarda la app lo que emite. Podés usar una carpeta de esta PC o una de la red (por ejemplo, la carpeta compartida de la escuela). Escribí la ruta completa, como la ves en el Explorador de archivos: <code>C:\Users\...</code> o <code>\\Servidor\Carpeta</code>. Si escribís solo un nombre, se crea dentro de la carpeta del programa. Los cambios se usan al instante.</p>
-<div class="tarjeta">
-  <h2>Usarla desde varias PCs</h2>
-  <p class="pequeno">Esta PC: <strong>{{ pc }}</strong>. El programa y la base están en <code>{{ base or 'carpeta de desarrollo' }}</code>.</p>
-  {% if base_local %}<p class="aviso pequeno">Está en un disco de esta PC: las otras no van a ver la misma base. Para usarla desde otras PCs, copiá toda la carpeta del programa a una carpeta compartida de la red.</p>{% endif %}
-  <ul class="pequeno">
-    <li>Poné la carpeta del programa (con <code>docentes.db</code>) <strong>en una sola PC que esté siempre encendida</strong> y compartida; las demás la abren por la red, con una ruta del tipo <code>\\SECRETARIA\...\BaseDocentes</code>.</li>
-    <li>Todas las rutas que cargues acá tienen que servir <strong>desde cualquier PC</strong>: usá rutas de red (<code>\\SECRETARIA\...</code>) o nombres sueltos (que se crean junto al programa). Evitá <code>C:\</code> y letras de unidad: cada PC tiene las suyas.</li>
-    <li>Conviene que los <strong>respaldos</strong> estén en otra PC o en el Drive, no en el mismo disco que la base.</li>
-    <li>Solo una persona a la vez puede tener la app abierta; la segunda recibe un aviso.</li>
-  </ul>
-</div>
-<form method="post" class="tarjeta">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="campos-carpeta">
-    <div><label for="salida">Constancias y libros de asistencia</label>
-      <input type="text" id="salida" name="salida" value="{{ valores['salida'] }}" required>
-      <span class="pequeno tenue">Se crean subcarpetas solas: «Constancias 2026\Nombre de la jornada» y «Planillas 2026». Hoy: <a href="#" class="ruta" data-abrir="{{ actuales['salida'] }}">abrir</a></span></div>
-    <div><label for="listas">Listas de personal guardadas</label>
-      <input type="text" id="listas" name="listas" value="{{ valores['listas'] }}" required>
-      <span class="pequeno tenue">Las listas viejas que importás y las que guardás desde «Lista por año». Una subcarpeta por año. Hoy: <a href="#" class="ruta" data-abrir="{{ actuales['listas'] }}">abrir</a></span></div>
-    <div><label for="plantillas">Plantillas que subís</label>
-      <input type="text" id="plantillas" name="plantillas" value="{{ valores['plantillas'] }}" required>
-      <span class="pequeno tenue">Los modelos de Word que agregás en «Plantillas».</span></div>
-    <div><label for="respaldos">Respaldos de la base</label>
-      <input type="text" id="respaldos" name="respaldos" value="{{ valores['respaldos'] }}" required>
-      <span class="pequeno tenue">Las copias automáticas de la base de docentes. Conviene que sea otra carpeta (o disco) que la de la base. Los respaldos anteriores quedan donde estaban.</span></div>
-    <div><label for="carpeta_firmas">Firmas y sellos</label>
-      <input type="text" id="carpeta_firmas" name="carpeta_firmas" value="{{ valores['carpeta_firmas'] }}">
-      <span class="pequeno tenue">Carpeta con las imágenes (.png, .jpg) para las constancias. Se puede dejar vacía si no usás firma.</span></div>
+<div class="page-stack" style="max-width:920px">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Carpetas de guardado</h1>
+      <p class="page-sub">Dónde guarda la app lo que emite. Escribí la ruta completa (<code>\\SECRETARIA\...</code>) o un nombre suelto (se crea junto al programa). Los cambios rigen al instante.</p>
+    </div>
   </div>
-  <div class="acciones"><button class="btn primario" type="submit">Guardar carpetas</button></div>
-</form>
-<p class="pequeno tenue">Los cambios quedan escritos en el archivo <code>config.json</code> junto al programa. Si la carpeta es de red y esa PC no la ve, la app te avisa y no cambia nada.</p>
+
+  <div class="banner banner-info stack-sm">
+    <div style="font-weight:600">Uso desde varias PCs · Esta PC: {{ pc }}</div>
+    <div class="text-xs">Carpeta del programa y la base: <code>{{ base or 'carpeta de desarrollo' }}</code></div>
+    {% if base_local %}<div class="banner banner-aviso text-xs" style="margin-top:4px">Está en un disco local de esta PC: las demás no verán esta base hasta que la carpeta esté compartida en red.</div>{% endif %}
+    <ul class="text-xs text-muted" style="margin:2px 0 0;padding-left:18px;line-height:1.55">
+      <li>Usá rutas de red (<code>\\SECRETARIA\...</code>) o nombres relativos para que funcionen desde todas las PCs.</li>
+      <li>Conviene que los <strong>respaldos</strong> estén en una carpeta sincronizada con Drive o en otro disco.</li>
+      <li>Solo una persona a la vez puede tener la app abierta; la segunda recibe un aviso automático.</li>
+    </ul>
+  </div>
+
+  <form method="post" class="surface-card stack-md">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="stack-md">
+      <div>
+        <label for="salida">Constancias y libros de asistencia *</label>
+        <input type="text" id="salida" name="salida" value="{{ valores['salida'] }}" required style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px">
+        <div class="text-11 text-muted" style="margin-top:3px">Se crean subcarpetas solas: <code>Constancias 2026\Nombre</code> y <code>Planillas 2026</code>. Hoy: <a href="#" class="ruta" data-abrir="{{ actuales['salida'] }}">abrir carpeta</a></div>
+      </div>
+      <div>
+        <label for="listas">Listas de personal guardadas *</label>
+        <input type="text" id="listas" name="listas" value="{{ valores['listas'] }}" required style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px">
+        <div class="text-11 text-muted" style="margin-top:3px">Listas archivadas desde «Lista por año» e importadas (una subcarpeta por año). Hoy: <a href="#" class="ruta" data-abrir="{{ actuales['listas'] }}">abrir carpeta</a></div>
+      </div>
+      <div>
+        <label for="plantillas">Plantillas que subís *</label>
+        <input type="text" id="plantillas" name="plantillas" value="{{ valores['plantillas'] }}" required style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px">
+        <div class="text-11 text-muted" style="margin-top:3px">Los modelos de Word (.docx) agregados en «Plantillas y firmas».</div>
+      </div>
+      <div>
+        <label for="respaldos">Respaldos de la base *</label>
+        <input type="text" id="respaldos" name="respaldos" value="{{ valores['respaldos'] }}" required style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px">
+        <div class="text-11 text-muted" style="margin-top:3px">Copias automáticas de seguridad de <code>docentes.db</code>.</div>
+      </div>
+      <div>
+        <label for="carpeta_firmas">Firmas y sellos (imágenes PNG / JPG)</label>
+        <input type="text" id="carpeta_firmas" name="carpeta_firmas" value="{{ valores['carpeta_firmas'] }}" style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px">
+        <div class="text-11 text-muted" style="margin-top:3px">Se puede dejar vacía si no usás firma/sello desde carpeta externa.</div>
+      </div>
+    </div>
+    <div class="row-bar" style="padding-top:10px;border-top:1px solid var(--border)">
+      <button class="btn btn-primary" type="submit">Guardar carpetas</button>
+      <span class="text-xs text-muted">Se guarda en <code>config.json</code> junto al programa.</span>
+    </div>
+  </form>
+</div>
 {% endblock %}

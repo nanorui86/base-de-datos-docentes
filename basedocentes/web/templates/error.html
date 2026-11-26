@@ -1,5 +1,11 @@
 {% extends "base.html" %}
-{% block titulo %}Algo salió mal{% endblock %}
+{% block titulo %}{{ titulo or 'No se pudo completar' }}{% endblock %}
 {% block contenido %}
-<div class="tarjeta"><h2>{{ titulo or 'No se pudo completar' }}</h2><p>{{ mensaje }}</p>{% if not titulo %}<div class="acciones"><a class="btn" href="{{ url_for('lista') }}">Volver al inicio</a></div>{% endif %}</div>
+<div class="page-stack" style="max-width:640px">
+  <div class="surface-card stack-md">
+    <h1 class="page-title">{{ titulo or 'No se pudo completar' }}</h1>
+    <p style="margin:0">{{ mensaje }}</p>
+    <div><a class="btn btn-primary" href="{{ url_for('lista') }}">Volver a Docentes</a></div>
+  </div>
+</div>
 {% endblock %}

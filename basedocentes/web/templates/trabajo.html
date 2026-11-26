@@ -1,28 +1,37 @@
 {% extends "base.html" %}
 {% block titulo %}{{ t.titulo }}{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>{{ t.titulo }}</h1></div>
-<div class="tarjeta" id="panel">
-  {% if t.estado == 'corriendo' %}
-  <h2>Generando… <span id="hechos">{{ t.hechos }}</span> de {{ t.total }}</h2>
-  <progress id="barra" max="{{ t.total }}" value="{{ t.hechos }}"></progress>
-  <p class="tenue pequeno" id="actual">{{ t.actual }}</p>
-  <form method="post" action="{{ url_for('trabajo_cancelar', id=t.id) }}" class="acciones">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="btn" type="submit">Cancelar</button>
-    <span class="tenue pequeno">Se detiene al terminar el documento en curso. Lo ya generado queda guardado.</span>
-  </form>
-  <p class="tenue pequeno">No cierres la app hasta que termine. Cada documento tarda unos 2 segundos.</p>
-  {% else %}
-  {% if t.estado == 'terminado' %}<h2>Listo: {{ t.generados | length }} documentos generados</h2>
-  {% elif t.estado == 'cancelado' %}<h2>Cancelado: se generaron {{ t.generados | length }} de {{ t.total }}</h2>
-  {% else %}<h2>No se pudo completar</h2><div class="mensaje error">{{ t.error }}</div>{% endif %}
-  <p>Guardados en <a href="#" class="ruta" data-abrir="{{ t.carpeta }}" title="Abrir esta carpeta"><code>{{ t.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
-  {% if t.fallidos %}<div class="mensaje error"><strong>No se pudieron generar:</strong><ul>{% for r in t.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Si un archivo estaba abierto en Word, cerralo y volvé a generar solo ese.</div>{% endif %}
-  {% if t.generados %}<details {{ 'open' if t.generados | length <= 12 }}><summary>Ver los archivos ({{ t.generados | length }})</summary>
-    <ul>{% for r in t.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul></details>{% endif %}
-  <div class="acciones">{% if t.volver %}<a class="btn primario" href="{{ t.volver }}">Volver</a>{% endif %}</div>
-  {% endif %}
+<div class="page-stack" style="max-width:760px">
+  <div class="page-head"><h1 class="page-title">{{ t.titulo }}</h1></div>
+  <div class="surface-card stack-md" id="panel">
+    {% if t.estado == 'corriendo' %}
+    <div class="row-bar" style="justify-content:space-between">
+      <h2 class="sec-title">Generando documentos…</h2>
+      <span class="badge badge-neutro tabular"><span id="hechos">{{ t.hechos }}</span> / {{ t.total }}</span>
+    </div>
+    <progress id="barra" max="{{ t.total }}" value="{{ t.hechos }}"></progress>
+    <p class="text-xs text-muted" id="actual" style="margin:0">{{ t.actual }}</p>
+    <form method="post" action="{{ url_for('trabajo_cancelar', id=t.id) }}" class="row-bar">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-danger btn-sm" type="submit">Cancelar</button>
+      <span class="text-xs text-muted">Se detiene al terminar el documento en curso. Lo ya generado queda guardado.</span>
+    </form>
+    {% else %}
+    {% if t.estado == 'terminado' %}<h2 class="sec-title" style="color:var(--success)">Listo: {{ t.generados | length }} archivo{{ 's' if (t.generados | length) != 1 }} generado{{ 's' if (t.generados | length) != 1 }}</h2>
+    {% elif t.estado == 'cancelado' %}<h2 class="sec-title" style="color:var(--warning)">Cancelado: se generaron {{ t.generados | length }} de {{ t.total }}</h2>
+    {% else %}<h2 class="sec-title" style="color:var(--error)">No se pudo completar</h2><div class="banner banner-error">{{ t.error }}</div>{% endif %}
+
+    <div class="text-xs">Guardados en <a href="#" class="ruta" data-abrir="{{ t.carpeta }}" title="Abrir esta carpeta"><code>{{ t.carpeta }}</code></a> <span class="text-muted">(clic para abrir en el Explorador)</span></div>
+    {% if t.fallidos %}<div class="banner banner-error"><strong>No se pudieron generar:</strong><ul style="margin:4px 0 0;padding-left:18px">{% for r in t.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Si un archivo estaba abierto en Word, cerralo y volvé a intentar.</div>{% endif %}
+    {% if t.generados %}
+    <details class="collapsible-card" {{ 'open' if (t.generados | length) <= 12 }}>
+      <summary><span class="text-xs" style="font-weight:600">Ver los archivos ({{ t.generados | length }})</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg></summary>
+      <div class="collapsible-body"><ul class="text-xs" style="margin:0;padding-left:18px">{% for r in t.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul></div>
+    </details>
+    {% endif %}
+    <div class="row-bar">{% if t.volver %}<a class="btn btn-primary" href="{{ t.volver }}">Volver</a>{% endif %}</div>
+    {% endif %}
+  </div>
 </div>
 {% if t.estado == 'corriendo' %}
 <script>

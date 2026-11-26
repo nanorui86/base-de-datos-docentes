@@ -1,0 +1,65 @@
+# Estado del proyecto: App Base de Docentes
+
+**Fecha:** 2026-11-25  
+**Repositorio de referencia:** `https://github.com/nanorui86/base-de-datos-docentes`  
+**Prototipo interactivo:** [base_docentes_app.html](file:///home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/d6f5c745-953f-4fa8-b2ff-c7e9711817be/base_docentes_app.html)
+
+---
+
+## 1. Qué hicimos
+
+### Relevamiento del proyecto original
+- Se clonó y analizó el repositorio `nanorui86/base-de-datos-docentes`: documentación (`README.md`, `MANUAL.md`, `ESTADO.md`, diseño original), esquema SQLite (`db.py`), reglas de negocio (`docentes.py`, `historial.py`, `horas.py`, `planilla_horas.py`, `web/app.py`) y plantillas Word incluidas (`plantillas/constancia_jornada.docx` y `plantillas/libro_asistencia.docx`).
+
+### Construcción de la app web interactiva (`base_docentes_app.html`)
+Se implementaron en una interfaz renovada, limpia y práctica todas las tareas descriptas en el proyecto:
+- **Docentes y fichas:** búsqueda instantánea sin tildes (apellido, nombre, DNI o cohorte), filtros por estado y alertas (*Sin DNI*, *Fecha pendiente*, *Sin escuela*), alta/edición sin borrado, cambios de estado con o sin fecha, carga de fechas pendientes, resumen de horas planta y línea de tiempo de períodos.
+- **Lista por año y libros de asistencia:** cálculo automático desde los períodos (`activo` y `jubilado` incluidos; `baja` excluida desde su fecha; baja sin fecha contada hasta el año anterior), exportación a Word (`.doc`) y Excel (`.xls`), archivado en listas guardadas y generación individual o por selección con barra de avance, cancelación y vista previa imprimible.
+- **Jornadas y constancias:** creación de jornadas, registro de presentes con control de constancias ya emitidas (ocultas por defecto para no duplicar), selección de firma/sello, plantilla, turno, escuela y salida en Word o PDF/impresión.
+- **Horas planta (RR.HH.):** motor de cálculo decimal exacto fiel a `horas.py` (sumas `3+6+1`, coma decimal `2,5`, códigos `C`/`P`/`BIBLIO`/`LIC`, llamadas con `*` que conservan las horas, regla de `LIC` como *En licencia* en lugar de *BAJA*, detección de celdas `Revisar`), gestión de filas `sin ficha` (vincular o crear ficha), paso automático al año siguiente y exportación a Excel con colores por grupo y hoja apaisada.
+- **Plantillas, membretes y firmas:** carga de imágenes de firmas/sellos y membretes oficiales (PNG/JPG), editor visual de constancias y modelos guardados reutilizables.
+- **Importar listas históricas, Escuelas, Campos extra, Respaldos (`.json` + copias locales con restauración segura) y Manual integrado.**
+
+### Mejoras realizadas a partir de tus pruebas y feedback
+1. **Tema claro cálido por defecto:** paleta en tonos crema/papel suaves para evitar fatiga visual, con selector de apariencia (`Cálido` / `Sistema` / `Oscuro`) en la barra lateral.
+2. **Editor visual de constancias sin código:** se eliminó todo el HTML visible; ahora se edita en español normal con botones de inserción de datos automáticos (`+ Nombre completo`, `+ DNI`, `+ Jornada`, etc.) y **vista previa en vivo** al costado.
+3. **Membretes / encabezados flexibles:** cada modelo permite elegir entre encabezado de texto editable (3 líneas), imagen oficial subida o sin membrete (para hojas ya membretadas).
+4. **Corrección visual en Docentes:** se ajustó el margen izquierdo del buscador para que la lupa no tape el texto.
+5. **Exportación a navegador externo:** se agregó el botón `Abrir en navegador (.html)` con descarga directa y respaldo de copia de código en caso de que el visor integrado bloquee descargas.
+6. **Verificación automática:** se ejecutaron pruebas de sintaxis JavaScript y verificación de reglas de negocio (`horas`, `activosEn`, fechas pendientes y paso de año en Horas Planta).
+
+---
+
+## 2. Qué decisiones tomamos y por qué
+
+| Decisión | Por qué |
+|---|---|
+| **Construir primero un prototipo web autónomo con datos ficticios (`localStorage`)** | Permite probar y pulir el diseño, los colores y el flujo de trabajo rápido y sin riesgo de tocar `docentes.db` ni exponer datos personales reales. |
+| **Usar tema claro cálido como predeterminado (con opción Sistema y Oscuro)** | El tema inicial resultaba cansador para la vista en uso prolongado; los tonos papel/crema mantienen alto contraste con menos brillo. |
+| **Reemplazar el editor HTML por un editor visual en español + membrete editable o en imagen** | La app va a ser usada por varias personas sin perfil técnico; mostrar etiquetas HTML genera confusión y riesgo de romper el formato. |
+| **Mantener intactas las reglas de negocio del repositorio original** | Reglas críticas ya validadas en Secretaría: nunca borrar docentes, *Jubilado* sigue en listas (solo *Baja* sale), cálculo decimal exacto en Horas Planta para liquidación, y no reemitir constancias ya entregadas. |
+| **Integrar el diseño aprobado luego sobre `BaseDocentes.exe` (Python/Flask/SQLite)** | La app web del navegador no puede leer `docentes.db` en red (`\\SECRETARIA\...`) ni automatizar Microsoft Word. Llevar este diseño al proyecto Python conserva el doble clic en `BaseDocentes.exe`, los datos reales, las carpetas compartidas y el bloqueo entre PCs sin migraciones. |
+
+---
+
+## 3. Qué falta
+
+### Próximos pasos inmediatos
+- [ ] **Revisar los archivos de referencia locales** (`C:\Users\User\Desktop\Archivos para leer`, compartidos por el chat o en `.zip`) para ajustar el formato exacto de:
+  - Constancia de jornadas.
+  - Lista de personal por año.
+  - Listado / libro de asistencia individual.
+- [ ] **Validar el diseño y la facilidad de uso** (tema cálido, editor de constancias y membretes, pantallas principales) antes de pasarlo al programa real.
+
+### Paso a producción con datos reales (`BaseDocentes.exe`)
+- [ ] **Aplicar este nuevo diseño al proyecto Python/Flask** (`basedocentes/web/static/estilo.css` y `basedocentes/web/templates/`), incluyendo el tema claro cálido, el buscador corregido y las mejoras en plantillas/membretes/firmas leyendo automáticamente las carpetas configuradas en `config.json`.
+- [ ] **Correr la suite de pruebas (`pytest`)** del repositorio para asegurar que ninguna regla de negocio ni ruta se rompa.
+- [ ] **Recompilar `BaseDocentes.exe`** (PyInstaller) y reemplazarlo en la carpeta compartida de Secretaría.
+- [ ] **Probar en red** desde `SECRETARIA`, `SECRETARIA2` y `SECRETARIA3` (incluyendo el bloqueo de doble uso y la apertura con los datos reales de `docentes.db`).
+
+### Pendientes operativos heredados de la base real
+- [ ] Completar los DNI y escuelas faltantes en las fichas reales de `docentes.db`.
+- [ ] Cargar la planilla de Horas Planta 2026 en la base instalada y resolver filas sin ficha o diferencias con el Excel original.
+- [ ] Incorporar ex-docentes de listas viejas y reconstruir fechas de ingreso/baja históricas.
+
+## Contexto de Antigravity desde el 25/11/2026

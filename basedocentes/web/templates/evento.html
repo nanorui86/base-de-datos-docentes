@@ -1,72 +1,357 @@
 {% extends "base.html" %}
 {% block titulo %}{{ e['titulo'] }}{% endblock %}
 {% block contenido %}
-<div class="cabecera"><h1>{{ e['titulo'] }}</h1><span class="tenue">{{ e['fecha'] | fecha }} · {{ e['horas'] }} hs</span></div>
-{% if resultado %}
-<div class="tarjeta">
-  <h2>{{ resultado.generados | length }} constancias listas</h2>
-  <p>Guardadas en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta"><code>{{ resultado.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
-  <ul>{% for r in resultado.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul>
-  {% if resultado.fallidos %}<div class="mensaje error"><strong>No se pudieron generar:</strong><ul>{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>Cerrá esos archivos en Word y volvé a emitir.</div>{% endif %}
+<div class="page-stack">
+  <div class="page-head">
+    <div class="row-bar">
+      <a class="btn btn-sm" href="{{ url_for('eventos_lista') }}">← Jornadas</a>
+      <h1 class="page-title">{{ e['titulo'] }}</h1>
+      <span class="badge badge-neutro tabular">{{ e['fecha'] | fecha }} · {{ e['horas'] }} hs</span>
+    </div>
+    <form method="post" action="{{ url_for('evento_eliminar', id=e['id']) }}" style="margin:0"
+          onsubmit="return confirm('¿Eliminar esta jornada y su lista de presentes?\n\nLas constancias ya guardadas en tu carpeta no se borran.');">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-danger btn-sm" type="submit">Eliminar jornada</button>
+    </form>
+  </div>
+
+  {% if resultado %}
+  <div class="banner banner-ok stack-sm">
+    <div style="font-weight:600">{{ resultado.generados | length }} archivo(s) listos</div>
+    <div>Guardados en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta"><code>{{ resultado.carpeta }}</code></a> <span class="text-muted">(clic para abrir)</span></div>
+    <ul style="margin:4px 0 0;padding-left:18px" class="text-xs">{% for r in resultado.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul>
+    {% if resultado.fallidos %}<div class="banner banner-error"><strong>No se pudieron generar:</strong><ul>{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  {% endif %}
+
+  <!-- Diseño en 2 columnas: izquierda Presentes, derecha panel fijo Emitir -->
+  <div class="split-main-side">
+    <!-- COLUMNA IZQUIERDA: 1. Presentes -->
+    <form method="post" action="{{ url_for('evento_presentes', id=e['id']) }}" id="form-presentes" class="surface-card p-0">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border)" class="stack-sm">
+        <div class="row-bar" style="justify-content:space-between">
+          <div class="step-head">
+            <span class="step-num">1</span>
+            <h2 class="sec-title">¿Quiénes estuvieron presentes?</h2>
+          </div>
+          {% if candidatos %}
+          <div class="row-bar" style="gap:8px">
+            <span id="badge-cambios" class="badge badge-aviso" hidden>Sin guardar</span>
+            <button class="btn btn-primary btn-sm" type="submit" id="btn-guardar-pres">Guardar presentes</button>
+          </div>
+          {% endif %}
+        </div>
+
+        {% if candidatos %}
+        <!-- Chips de estado/filtro -->
+        <div class="chips" id="filtros-vista">
+          <button type="button" class="chip on" data-vista="sin_hechas">
+            Sin constancia <span class="tabular">({{ candidatos | length - emitidas | length }})</span>
+          </button>
+          <button type="button" class="chip" data-vista="marcados">
+            Pendientes marcados <span class="tabular" id="cnt-marcados">({{ pendientes }})</span>
+          </button>
+          {% if emitidas %}
+          <button type="button" class="chip" data-vista="hechas">
+            Ya emitidas <span class="tabular">({{ emitidas | length }})</span>
+          </button>
+          {% endif %}
+          <button type="button" class="chip" data-vista="todos">
+            Todos <span class="tabular">({{ candidatos | length }})</span>
+          </button>
+        </div>
+
+        <div class="row-bar">
+          <div class="search-wrap" style="min-width:190px">
+            <input type="search" id="buscar" placeholder="Buscar docente por apellido o nombre…" autocomplete="off" aria-label="Buscar un docente">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-marcar-vis">Marcar visibles</button>
+          <button type="button" class="btn btn-sm" id="btn-limpiar-vis">Desmarcar visibles</button>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if candidatos %}
+      <div style="padding:12px 16px" class="stack-sm">
+        <div class="presentes-grid{{ ' ocultar-hechas' if emitidas }}" id="lista-presentes">
+          {% for c in candidatos %}{% set hecha = emitidas.get(c['id']) %}
+          {% if hecha %}
+          <label class="presente-item hecha" data-estado="hecha" title="A esta persona ya se le emitió la constancia">
+            <input type="hidden" name="presentes" value="{{ c['id'] }}">
+            <input type="checkbox" checked disabled>
+            <div style="min-width:0;flex:1">
+              <div style="font-weight:600;font-size:13px">{{ c['apellido'] }}, {{ c['nombre'] }}</div>
+              <div class="text-11" style="color:var(--success);font-weight:600">ya emitida {{ hecha[:10] | fecha }}</div>
+            </div>
+          </label>
+          {% else %}
+          <label class="presente-item{{ ' marcado' if c['id'] in presentes }}" data-estado="abierta">
+            <input type="checkbox" name="presentes" value="{{ c['id'] }}" {{ 'checked' if c['id'] in presentes }}>
+            <div style="min-width:0;flex:1">
+              <div style="font-size:13px;font-weight:500">{{ c['apellido'] }}, {{ c['nombre'] }}</div>
+              {% if c['estado'] == 'jubilado' %}<div class="text-11" style="color:var(--primary)">Jubilado</div>{% endif %}
+            </div>
+          </label>
+          {% endif %}
+          {% endfor %}
+        </div>
+
+        <div id="vacio-filtro" class="empty-state" style="padding:20px 12px" hidden>
+          No hay docentes en esta vista con ese filtro.
+        </div>
+
+        <div class="row-bar" style="justify-content:space-between;padding-top:8px;border-top:1px solid var(--border)">
+          <span class="text-11 text-muted">
+            {% if emitidas %}
+              Quienes ya tienen constancia ({{ emitidas | length }}) están ocultos en «Sin constancia». Podés verlos en la pestaña «Ya emitidas» o «Todos».
+            {% else %}
+              Tildá los presentes y presioná «Guardar presentes» antes de emitir.
+            {% endif %}
+          </span>
+          <button class="btn btn-primary btn-sm" type="submit">Guardar presentes</button>
+        </div>
+      </div>
+      {% else %}
+      <div class="empty-state">No hay docentes en actividad ese año.</div>
+      {% endif %}
+    </form>
+
+    <!-- COLUMNA DERECHA FIJA (STICKY): 2. Emitir constancias -->
+    <form method="post" action="{{ url_for('evento_emitir', id=e['id']) }}" id="form-emitir" class="surface-card sticky-side stack-md" data-ocupado="Generando las constancias…">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="step-head">
+        <span class="step-num">2</span>
+        <div>
+          <h2 class="sec-title">Emitir constancias</h2>
+          <p class="text-11 text-muted" style="margin:2px 0 0">Se guardan en tu carpeta de constancias.</p>
+        </div>
+      </div>
+
+      <!-- Resumen vivo -->
+      <div class="sel-status{{ ' ready' if pendientes else '' }}" id="emitir-box">
+        {% if pendientes %}
+          <strong>{{ pendientes }} constancia{{ 's' if pendientes != 1 }} pendiente{{ 's' if pendientes != 1 }}</strong>
+          <div class="text-11 text-muted" style="margin-top:2px">{{ emitidas | length }} hecha{{ 's' if (emitidas | length) != 1 }} · {{ presentes | length }} presentes totales</div>
+        {% elif emitidas %}
+          <strong>Todas emitidas ({{ emitidas | length }})</strong>
+          <div class="text-11 text-muted" style="margin-top:2px">Para volver a generarlas, tildá «Volver a emitir también las ya hechas» abajo.</div>
+        {% else %}
+          Marcá los presentes a la izquierda y presioná <strong>Guardar presentes</strong> para habilitar la emisión.
+        {% endif %}
+      </div>
+
+      <div id="aviso-sin-guardar" class="banner banner-aviso text-xs" style="padding:9px 12px" hidden>
+        Cambiaste tildes en los presentes. Presioná <strong>Guardar presentes</strong> antes de emitir para incluirlos.
+      </div>
+
+      <button class="btn btn-primary w-full" type="submit" id="btn-emitir" style="padding:10px 14px;font-size:13.5px" {{ 'disabled' if not pendientes }}>
+        {% if pendientes %}Emitir {{ pendientes }} constancia{{ 's' if pendientes != 1 }} pendiente{{ 's' if pendientes != 1 }}{% else %}No hay constancias pendientes{% endif %}
+      </button>
+
+      <div class="stack-sm" style="padding-top:10px;border-top:1px solid var(--border)">
+        <div>
+          <label for="plantilla">Modelo de constancia</label>
+          <select id="plantilla" name="plantilla">
+            <option value="">Constancia de jornada (PNFP oficial)</option>
+            {% for p in plantillas %}<option value="{{ p['id'] }}">{{ p['nombre'] }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="modo">Archivo de salida</label>
+          <select id="modo" name="modo">
+            <option value="combinado" selected>Un solo archivo combinado (recomendado)</option>
+            <option value="individual">Un archivo por docente</option>
+          </select>
+        </div>
+        <div>
+          <label for="formato">Formato</label>
+          <select id="formato" name="formato">
+            <option value="docx">Solo Word (.docx)</option>
+            <option value="pdf">Solo PDF (.pdf)</option>
+            <option value="ambos">Word y PDF</option>
+          </select>
+        </div>
+        <div>
+          <label for="firma">Firma y sello</label>
+          <select id="firma" name="firma"><option value="">Sin firma ni sello</option>{% for f in firmas %}<option>{{ f }}</option>{% endfor %}</select>
+        </div>
+        <div>
+          <label for="turno">Turno que figura</label>
+          <input type="text" id="turno" name="turno" list="turnos" placeholder="El de cada docente (si lo tiene)" autocomplete="off">
+          <datalist id="turnos"><option value="MAÑANA"><option value="TARDE"><option value="VESPERTINO"><option value="MAÑANA Y TARDE"></datalist>
+        </div>
+        {% if escuelas() | length > 1 %}
+        <div>
+          <label for="institucion">Escuela que figura</label>
+          <select id="institucion" name="institucion"><option value="">La de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select>
+        </div>
+        {% endif %}
+        {% if emitidas %}
+        <div style="padding-top:6px;border-top:1px solid var(--border-soft)">
+          <label class="check-inline">
+            <input type="checkbox" name="reemitir" id="chk-reemitir" value="1">
+            Volver a emitir también las ya hechas ({{ emitidas | length }})
+          </label>
+        </div>
+        {% endif %}
+      </div>
+    </form>
+  </div>
 </div>
-{% endif %}
-<form method="post" action="{{ url_for('evento_presentes', id=e['id']) }}" class="tarjeta">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <h2>¿Quiénes estuvieron presentes?</h2>
-  {% if candidatos %}
-  <div class="barra">
-    <input type="search" id="buscar" placeholder="Buscar un docente…" autocomplete="off" aria-label="Buscar un docente">
-    {% if emitidas %}<label class="check-todos"><input type="checkbox" id="ver-hechas"> Mostrar los que ya tienen constancia ({{ emitidas | length }})</label>{% endif %}
-  </div>
-  <div class="presentes{{ ' ocultar-hechas' if emitidas }}" id="lista-presentes">
-    {% for c in candidatos %}{% set hecha = emitidas.get(c['id']) %}
-    {% if hecha %}<label class="hecha" title="A esta persona ya se le emitió la constancia"><input type="hidden" name="presentes" value="{{ c['id'] }}"><input type="checkbox" checked disabled><span>{{ c['apellido'] }}, {{ c['nombre'] }}<span class="etiqueta">ya emitida {{ hecha[:10] | fecha }}</span></span></label>
-    {% else %}<label><input type="checkbox" name="presentes" value="{{ c['id'] }}" {{ 'checked' if c['id'] in presentes }}>{{ c['apellido'] }}, {{ c['nombre'] }}</label>{% endif %}{% endfor %}
-  </div>
-  <p class="tenue pequeno">{{ emitidas | length }} con constancia{{ ' (ocultos; se pueden mostrar)' if emitidas }} · {{ pendientes }} presentes pendientes · {{ candidatos | length - presentes | length }} sin marcar. Quienes ya tienen constancia quedan marcados y apagados: si falta alguien, tildalo, guardá y emití; solo se genera la de los pendientes.</p>
-  {% else %}<div class="vacio">No hay docentes en actividad ese año.</div>{% endif %}
-  <div class="acciones"><button class="btn primario" type="submit">Guardar presentes</button></div>
-</form>
+
 <script>
 (function () {
   var lista = document.getElementById('lista-presentes');
-  if (!lista) return;
-  var buscar = document.getElementById('buscar'), ver = document.getElementById('ver-hechas');
-  var filas = Array.prototype.slice.call(lista.querySelectorAll('label'));
-  function norm(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
-  buscar.addEventListener('input', function () {
-    var q = norm(buscar.value).trim().split(/\s+/);
-    filas.forEach(function (f) {
-      var t = norm(f.textContent);
-      f.style.display = q.every(function (p) { return t.indexOf(p) >= 0; }) ? '' : 'none';
+  if (lista) {
+    var buscar = document.getElementById('buscar');
+    var vacio = document.getElementById('vacio-filtro');
+    var items = Array.prototype.slice.call(lista.querySelectorAll('.presente-item'));
+    var chips = Array.prototype.slice.call(document.querySelectorAll('#filtros-vista .chip'));
+    var cntMarcados = document.getElementById('cnt-marcados');
+    var badgeCambios = document.getElementById('badge-cambios');
+    var avisoGuardar = document.getElementById('aviso-sin-guardar');
+    var btnMarcarVis = document.getElementById('btn-marcar-vis');
+    var btnLimpiarVis = document.getElementById('btn-limpiar-vis');
+    var vista = 'sin_hechas';
+
+    // Estado inicial de checkboxes abiertos para detectar cambios sin guardar
+    var iniciales = new Map();
+    items.forEach(function (it) {
+      if (it.getAttribute('data-estado') === 'abierta') {
+        var cb = it.querySelector('input[type=checkbox]');
+        iniciales.set(cb, cb.checked);
+      }
     });
-  });
-  buscar.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
-  if (ver) ver.addEventListener('change', function () {
-    lista.classList.toggle('ocultar-hechas', !ver.checked);
-  });
+
+    function norm(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+    function actualizarEstadoMarcas() {
+      var nMarc = 0, hayCambios = false;
+      items.forEach(function (it) {
+        if (it.getAttribute('data-estado') === 'abierta') {
+          var cb = it.querySelector('input[type=checkbox]');
+          it.classList.toggle('marcado', cb.checked);
+          if (cb.checked) nMarc++;
+          if (iniciales.get(cb) !== cb.checked) hayCambios = true;
+        }
+      });
+      if (cntMarcados) cntMarcados.textContent = '(' + nMarc + ')';
+      if (badgeCambios) badgeCambios.hidden = !hayCambios;
+      if (avisoGuardar) avisoGuardar.hidden = !hayCambios;
+    }
+
+    function aplicarFiltros() {
+      var q = norm(buscar.value).trim();
+      var partes = q ? q.split(/\s+/) : [];
+      var visibles = 0;
+
+      // Control de clase ocultar-hechas para coherencia CSS
+      lista.classList.toggle('ocultar-hechas', vista === 'sin_hechas');
+
+      items.forEach(function (it) {
+        var esHecha = it.getAttribute('data-estado') === 'hecha';
+        var cb = it.querySelector('input[type=checkbox]');
+        var pasaVista = true;
+        if (vista === 'sin_hechas') pasaVista = !esHecha;
+        else if (vista === 'marcados') pasaVista = !esHecha && cb && cb.checked;
+        else if (vista === 'hechas') pasaVista = esHecha;
+
+        var texto = norm(it.textContent);
+        var pasaTexto = partes.length === 0 || partes.every(function (p) { return texto.indexOf(p) >= 0; });
+        var mostrar = pasaVista && pasaTexto;
+        it.classList.toggle('oculto-filtro', !mostrar);
+        if (mostrar) visibles++;
+      });
+      if (vacio) vacio.hidden = visibles > 0;
+    }
+
+    chips.forEach(function (ch) {
+      ch.addEventListener('click', function () {
+        vista = ch.getAttribute('data-vista');
+        chips.forEach(function (c) { c.classList.toggle('on', c === ch); });
+        aplicarFiltros();
+      });
+    });
+
+    buscar.addEventListener('input', aplicarFiltros);
+    buscar.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+
+    items.forEach(function (it) {
+      if (it.getAttribute('data-estado') === 'abierta') {
+        it.querySelector('input[type=checkbox]').addEventListener('change', function () {
+          actualizarEstadoMarcas();
+          if (vista === 'marcados') aplicarFiltros();
+        });
+      }
+    });
+
+    if (btnMarcarVis) {
+      btnMarcarVis.addEventListener('click', function () {
+        items.forEach(function (it) {
+          if (it.getAttribute('data-estado') === 'abierta' && !it.classList.contains('oculto-filtro')) {
+            it.querySelector('input[type=checkbox]').checked = true;
+          }
+        });
+        actualizarEstadoMarcas();
+        aplicarFiltros();
+      });
+    }
+    if (btnLimpiarVis) {
+      btnLimpiarVis.addEventListener('click', function () {
+        items.forEach(function (it) {
+          if (it.getAttribute('data-estado') === 'abierta' && !it.classList.contains('oculto-filtro')) {
+            it.querySelector('input[type=checkbox]').checked = false;
+          }
+        });
+        actualizarEstadoMarcas();
+        aplicarFiltros();
+      });
+    }
+
+    actualizarEstadoMarcas();
+    aplicarFiltros();
+  }
+
+  // Habilitar / actualizar botón Emitir cuando se tilda "Volver a emitir también las ya hechas"
+  var chkRe = document.getElementById('chk-reemitir');
+  var btnEm = document.getElementById('btn-emitir');
+  var boxEm = document.getElementById('emitir-box');
+  var nPend = {{ pendientes }};
+  var nPres = {{ presentes | length }};
+  var nHech = {{ emitidas | length }};
+
+  function actualizarEmitir() {
+    if (!btnEm) return;
+    var re = chkRe && chkRe.checked;
+    var total = re ? nPres : nPend;
+    btnEm.disabled = total === 0;
+    if (re && nPres > 0) {
+      btnEm.textContent = 'Reemitir ' + nPres + (nPres === 1 ? ' constancia' : ' constancias');
+      if (boxEm) {
+        boxEm.className = 'sel-status ready';
+        boxEm.innerHTML = '<strong>Reemisión: ' + nPres + (nPres === 1 ? ' docente presente' : ' docentes presentes') + '</strong>'
+          + '<div class="text-11 text-muted" style="margin-top:2px">Incluye las ' + nHech + ' hechas y ' + nPend + ' pendientes.</div>';
+      }
+    } else if (nPend > 0) {
+      btnEm.textContent = 'Emitir ' + nPend + (nPend === 1 ? ' constancia pendiente' : ' constancias pendientes');
+      if (boxEm) {
+        boxEm.className = 'sel-status ready';
+        boxEm.innerHTML = '<strong>' + nPend + (nPend === 1 ? ' constancia pendiente' : ' constancias pendientes') + '</strong>'
+          + '<div class="text-11 text-muted" style="margin-top:2px">' + nHech + ' hechas · ' + nPres + ' presentes totales</div>';
+      }
+    } else {
+      btnEm.textContent = 'No hay constancias pendientes';
+      if (boxEm) {
+        boxEm.className = 'sel-status';
+        boxEm.innerHTML = nHech > 0
+          ? '<strong>Todas emitidas (' + nHech + ')</strong><div class="text-11 text-muted" style="margin-top:2px">Para volver a generarlas, tildá «Volver a emitir también las ya hechas» abajo.</div>'
+          : 'Marcá los presentes a la izquierda y presioná <strong>Guardar presentes</strong> para habilitar la emisión.';
+      }
+    }
+  }
+  if (chkRe) chkRe.addEventListener('change', actualizarEmitir);
 })();
 </script>
-<form method="post" action="{{ url_for('evento_emitir', id=e['id']) }}" class="tarjeta" data-ocupado="Generando las constancias… Con PDF puede tardar uno o dos minutos.">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <h2>Emitir constancias</h2>
-  <div class="rejilla">
-    <div><label for="firma">Firma y sello</label>
-      <select id="firma" name="firma"><option value="">Sin firma ni sello</option>{% for f in firmas %}<option>{{ f }}</option>{% endfor %}</select></div>
-    <div><label for="plantilla">Modelo de constancia</label>
-      <select id="plantilla" name="plantilla"><option value="">Constancia de jornada (estándar)</option>{% for p in plantillas %}<option value="{{ p['id'] }}">{{ p['nombre'] }}</option>{% endfor %}</select></div>
-    <div><label for="formato">Formato</label>
-      <select id="formato" name="formato"><option value="docx">Solo Word</option><option value="pdf">Solo PDF</option><option value="ambos">Word y PDF</option></select></div>
-    <div><label for="turno">Turno que figura</label>
-      <input type="text" id="turno" name="turno" list="turnos" placeholder="El de cada docente (si lo tiene cargado)" autocomplete="off">
-      <datalist id="turnos"><option value="MAÑANA"><option value="TARDE"><option value="VESPERTINO"><option value="MAÑANA Y TARDE"></datalist></div>
-    {% if escuelas() | length > 1 %}
-    <div><label for="institucion">Escuela que figura</label>
-      <select id="institucion" name="institucion"><option value="">La de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select></div>
-    {% endif %}
-  </div>
-  {% if emitidas %}<label class="check-todos"><input type="checkbox" name="reemitir" value="1"> Volver a emitir también las ya hechas ({{ emitidas | length }})</label>{% endif %}
-  <p class="tenue pequeno">Si escribís un turno, sale el mismo en todas las constancias; si lo dejás vacío, sale el que cada docente tiene en su ficha. Se emite una constancia por cada presente guardado que todavía no la tenga. Guardá los presentes antes de emitir. Se crean en la carpeta de constancias (se cambia en «Carpetas»).</p>
-  <div class="acciones"><button class="btn primario" type="submit" {{ 'disabled' if not pendientes }}>{% if pendientes %}Emitir {{ pendientes }} constancia{{ 's' if pendientes != 1 }} pendiente{{ 's' if pendientes != 1 }}{% else %}No hay constancias pendientes{% endif %}</button></div>
-</form>
 {% endblock %}

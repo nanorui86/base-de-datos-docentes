@@ -1,85 +1,259 @@
 {% extends "base.html" %}
 {% block titulo %}Lista {{ anio }}{% endblock %}
 {% block contenido %}
-<div class="cabecera">
-  <h1>Lista de personal {{ anio }}</h1>
-  <a class="btn" href="{{ url_for('anio', anio=anio - 1) }}">‹ {{ anio - 1 }}</a>
-  <a class="btn" href="{{ url_for('anio', anio=anio + 1) }}">{{ anio + 1 }} ›</a>
-</div>
-<p class="tenue">Docentes que estuvieron en actividad durante {{ anio }}, según sus fechas de ingreso y baja. Los jubilados que siguen trabajando figuran.</p>
-<div class="barra">
-  <a class="btn" href="{{ url_for('anio_docx', anio=anio) }}">Bajar en Word</a>
-  <a class="btn" href="{{ url_for('anio_xlsx', anio=anio) }}">Bajar en Excel</a>
-  <form method="post" action="{{ url_for('anio_guardar', anio=anio) }}" data-ocupado="Guardando la lista…">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="btn" type="submit" title="Deja el Word y el Excel en la carpeta de listas">Guardar en la carpeta de listas</button>
-  </form>
-</div>
-{% if guardada %}
-<div class="tarjeta">
-  <h2>Lista guardada</h2>
-  <p>Está en <a href="#" class="ruta" data-abrir="{{ guardada.carpeta }}" title="Abrir esta carpeta"><code>{{ guardada.carpeta }}</code></a> <span class="tenue pequeno">(clic para abrir la carpeta)</span></p>
-  <ul>{% for a in guardada.archivos %}<li>{{ a }}</li>{% endfor %}</ul>
-</div>
-{% endif %}
-{% if filas %}
-<form method="post" action="{{ url_for('anio_libros', anio=anio) }}" id="libros">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="tarjeta">
-    <h2>Libro de asistencia individual</h2>
-    <p class="tenue pequeno">Tildá a quién le querés generar el libro (uno, algunos o todos) y tocá el botón. Podés ver el avance y cancelar.</p>
-    <div class="barra">
-      <input type="search" id="filtro" placeholder="Filtrar esta lista…" autocomplete="off" aria-label="Filtrar la lista">
-      <label class="check-todos"><input type="checkbox" id="todos"> Seleccionar todos</label>
-      <span id="cuenta" class="tenue">Ninguno elegido</span>
+<div class="page-stack">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Lista de personal {{ anio }}</h1>
+      <p class="page-sub">Calculada automáticamente desde los períodos de actividad ({{ filas | length }} docente{{ 's' if (filas | length) != 1 }} · los jubilados en funciones figuran).</p>
     </div>
-    <table class="tabla"><thead><tr><th></th><th>Apellido y nombre</th><th>DNI</th><th>Cohorte</th></tr></thead><tbody>
-    {% for f in filas %}<tr>
-      <td><input type="checkbox" name="docentes" value="{{ f['id'] }}" aria-label="Elegir a {{ f['apellido'] }}, {{ f['nombre'] }}"></td>
-      <td><a href="{{ url_for('docente', id=f['id']) }}">{{ f['apellido'] }}, {{ f['nombre'] }}</a>{% if f['estado'] == 'jubilado' %} <span class="insignia jubilado">Jubilado</span>{% endif %}</td>
-      <td class="num">{{ f['dni'] | dni }}</td><td>{{ f['cohorte'] }}</td></tr>{% endfor %}
-    </tbody></table>
-    <div class="acciones">
-      {% if escuelas() | length > 1 %}
-      <select name="institucion" aria-label="Escuela que figura"><option value="">Escuela de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select>
-      {% endif %}
-      <button class="btn primario" type="submit" id="generar" disabled>Generar libro de asistencia</button>
+    <div class="row-bar">
+      <a class="btn btn-sm" href="{{ url_for('anio', anio=anio - 1) }}">‹ {{ anio - 1 }}</a>
+      <span class="badge badge-neutro tabular" style="font-size:13px;padding:5px 12px">{{ anio }}</span>
+      <a class="btn btn-sm" href="{{ url_for('anio', anio=anio + 1) }}">{{ anio + 1 }} ›</a>
     </div>
   </div>
-</form>
-<script>
-(function () {
-  var filas = Array.prototype.slice.call(document.querySelectorAll('#libros tbody tr'));
-  var marcas = filas.map(function (f) { return f.querySelector('input[type=checkbox]'); });
-  var todos = document.getElementById('todos'), cuenta = document.getElementById('cuenta');
-  var boton = document.getElementById('generar'), filtro = document.getElementById('filtro');
-  function norm(t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
-  function visible(f) { return f.style.display !== 'none'; }
-  function actualizar() {
-    var n = marcas.filter(function (m) { return m.checked; }).length;
-    cuenta.textContent = n === 0 ? 'Ninguno elegido' : (n === 1 ? '1 elegido' : n + ' elegidos');
-    boton.disabled = n === 0;
-    boton.textContent = n > 1 ? 'Generar ' + n + ' libros de asistencia' : 'Generar libro de asistencia';
-  }
-  filtro.addEventListener('input', function () {
-    var q = norm(filtro.value).trim().split(/\s+/);
-    filas.forEach(function (f) {
-      var t = norm(f.textContent);
-      f.style.display = q.every(function (p) { return t.indexOf(p) >= 0; }) ? '' : 'none';
+
+  <!-- Descargas de la lista completa del año -->
+  <div class="surface-card p-sm">
+    <div class="row-bar" style="justify-content:space-between">
+      <div class="text-xs text-muted" style="font-weight:600">Lista completa {{ anio }}:</div>
+      <div class="row-bar" style="gap:8px">
+        <a class="btn btn-sm" href="{{ url_for('anio_docx', anio=anio) }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Lista oficial (.docx)
+        </a>
+        <a class="btn btn-sm" href="{{ url_for('anio_docx_tabla', anio=anio) }}">Tabla con DNI (.docx)</a>
+        <a class="btn btn-sm" href="{{ url_for('anio_xlsx', anio=anio) }}">Excel (.xlsx)</a>
+        <form method="post" action="{{ url_for('anio_guardar', anio=anio) }}" data-ocupado="Guardando la lista…" style="margin:0">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn btn-sm" type="submit" title="Deja el Word oficial y el Excel en la carpeta de listas">Archivar en listas guardadas</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {% if guardada %}
+  <div class="banner banner-ok stack-sm">
+    <div style="font-weight:600">Lista archivada correctamente</div>
+    <div>Carpeta: <a href="#" class="ruta" data-abrir="{{ guardada.carpeta }}" title="Abrir esta carpeta"><code>{{ guardada.carpeta }}</code></a> <span class="text-muted">(clic para abrir)</span></div>
+    <div class="text-xs">{{ guardada.archivos | join(' · ') }}</div>
+  </div>
+  {% endif %}
+
+  {% if filas %}
+  <!-- Panel en 2 columnas: izquierda lista de selección, derecha panel fijo para generar -->
+  <form method="post" action="{{ url_for('anio_libros', anio=anio) }}" id="libros" class="split-main-side">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="calendario_enviado" value="1">
+
+    <!-- COLUMNA IZQUIERDA: Selección de docentes -->
+    <div class="surface-card p-0">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border)" class="stack-sm">
+        <div class="row-bar" style="justify-content:space-between">
+          <div class="step-head">
+            <span class="step-num">1</span>
+            <h2 class="sec-title">Elegí los docentes</h2>
+          </div>
+          <span id="cuenta" class="badge badge-neutro tabular">Ninguno elegido</span>
+        </div>
+        <div class="row-bar">
+          <div class="search-wrap" style="min-width:190px">
+            <input type="search" id="filtro" placeholder="Filtrar por apellido, nombre o DNI…" autocomplete="off" aria-label="Filtrar la lista">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <label class="check-inline"><input type="checkbox" id="todos"> Seleccionar todos</label>
+          <button type="button" class="btn btn-sm" id="btn-limpiar" disabled>Limpiar</button>
+        </div>
+      </div>
+
+      <div class="table-wrap table-sticky-head" style="max-height:calc(100vh - 285px);min-height:340px;overflow:auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:42px;text-align:center"></th>
+              <th>Apellido y nombre</th>
+              <th>DNI</th>
+              <th>Cohorte</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for f in filas %}
+            <tr class="clickable-row" data-nombre="{{ f['apellido'] }}, {{ f['nombre'] }}">
+              <td style="text-align:center"><input type="checkbox" name="docentes" value="{{ f['id'] }}" aria-label="Elegir a {{ f['apellido'] }}, {{ f['nombre'] }}"></td>
+              <td>
+                <a href="{{ url_for('docente', id=f['id']) }}" class="doc-link">{{ f['apellido'] }}, {{ f['nombre'] }}</a>
+                {% if f['estado'] == 'jubilado' %} <span class="badge badge-jubilado">Jubilado</span>{% endif %}
+              </td>
+              <td class="tabular">{% if f['dni'] %}{{ f['dni'] | dni }}{% else %}<span class="badge badge-aviso">Sin DNI</span>{% endif %}</td>
+              <td class="text-xs">{{ f['cohorte'] or '—' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- COLUMNA DERECHA FIJA (STICKY): Opciones y botón siempre visibles -->
+    <div class="surface-card sticky-side stack-md">
+      <div class="step-head">
+        <span class="step-num">2</span>
+        <div>
+          <h2 class="sec-title">Libros de asistencia ({{ anio }})</h2>
+          <p class="text-11 text-muted" style="margin:2px 0 0">Elegí las opciones y presioná generar.</p>
+        </div>
+      </div>
+
+      <div id="sel-box" class="sel-status">
+        Hacé clic en uno o varios docentes de la lista de la izquierda para habilitar el botón.
+      </div>
+
+      <button class="btn btn-primary w-full" type="submit" id="generar" disabled style="padding:10px 14px;font-size:13.5px">
+        Generar libro de asistencia
+      </button>
+
+      <div class="stack-sm" style="padding-top:10px;border-top:1px solid var(--border)">
+        <div>
+          <label for="modo-libro">Archivo de salida</label>
+          <select id="modo-libro" name="modo">
+            <option value="combinado" selected>Un solo archivo combinado (recomendado)</option>
+            <option value="individual">Un archivo por docente</option>
+          </select>
+        </div>
+        <div>
+          <label for="formato-libro">Formato</label>
+          <select id="formato-libro" name="formato">
+            <option value="docx">Solo Word (.docx)</option>
+            <option value="pdf">Solo PDF (.pdf)</option>
+            <option value="ambos">Word y PDF</option>
+          </select>
+        </div>
+        {% if escuelas() | length > 1 %}
+        <div>
+          <label for="inst-libro">Escuela que figura</label>
+          <select id="inst-libro" name="institucion"><option value="">Escuela de cada docente</option>{% for s in escuelas() %}<option value="{{ s['id'] }}">{{ s['escuela'] }}</option>{% endfor %}</select>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="stack-sm" style="padding-top:10px;border-top:1px solid var(--border)">
+        <div class="text-xs" style="font-weight:600">Calendario y feriados {{ anio }}</div>
+        <label class="check-inline"><input type="checkbox" name="tachar_enero" id="chk-enero" value="1" checked> Tachar enero completo (receso)</label>
+        <label class="check-inline"><input type="checkbox" id="chk-escolares" checked> Incluir 11/09 y 21/09 al traer feriados</label>
+        <button type="button" class="btn btn-sm w-full" id="btn-traer-feriados">Traer feriados {{ anio }} (ArgentinaDatos)</button>
+        <div>
+          <label for="feriados-libro">Feriados a tachar (DD/MM, opcional)</label>
+          <input type="text" id="feriados-libro" name="feriados" placeholder="Ej.: 16/02, 17/02, 24/03, 01/05, 11/09" autocomplete="off">
+        </div>
+        <div class="text-11 text-muted" id="estado-feriados">Sábados, domingos y días inexistentes de {{ anio }} se tachan siempre de forma automática.</div>
+      </div>
+    </div>
+  </form>
+
+  <script>
+  (function () {
+    var filas = Array.prototype.slice.call(document.querySelectorAll('#libros tbody tr'));
+    var marcas = filas.map(function (f) { return f.querySelector('input[type=checkbox]'); });
+    var todos = document.getElementById('todos'), cuenta = document.getElementById('cuenta');
+    var boton = document.getElementById('generar'), filtro = document.getElementById('filtro');
+    var selBox = document.getElementById('sel-box'), btnLimpiar = document.getElementById('btn-limpiar');
+
+    function norm(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+    function visible(f) { return f.style.display !== 'none'; }
+
+    function actualizar() {
+      var elegidos = [];
+      filas.forEach(function (f, i) {
+        var on = marcas[i].checked;
+        f.classList.toggle('sel', on);
+        if (on) elegidos.push(f.getAttribute('data-nombre') || '');
+      });
+      var n = elegidos.length;
+      cuenta.textContent = n === 0 ? 'Ninguno elegido' : (n === 1 ? '1 elegido' : n + ' elegidos');
+      cuenta.className = 'badge tabular ' + (n > 0 ? 'badge-activo' : 'badge-neutro');
+      boton.disabled = n === 0;
+      btnLimpiar.disabled = n === 0;
+      boton.textContent = n > 1 ? 'Generar ' + n + ' libros de asistencia' : 'Generar libro de asistencia';
+
+      if (n === 0) {
+        selBox.className = 'sel-status';
+        selBox.textContent = 'Hacé clic en uno o varios docentes de la lista de la izquierda para habilitar el botón.';
+      } else {
+        selBox.className = 'sel-status ready';
+        var muestra = elegidos.slice(0, 3).join(' · ') + (n > 3 ? ' y ' + (n - 3) + ' más' : '');
+        selBox.innerHTML = '<strong>Listo: ' + n + (n === 1 ? ' docente elegido' : ' docentes elegidos') + '</strong>'
+          + '<div class="text-11 text-muted" style="margin-top:3px;overflow:hidden;text-overflow:ellipsis">' + muestra.replace(/</g, '&lt;') + '</div>';
+      }
+
+      var vis = filas.filter(visible);
+      var visChecked = vis.filter(function (f) { return f.querySelector('input[type=checkbox]').checked; });
+      todos.checked = vis.length > 0 && visChecked.length === vis.length;
+      todos.indeterminate = visChecked.length > 0 && visChecked.length < vis.length;
+    }
+
+    filas.forEach(function (f, i) {
+      f.addEventListener('click', function (e) {
+        if (e.target.tagName === 'A' || e.target.tagName === 'INPUT') return;
+        marcas[i].checked = !marcas[i].checked;
+        actualizar();
+      });
     });
-  });
-  todos.addEventListener('change', function () {
-    filas.forEach(function (f, i) { if (visible(f)) marcas[i].checked = todos.checked; });
+
+    filtro.addEventListener('input', function () {
+      var q = norm(filtro.value).trim().split(/\s+/);
+      filas.forEach(function (f) {
+        var t = norm(f.textContent);
+        f.style.display = q.every(function (p) { return t.indexOf(p) >= 0; }) ? '' : 'none';
+      });
+      actualizar();
+    });
+
+    todos.addEventListener('change', function () {
+      filas.forEach(function (f, i) { if (visible(f)) marcas[i].checked = todos.checked; });
+      actualizar();
+    });
+
+    btnLimpiar.addEventListener('click', function () {
+      marcas.forEach(function (m) { m.checked = false; });
+      actualizar();
+    });
+
+    marcas.forEach(function (m) { m.addEventListener('change', actualizar); });
+    document.getElementById('libros').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.target === filtro || e.target.id === 'feriados-libro')) e.preventDefault();
+    });
+
+    var btnFer = document.getElementById('btn-traer-feriados');
+    var inpFer = document.getElementById('feriados-libro');
+    var estFer = document.getElementById('estado-feriados');
+    var chkEsc = document.getElementById('chk-escolares');
+    var chkEne = document.getElementById('chk-enero');
+    if (btnFer && inpFer) {
+      btnFer.addEventListener('click', function () {
+        btnFer.disabled = true;
+        estFer.textContent = 'Consultando feriados de {{ anio }} en ArgentinaDatos…';
+        var q = '?escolares=' + (chkEsc && chkEsc.checked ? '1' : '0') + '&omitir_enero=' + (chkEne && chkEne.checked ? '1' : '0');
+        fetch('{{ url_for("api_feriados", anio=anio) }}' + q)
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.ok) {
+              estFer.textContent = data.error || 'No se pudieron traer los feriados.';
+            } else {
+              inpFer.value = data.texto || '';
+              estFer.textContent = 'Listo: se cargaron ' + data.cantidad + ' feriados de {{ anio }} (podés agregar o quitar fechas a mano).';
+            }
+          })
+          .catch(function () {
+            estFer.textContent = 'Sin conexión con ArgentinaDatos: podés escribir las fechas a mano (DD/MM) o dejarlo vacío.';
+          })
+          .finally(function () { btnFer.disabled = false; });
+      });
+    }
     actualizar();
-  });
-  marcas.forEach(function (m) { m.addEventListener('change', actualizar); });
-  document.getElementById('libros').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && e.target === filtro) e.preventDefault();   // Enter en el filtro no envía
-  });
-  actualizar();
-})();
-</script>
-{% else %}
-<div class="tarjeta"><div class="vacio">No hay docentes en actividad en {{ anio }}.</div></div>
-{% endif %}
+  })();
+  </script>
+  {% else %}
+  <div class="surface-card"><div class="empty-state">No hay docentes registrados en actividad durante {{ anio }}.</div></div>
+  {% endif %}
+</div>
 {% endblock %}
