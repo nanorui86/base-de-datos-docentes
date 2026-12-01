@@ -11,6 +11,7 @@ import sqlite3
 import tempfile
 import threading
 from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import markdown
 from docx import Document
@@ -65,6 +66,58 @@ def _celda(valor):
     if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@"):
         return "'" + valor
     return valor
+
+
+ALERTAS_ETIQUETAS = {
+    "sin_dni": "Sin DNI",
+    "pendiente": "Fecha pendiente",
+    "sin_escuela": "Sin escuela",
+}
+ESTADOS_FILTRO_ETIQUETAS = {
+    "todos": "Todos",
+    "activo": "Activos",
+    "jubilado": "Jubilados",
+    "licencia": "En licencia",
+    "baja": "Bajas",
+    "fallecido": "Fallecidos",
+}
+
+
+def _url_volver_segura(raw: str | None) -> str:
+    """Valida que `volver` sea una ruta local segura (empieza con '/' y nunca '//')."""
+    if not raw:
+        return ""
+    raw = raw.strip()
+    if not raw.startswith("/") or raw.startswith("//") or "\\" in raw:
+        return ""
+    if any(c in raw for c in ("\r", "\n")):
+        return ""
+    p = urlsplit(raw)
+    if p.scheme or p.netloc or not p.path.startswith("/"):
+        return ""
+    return raw
+
+
+def _etiqueta_volver(volver: str) -> str:
+    """Texto corto y amigable para mostrar el filtro al que vuelve el botón de la ficha."""
+    if not volver:
+        return ""
+    p = urlsplit(volver)
+    if p.path != "/" or not p.query:
+        return ""
+    qs = parse_qs(p.query)
+    partes = []
+    alerta = (qs.get("alerta") or [""])[0]
+    estado = (qs.get("estado") or [""])[0]
+    q = (qs.get("q") or [""])[0].strip()
+    if alerta in ALERTAS_ETIQUETAS:
+        partes.append(ALERTAS_ETIQUETAS[alerta])
+    elif estado in ESTADOS_FILTRO_ETIQUETAS:
+        partes.append(ESTADOS_FILTRO_ETIQUETAS[estado])
+    if q:
+        q_corto = q if len(q) <= 22 else q[:21] + "…"
+        partes.append(f"«{q_corto}»")
+    return " · ".join(partes)
 
 
 def crear_app(ruta_db: str, config: dict) -> Flask:
@@ -182,11 +235,22 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             "sin_escuela": sum(1 for r in todos_base if not r["institucion_id"]),
         }
         nombres = {i["id"]: i["escuela"] for i in instituciones.listar(con())}
+        params_volver = {k: v for k, v in (("q", q), ("estado", estado), ("alerta", alerta)) if v}
+        url_volver = ("/?" + urlencode(params_volver)) if params_volver else ""
         plantilla = "_resultado_docentes.html" if request.args.get("parcial") else "lista.html"
         return render_template(plantilla, filas=filas, q=q, estado=estado, alerta=alerta,
                                nombres=nombres, pendientes=pendientes, kpi=kpi,
                                cuentas=cuentas, en_actividad=en_actividad,
-                               total=sum(cuentas.values()))
+                               total=sum(cuentas.values()), url_volver=url_volver)
+
+    def _leer_volver() -> str:
+        raw = request.form.get("volver") if request.method == "POST" else None
+        if not raw:
+            raw = request.args.get("volver")
+        return _url_volver_segura(raw)
+
+    def _url_docente(docente_id: int, volver: str = "") -> str:
+        return url_for("docente", id=docente_id, volver=volver) if volver else url_for("docente", id=docente_id)
 
     def _extras(docente_id=None):
         filas = con().execute(
@@ -220,6 +284,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.route("/docente/nuevo", methods=["GET", "POST"])
     def docente_nuevo():
+        volver = _leer_volver()
         datos = _form_docente() if request.method == "POST" else {}
         if request.method == "POST":
             try:
@@ -228,11 +293,13 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                                        datos["dni"], **d)
                 _guardar_extras(nuevo)
                 flash("Docente guardado.", "ok")
-                return redirect(url_for("docente", id=nuevo))
+                return redirect(_url_docente(nuevo, volver))
             except ValueError as e:
                 flash(str(e), "error")
         return render_template("docente.html", d=datos, nuevo=True, extras=_extras(),
-                               periodos=[])
+                               periodos=[], duplicados=set(), ultimo_periodo=None,
+                               volver=volver, href_volver=volver or url_for("lista"),
+                               etiqueta_volver=_etiqueta_volver(volver))
 
     @app.route("/docente/<int:id>", methods=["GET", "POST"])
     def docente(id):
@@ -240,21 +307,32 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             actual = docentes.obtener(con(), id)
         except KeyError:
             abort(404)
+        volver = _leer_volver()
         if request.method == "POST":
             datos = _form_docente()
             try:
                 docentes.actualizar(con(), id, **datos)
                 _guardar_extras(id)
                 flash("Cambios guardados.", "ok")
-                return redirect(url_for("docente", id=id))
+                if request.form.get("accion") == "guardar_y_volver":
+                    return redirect(volver or url_for("lista"))
+                return redirect(_url_docente(id, volver))
             except ValueError as e:
                 flash(str(e), "error")
                 actual = {**dict(actual), **datos}
         periodos = con().execute(
-            "SELECT * FROM periodo WHERE docente_id = ? ORDER BY COALESCE(desde, '')",
+            "SELECT * FROM periodo WHERE docente_id = ? ORDER BY COALESCE(desde, ''), id",
             (id,)).fetchall()
+        duplicados = docentes.detectar_duplicados_periodos(periodos)
+        ultimo_periodo = con().execute(
+            "SELECT * FROM periodo WHERE docente_id = ? "
+            "ORDER BY (hasta IS NULL AND hasta_desconocida = 0) DESC, id DESC LIMIT 1",
+            (id,)).fetchone()
         return render_template("docente.html", d=actual, nuevo=False, id=id,
                                extras=_extras(id), periodos=periodos,
+                               duplicados=duplicados, ultimo_periodo=ultimo_periodo,
+                               volver=volver, href_volver=volver or url_for("lista"),
+                               etiqueta_volver=_etiqueta_volver(volver),
                                horas_docente=ph.del_docente(con(), id),
                                firmas=_firmas(), plantillas=_plantillas_para("laboral"),
                                plantilla_predeterminada=_predeterminada_para("laboral"),
@@ -263,6 +341,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.post("/docente/<int:id>/estado")
     def docente_estado(id):
+        volver = _leer_volver()
         try:
             est = request.form.get("estado", "")
             en_listas = (bool(request.form.get("en_listas"))
@@ -284,10 +363,23 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                       "(aviso amarillo). Sigue figurando en las listas.", "ok")
         except (ValueError, KeyError) as e:
             flash(str(e), "error")
-        return redirect(url_for("docente", id=id))
+        return redirect(_url_docente(id, volver))
+
+    @app.post("/docente/<int:id>/periodo/<int:pid>/eliminar")
+    def docente_periodo_eliminar(id, pid):
+        volver = _leer_volver()
+        try:
+            docentes.eliminar_periodo(con(), id, pid)
+            flash("Período quitado del historial.", "ok")
+        except KeyError:
+            abort(404)
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(_url_docente(id, volver))
 
     @app.post("/docente/<int:id>/en-listas")
     def docente_en_listas(id):
+        volver = _leer_volver()
         try:
             d = docentes.obtener(con(), id)
         except KeyError:
@@ -298,10 +390,11 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             flash(f"{d['apellido']}, {d['nombre']} vuelve a figurar en las listas del año.", "ok")
         else:
             flash(f"{d['apellido']}, {d['nombre']} quedó excluido de las listas del año vigente.", "ok")
-        return redirect(url_for("docente", id=id))
+        return redirect(_url_docente(id, volver))
 
     @app.post("/docente/<int:id>/fecha")
     def docente_fecha(id):
+        volver = _leer_volver()
         try:
             docentes.completar_fecha(con(), id, request.form.get("fecha", ""))
             flash("Fecha cargada. El historial quedó completo.", "ok")
@@ -309,7 +402,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(404)
         except ValueError as e:
             flash(str(e), "error")
-        return redirect(url_for("docente", id=id))
+        return redirect(_url_docente(id, volver))
 
     # ---------- Listas por año ----------
     def _opciones_anio():
@@ -415,6 +508,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.post("/docente/<int:id>/libro")
     def docente_libro(id):
+        volver = _leer_volver()
         try:
             docentes.obtener(con(), id)
         except KeyError:
@@ -422,10 +516,11 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         anio_txt = request.form.get("anio", str(datetime.date.today().year))
         if not (anio_txt.isdigit() and 1990 <= int(anio_txt) <= 2100):
             abort(400, "Ese año no es válido.")
-        return _libros(int(anio_txt), [id], url_for("docente", id=id))
+        return _libros(int(anio_txt), [id], _url_docente(id, volver))
 
     @app.post("/docente/<int:id>/constancia")
     def docente_constancia(id):
+        volver = _leer_volver()
         try:
             d = docentes.obtener(con(), id)
         except KeyError:
@@ -433,7 +528,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         texto_lab = request.form.get("texto_laboral", "").strip()
         if not texto_lab:
             flash("Escribí el detalle laboral o motivo de la constancia.", "error")
-            return redirect(url_for("docente", id=id))
+            return redirect(_url_docente(id, volver))
         destinatario = request.form.get("destinatario", "").strip() or "quien corresponda"
         localidad = request.form.get("localidad", "").strip() or "Villa Ballester"
         pie_firma = request.form.get("pie_firma", "").strip() or "Dirección de Educación Secundaria"
@@ -472,7 +567,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 ruta_firma, formato=formato, combinado=True, nombre_combinado=nombre_doc,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado),
-            url_for("docente", id=id))
+            _url_docente(id, volver))
 
     @app.get("/trabajo/<int:id>")
     def trabajo(id):

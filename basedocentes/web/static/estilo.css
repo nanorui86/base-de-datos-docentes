@@ -392,6 +392,17 @@ main.app-main {
   color: var(--primary);
   font-weight: 600;
 }
+.chip.chip-limpiar {
+  border-style: dashed;
+  color: var(--muted-foreground);
+  background: transparent;
+}
+.chip.chip-limpiar:hover {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 8%, var(--card));
+}
 
 /* ==================== BADGES SEMÁNTICAS ==================== */
 .badge, .insignia {
@@ -990,15 +1001,62 @@ details.collapsible-card .collapsible-body { padding: 16px 18px; }
 }
 
 /* ==================== HISTORIAL PERÍODOS Y FIRMAS ==================== */
+.periodo-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
 .periodo-item {
   padding: 9px 11px;
   border-radius: 8px;
   border: 1px solid var(--border);
+  background: var(--background);
   font-size: 12px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+.periodo-item.es-duplicado {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+  background: color-mix(in srgb, var(--warning) 10%, var(--card));
+}
+.periodo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.periodo-quitar-form { margin: 0; display: inline-flex; }
+.btn-quitar-periodo {
+  border: 1px solid color-mix(in srgb, var(--error) 35%, var(--border));
+  background: transparent;
+  color: var(--error);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.4;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn-quitar-periodo:hover {
+  background: color-mix(in srgb, var(--error) 12%, var(--card));
+  border-color: var(--error);
+}
+.estado-vigente-resumen {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  line-height: 1.4;
 }
 .firma-thumb {
   height: 40px; width: 72px; object-fit: contain; background: #fff;

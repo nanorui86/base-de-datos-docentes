@@ -7,7 +7,7 @@
       <h1 class="page-title">Docentes</h1>
       <p class="page-sub">Registro histórico completo. Nadie se borra nunca: solo cambia de estado.</p>
     </div>
-    <a class="btn btn-primary" href="{{ url_for('docente_nuevo') }}">
+    <a class="btn btn-primary" id="btn-nuevo-docente" href="{{ url_for('docente_nuevo', volver=url_volver) if url_volver else url_for('docente_nuevo') }}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       Nuevo docente
     </a>
@@ -55,14 +55,44 @@
 (function () {
   var form = document.getElementById('buscador'), caja = form.q, estado = form.estado, alerta = form.alerta;
   var destino = document.getElementById('resultado'), espera = null, ultimo = 0;
+  var btnNuevo = document.getElementById('btn-nuevo-docente');
+  var urlNuevoBase = '{{ url_for("docente_nuevo") }}';
+  var urlListaBase = '{{ url_for("lista") }}';
+
+  function actualizarKpis() {
+    document.querySelectorAll('[data-alerta-kpi]').forEach(function (card) {
+      card.classList.toggle('active-kpi', alerta.value === card.dataset.alertaKpi);
+    });
+    document.querySelectorAll('[data-estado-kpi]').forEach(function (card) {
+      var k = card.dataset.estadoKpi;
+      var activo = k ? (estado.value === k && !alerta.value) : (!estado.value && !alerta.value);
+      card.classList.toggle('active-kpi', activo);
+    });
+  }
+
+  function construirParams() {
+    var p = new URLSearchParams();
+    if (caja.value) p.set('q', caja.value);
+    if (estado.value) p.set('estado', estado.value);
+    if (alerta.value) p.set('alerta', alerta.value);
+    return p;
+  }
+
   function buscar() {
-    var n = ++ultimo, pars = new URLSearchParams({q: caja.value, estado: estado.value, alerta: alerta.value});
-    fetch('{{ url_for("lista") }}?parcial=1&' + pars)
+    var n = ++ultimo, pars = construirParams();
+    var qs = pars.toString();
+    var fetchUrl = urlListaBase + '?parcial=1' + (qs ? '&' + qs : '');
+    actualizarKpis();
+    fetch(fetchUrl)
       .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
       .then(function (html) {
         if (n !== ultimo) return;
         destino.innerHTML = html;
-        history.replaceState(null, '', '?' + pars);
+        var nuevaUrl = qs ? (urlListaBase + '?' + qs) : urlListaBase;
+        history.replaceState(null, '', nuevaUrl);
+        if (btnNuevo) {
+          btnNuevo.href = qs ? (urlNuevoBase + '?volver=' + encodeURIComponent(nuevaUrl)) : urlNuevoBase;
+        }
       })
       .catch(function () { form.submit(); });
   }
@@ -72,7 +102,11 @@
     var chip = e.target.closest('a.chip');
     if (!chip) return;
     e.preventDefault();
-    if (chip.dataset.alerta !== undefined) {
+    if (chip.dataset.limpiar !== undefined) {
+      caja.value = '';
+      estado.value = '';
+      alerta.value = '';
+    } else if (chip.dataset.alerta !== undefined) {
       alerta.value = (alerta.value === chip.dataset.alerta) ? '' : chip.dataset.alerta;
       estado.value = '';
     } else {

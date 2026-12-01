@@ -6,12 +6,21 @@ from .db import sin_tildes
 
 
 def agregar_periodo(con, docente_id: int, desde: str | None,
-                    hasta: str | None) -> None:
-    """Suma un período de actividad (por ejemplo, de una lista vieja)."""
+                    hasta: str | None) -> bool:
+    """Suma un período de actividad (por ejemplo, de una lista vieja), evitando duplicados."""
+    existe = con.execute(
+        "SELECT 1 FROM periodo WHERE docente_id = ? AND estado = 'activo' "
+        "AND COALESCE(desde, '') = COALESCE(?, '') "
+        "AND COALESCE(hasta, '') = COALESCE(?, '') "
+        "AND hasta_desconocida = 0 LIMIT 1",
+        (docente_id, desde, hasta)).fetchone()
+    if existe:
+        return False
     con.execute(
         "INSERT INTO periodo (docente_id, desde, hasta, estado) "
         "VALUES (?, ?, ?, 'activo')", (docente_id, desde, hasta))
     con.commit()
+    return True
 
 
 def activos_en(con, anio: int, excluir_bajas: bool = False,

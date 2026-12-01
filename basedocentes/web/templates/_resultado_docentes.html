@@ -9,6 +9,7 @@
   {% if kpi.sin_dni %}<a class="chip {{ 'on' if alerta == 'sin_dni' }}" href="{{ url_for('lista', q=q, alerta='sin_dni') }}" data-alerta="sin_dni">Sin DNI ({{ kpi.sin_dni }})</a>{% endif %}
   {% if kpi.pendientes %}<a class="chip {{ 'on' if alerta == 'pendiente' }}" href="{{ url_for('lista', q=q, alerta='pendiente') }}" data-alerta="pendiente">Fecha pendiente ({{ kpi.pendientes }})</a>{% endif %}
   {% if kpi.sin_escuela %}<a class="chip {{ 'on' if alerta == 'sin_escuela' }}" href="{{ url_for('lista', q=q, alerta='sin_escuela') }}" data-alerta="sin_escuela">Sin escuela ({{ kpi.sin_escuela }})</a>{% endif %}
+  {% if q or estado or alerta %}<a class="chip chip-limpiar" href="{{ url_for('lista') }}" data-limpiar="1" title="Volver a ver todos los docentes en actividad sin filtros">✕ Quitar filtro</a>{% endif %}
 </div>
 {% if q and not estado and not alerta and (cuentas['baja'] or cuentas['fallecido']) %}
 <div class="banner banner-info text-xs" style="margin-bottom:10px;padding:8px 12px">
@@ -33,7 +34,7 @@
     {% for f in filas %}
       <tr>
         <td>
-          <a href="{{ url_for('docente', id=f['id']) }}" class="doc-link">{{ f['apellido'] }}, {{ f['nombre'] }}</a>
+          <a href="{{ url_for('docente', id=f['id'], volver=url_volver) if url_volver else url_for('docente', id=f['id']) }}" class="doc-link">{{ f['apellido'] }}, {{ f['nombre'] }}</a>
           {% if f['email'] %}<div class="text-xs text-muted">{{ f['email'] }}</div>{% endif %}
         </td>
         <td class="tabular" style="white-space:nowrap">
