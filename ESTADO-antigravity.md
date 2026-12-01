@@ -84,3 +84,15 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
 - **Etiquetas y acciones dinámicas por año:** todos los títulos, ayudas (`no pasan a AAAA+1`), acciones de recarga, alta, vinculación y filas sin ficha reflejan el año activo y operan aislados por año.
 - **Correcciones backend:** validación explícita en español al enviar «Agregar» o «Vincular» sin elegir docente (evitando error crudo de conversión a entero), cierre limpio del workbook en `importar_xlsx`, y manejo seguro al importar sobre un `hs_anio` vacío existente.
 - **Pruebas:** ampliada la suite `tests/test_horas_web.py` cubriendo años anteriores, año vigente, año futuro, navegación, validaciones y recuadros dinámicos.
+
+## 2026-12-01 — Nueva sección «Constancias generales»
+- **Nueva pantalla `/constancias-generales`** (menú lateral *Gestión diaria* → *Constancias generales*, debajo de *Jornadas y constancias*) para emitir constancias a familias, padres, visitas o reuniones sin tocar la tabla de docentes:
+  - Diseño en 2 columnas (formulario a la izquierda y **vista previa en vivo** en hoja A4 a la derecha), respetando la paleta cálida/índigo y los temas Cálido / Sistema / Oscuro.
+  - Campos: Tratamiento, Nombre y apellido (obligatorio), DNI (opcional con puntos automáticos), desplegable opcional *Referencia a alumno/a* (vínculo, alumno/a y curso/orientación), motivos rápidos de 1 clic + texto editable, Fecha (fecha automática en letras), Localidad (`Villa Ballester`), Ante quién (`quien corresponda`), Modelo, Formato (`Solo Word`, `Solo PDF`, `Word y PDF`), Firma/sello y Pie de firma opcionales.
+  - **Plantilla oficial `plantillas/constancia_general.docx`** con encabezado institucional de mayor nitidez y pie oficial Hölters (actualizado también en `plantillas/constancia_laboral.docx`), e integración completa en *Plantillas y firmas* (`PRESET_GENERAL`, personalización y selección predeterminada independiente para uso `general`).
+  - **Guardado sin pisar archivos** en `Documentos\Constancias AAAA\Generales\` (sufijos `(2)`, `(3)`…) con enlace clicable para abrir la carpeta.
+  - **Historial propio en tabla aparte (`constancia_general`)** en `basedocentes/db.py` (tanto en `ESQUEMA` como en `_actualizar_esquema()` para 100% compatibilidad hacia atrás), con buscador instantáneo y botón **«Reutilizar datos»** de 1 clic.
+- **Pruebas:** nueva suite `tests/test_constancias_generales.py` (con datos ficticios) + recompilación de `dist\BaseDocentes.exe`.
+
+## Directiva operativa para agentes (Gugel / Orca / Antigravity)
+- Ver [`AGENTS.md`](AGENTS.md): **siempre** correr las pruebas con `.venv\Scripts\python -m pytest` y **recompilar `dist\BaseDocentes.exe`** con `.venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec` tras cada cambio de código, HTML o CSS, para que el usuario pueda probar inmediatamente el ejecutable actualizado.

@@ -44,6 +44,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg>
           <span>Jornadas y constancias</span>
         </a>
+        <a href="{{ url_for('constancias_generales_vista') }}" class="nav-item {{ 'active' if endpoint == 'constancias_generales_vista' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          <span>Constancias generales</span>
+        </a>
         <a href="{{ url_for('horas_inicio') }}" class="nav-item {{ 'active' if endpoint in ('horas_inicio', 'horas_anio') }}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           <span>Horas planta</span>
@@ -102,12 +106,12 @@
         <button type="button" data-tema="oscuro">Oscuro</button>
       </div>
     </div>
-    <button type="submit" class="btn btn-sm w-full">Cerrar la app</button>
+    <button type="submit" class="btn btn-sm w-full" title="Cierra la app en el acto (también se cierra sola al cerrar la pestaña o el navegador)">Cerrar la app</button>
     <div class="sidebar-status">
       <span><span class="dot-ok"></span>Guardado automático</span>
       <span class="tabular" style="font-weight:600">{{ total_fichas() }} fichas</span>
     </div>
-    <div class="sidebar-meta">Nadie se borra · Respaldos automáticos</div>
+    <div class="sidebar-meta">Se cierra sola al cerrar el navegador</div>
   </form>
 </aside>
 
@@ -155,6 +159,33 @@
       if (!r.ok) alert('No se pudo abrir la carpeta. Si es una carpeta de red, revisá que esté conectada.');
     });
   });
+
+  // Latido automático por pestaña: al cerrar todas las pestañas o el navegador la app se apaga sola
+  try {
+    var tabId = sessionStorage.getItem('bd-tab-id');
+    if (!tabId) {
+      tabId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      sessionStorage.setItem('bd-tab-id', tabId);
+    }
+    var urlPulso = '{{ url_for("pulso") }}', urlSalida = '{{ url_for("pulso_salida") }}';
+    function enviarPulso() {
+      var fd = new FormData();
+      fd.append('csrf', token);
+      fd.append('tab', tabId);
+      fetch(urlPulso, {method: 'POST', body: fd, keepalive: true}).catch(function () {});
+    }
+    enviarPulso();
+    setInterval(enviarPulso, 10000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') enviarPulso();
+    });
+    window.addEventListener('pagehide', function () {
+      var fd = new FormData();
+      fd.append('csrf', token);
+      fd.append('tab', tabId);
+      if (navigator.sendBeacon) navigator.sendBeacon(urlSalida, fd);
+    });
+  } catch (_e) {}
   var seg = document.getElementById('tema-seg');
   if (seg) {
     function aplicarTema(m) {

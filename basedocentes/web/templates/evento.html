@@ -154,8 +154,8 @@
         <div>
           <label for="plantilla">Modelo de constancia</label>
           <select id="plantilla" name="plantilla">
-            <option value="">Constancia de jornada (PNFP oficial)</option>
-            {% for p in plantillas %}<option value="{{ p['id'] }}">{{ p['nombre'] }}</option>{% endfor %}
+            <option value="" {{ 'selected' if not plantilla_predeterminada }}>Constancia de jornada (PNFP oficial)</option>
+            {% for p in plantillas %}<option value="{{ p['id'] }}" {{ 'selected' if plantilla_predeterminada == p['id'] }}>{{ p['nombre'] }}{{ ' (en uso por defecto)' if plantilla_predeterminada == p['id'] }}</option>{% endfor %}
           </select>
         </div>
         <div>

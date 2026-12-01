@@ -332,12 +332,37 @@ def test_web_editor_plantillas_in_situ(tmp_path):
     assert cli.get("/plantillas/membrete/pnfp_header").status_code == 200
 
     pag = cli.get("/plantillas").get_data(as_text=True)
+    assert "in situ" not in pag.lower()
+    assert 'id="chk-resaltar-vars"' in pag
+    assert 'id="btn-deshacer-cuerpo"' in pag
+    assert 'accept=".doc,.docx"' in pag
+    assert 'id="prev-docente"' in pag and "RUIZ, Sofía" in pag
     csrf = re.search(r'name="csrf" value="([^"]+)"', pag).group(1)
 
-    # 1. Crear modelo in situ
+    # 0. Traer un Word existente al editor para dejarlo editable
+    doc_ej = Document()
+    doc_ej.add_paragraph("CONSTANCIA DE REUNIÓN")
+    doc_ej.add_paragraph("Se deja constancia que la docente asistió a la reunión.")
+    buf_imp = tmp_path / "reunion.docx"
+    doc_ej.save(str(buf_imp))
+    with open(buf_imp, "rb") as fh:
+        r_imp = cli.post("/plantillas", data={
+            "csrf": csrf,
+            "nombre": "Reunión escolar",
+            "abrir_en_editor": "1",
+            "archivo": (fh, "reunion.docx"),
+        }, content_type="multipart/form-data", follow_redirects=True)
+    assert r_imp.status_code == 200
+    imp_html = r_imp.get_data(as_text=True)
+    assert "CONSTANCIA DE REUNIÓN" in imp_html
+    assert "asistió a la reunión." in imp_html
+
+    # 1. Crear modelo y marcarlo por defecto para Jornadas
     r_new = cli.post("/plantillas/editor", data={
         "csrf": csrf,
         "nombre": "Constancia de Taller",
+        "uso": "jornada",
+        "usar_por_defecto": "1",
         "titulo": "CERTIFICADO DE TALLER",
         "membrete": "holters",
         "cuerpo": "Certificamos que {{ tratamiento_art }} {{ nombre_completo }} (DNI {{ dni }}) asistió al taller {{ jornada }}.",
@@ -351,13 +376,24 @@ def test_web_editor_plantillas_in_situ(tmp_path):
     con2.close()
     assert p is not None
 
-    # 2. Editar el modelo in situ y verificar que actualiza el .docx
+    # En la pantalla de Jornada aparece preseleccionado automáticamente
+    ev_html = cli.get(f"/evento/{ev}").get_data(as_text=True)
+    assert f'value="{p["id"]}" selected' in ev_html
+
+    # Restablecer el modelo oficial original para Jornadas
+    r_rst = cli.post("/plantillas/base/predeterminar", data={"csrf": csrf, "uso": "jornada"}, follow_redirects=True)
+    assert r_rst.status_code == 200
+    ev_html2 = cli.get(f"/evento/{ev}").get_data(as_text=True)
+    assert f'value="{p["id"]}" selected' not in ev_html2
+
+    # 2. Editar el modelo y verificar que actualiza el .docx
     pag_ed = cli.get(f"/plantillas?editar={p['id']}").get_data(as_text=True)
     assert "Editando: Constancia de Taller" in pag_ed
     r_upd = cli.post("/plantillas/editor", data={
         "csrf": csrf,
         "id": str(p["id"]),
         "nombre": "Constancia de Taller v2",
+        "uso": "jornada",
         "titulo": "CERTIFICADO ACTUALIZADO",
         "membrete": "texto",
         "membrete_l1": "{{ escuela }}",
@@ -386,3 +422,163 @@ def test_web_editor_plantillas_in_situ(tmp_path):
     assert r_del.status_code == 200
     assert "eliminada" in r_del.get_data(as_text=True)
     assert cli.get(f"/plantillas/{p['id']}/bajar").status_code == 404
+
+
+def test_migracion_licencia_bajas_ocultas_y_docx_firma(tmp_path):
+    import sqlite3
+
+    # 1. Simular una base vieja con CHECK de solo 3 estados y filas relacionadas por FK
+    ruta_db = str(tmp_path / "vieja.db")
+    c_old = sqlite3.connect(ruta_db)
+    c_old.executescript("""
+        CREATE TABLE institucion (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, escuela TEXT DEFAULT '',
+            cue TEXT DEFAULT '', diegep TEXT DEFAULT '', distrito TEXT DEFAULT '',
+            representante_legal TEXT DEFAULT '', nivel TEXT DEFAULT '', region TEXT DEFAULT ''
+        );
+        INSERT INTO institucion (id, escuela) VALUES (1, 'Escuela Test');
+        CREATE TABLE docente (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, apellido TEXT NOT NULL, nombre TEXT NOT NULL,
+            tratamiento TEXT DEFAULT '', dni TEXT UNIQUE, cohorte TEXT DEFAULT '',
+            email TEXT DEFAULT '', telefono TEXT DEFAULT '', telefono2 TEXT DEFAULT '',
+            fecha_nacimiento TEXT, cargo TEXT DEFAULT '', turno TEXT DEFAULT '',
+            estado TEXT NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo','baja','jubilado')),
+            fecha_ingreso TEXT, fecha_baja TEXT, observaciones TEXT DEFAULT '',
+            busqueda TEXT NOT NULL DEFAULT '', institucion_id INTEGER REFERENCES institucion(id)
+        );
+        CREATE TABLE periodo (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            docente_id INTEGER NOT NULL REFERENCES docente(id),
+            desde TEXT, hasta TEXT, estado TEXT NOT NULL,
+            motivo TEXT DEFAULT '', hasta_desconocida INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO docente (id, apellido, nombre, dni, estado, fecha_ingreso, busqueda, institucion_id)
+            VALUES (1, 'Pérez', 'Ana', '20111222', 'activo', '2020-03-01', 'perez ana 20111222', 1);
+        INSERT INTO periodo (docente_id, desde, estado) VALUES (1, '2020-03-01', 'activo');
+    """)
+    c_old.commit()
+    c_old.close()
+
+    # Al abrir con db.conectar(), se migra sin perder datos ni romper FKs
+    con = db.conectar(ruta_db)
+    assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+    d2 = docentes.crear(con, "Gómez", "Luis", "25333444", fecha_ingreso="2020-03-01")
+    d3 = docentes.crear(con, "López", "Carla", "28555666", fecha_ingreso="2020-03-01")
+    docentes.cambiar_estado(con, 1, "licencia", "2026-04-01", "Licencia médica")
+    docentes.cambiar_estado(con, d2, "baja", "2026-03-15", "Renuncia")
+    assert docentes.obtener(con, 1)["estado"] == "licencia"
+    assert docentes.obtener(con, d2)["estado"] == "baja"
+    con.close()
+
+    cfg = {
+        "salida": str(tmp_path / "Documentos"),
+        "respaldos": str(tmp_path / "respaldos"),
+        "plantillas": str(tmp_path / "plantillas"),
+        "listas": str(tmp_path / "listas"),
+        "carpeta_firmas": "",
+    }
+    app = crear_app(ruta_db, cfg)
+    app.config["TESTING"] = True
+    cli = app.test_client()
+
+    # 2. En Docentes (/), bajas quedan ocultas por defecto pero visibles en Bajas y Todos
+    home = cli.get("/").get_data(as_text=True)
+    assert "Pérez, Ana" in home and "En licencia" in home
+    assert "López, Carla" in home
+    assert "Gómez, Luis" not in home
+    assert "Gómez, Luis" in cli.get("/?estado=baja").get_data(as_text=True)
+    assert "Gómez, Luis" in cli.get("/?estado=todos").get_data(as_text=True)
+    assert "Pérez, Ana" in cli.get("/?estado=licencia").get_data(as_text=True)
+
+    # 3. En Lista 2026 vigente, las bajas NO aparecen y las licencias SÍ aparecen
+    anio_actual = datetime.date.today().year
+    pag_anio = cli.get(f"/anio/{anio_actual}").get_data(as_text=True)
+    assert "Pérez, Ana" in pag_anio and "En licencia" in pag_anio
+    assert "López, Carla" in pag_anio
+    assert "Gómez, Luis" not in pag_anio
+
+    # En año anterior (histórico), quien trabajó ese año sigue figurando
+    pag_prev = cli.get(f"/anio/{anio_actual - 1}").get_data(as_text=True)
+    assert "Gómez, Luis" in pag_prev
+
+    # 4. En el .docx oficial, el docente en licencia tiene "LICENCIA" en lugar de puntos de firma
+    r_doc = cli.get(f"/anio/{anio_actual}.docx")
+    assert r_doc.status_code == 200
+    p_doc = tmp_path / "lista_lic.docx"
+    p_doc.write_bytes(r_doc.data)
+    doc = Document(str(p_doc))
+    filas_tbl = {row.cells[0].text.strip(): row.cells[1].text.strip() for row in doc.tables[1].rows}
+    assert "GÓMEZ, Luis" not in filas_tbl
+    assert filas_tbl["PÉREZ, Ana"] == "LICENCIA"
+    assert filas_tbl["LÓPEZ, Carla"].startswith("....")
+
+    # 5. En el .docx tabla con DNI, también aparece "LICENCIA" en la columna Firma
+    r_tb = cli.get(f"/anio/{anio_actual}-tabla.docx")
+    p_tb = tmp_path / "lista_tb.docx"
+    p_tb.write_bytes(r_tb.data)
+    doc_tb = Document(str(p_tb))
+    firmas_tb = {row.cells[0].text.strip(): row.cells[3].text.strip() for row in doc_tb.tables[0].rows[1:]}
+    assert "Gómez, Luis" not in firmas_tb
+    assert firmas_tb["Pérez, Ana"] == "LICENCIA"
+    assert firmas_tb["López, Carla"] == ""
+
+
+def test_fallecido_y_controles_jubilado_licencia_en_listas(tmp_path):
+    ruta_db = str(tmp_path / "docentes.db")
+    con = db.conectar(ruta_db)
+    d_act = docentes.crear(con, "Acosta", "Ana", "20111222", fecha_ingreso="2018-03-01")
+    d_jub = docentes.crear(con, "Bustos", "Mario", "21222333", fecha_ingreso="2010-03-01")
+    d_lic = docentes.crear(con, "Castro", "Laura", "28333444", fecha_ingreso="2019-03-01")
+    d_fal = docentes.crear(con, "Díaz", "Jorge", "18444555", fecha_ingreso="2012-03-01")
+    docentes.cambiar_estado(con, d_jub, "jubilado", "2024-05-01", "Jubilación", en_listas=True)
+    docentes.cambiar_estado(con, d_lic, "licencia", "2026-03-01", "Licencia larga", en_listas=True)
+    docentes.cambiar_estado(con, d_fal, "fallecido", "2026-02-10", "")
+    con.close()
+
+    cfg = {
+        "salida": str(tmp_path / "Documentos"),
+        "respaldos": str(tmp_path / "respaldos"),
+        "plantillas": str(tmp_path / "plantillas"),
+        "listas": str(tmp_path / "listas"),
+        "carpeta_firmas": "",
+    }
+    app = crear_app(ruta_db, cfg)
+    app.config["TESTING"] = True
+    cli = app.test_client()
+
+    anio_actual = datetime.date.today().year
+    home = cli.get("/").get_data(as_text=True)
+    csrf = re.search(r'name="csrf" content="([^"]+)"', home).group(1)
+
+    # Fallecido oculto en En actividad, visible en Fallecidos y Todos; su ficha no ofrece Libro de asistencia
+    assert "Díaz, Jorge" not in home
+    assert "kpi-verde" in home and "kpi-indigo" in home
+    assert "Díaz, Jorge" in cli.get("/?estado=fallecido").get_data(as_text=True)
+    assert "Díaz, Jorge" in cli.get("/?estado=todos").get_data(as_text=True)
+    ficha_fal = cli.get(f"/docente/{d_fal}").get_data(as_text=True)
+    assert "Docente fallecido" in ficha_fal
+    assert "Generar el libro" not in ficha_fal
+
+    # Lista vigente: fallecido no aparece; activo, jubilado y licencia sí
+    pag = cli.get(f"/anio/{anio_actual}").get_data(as_text=True)
+    assert "Acosta, Ana" in pag and "Bustos, Mario" in pag and "Castro, Laura" in pag
+    assert "Díaz, Jorge" not in pag
+    # Histórico año anterior conserva al fallecido que trabajó ese año
+    assert "Díaz, Jorge" in cli.get(f"/anio/{anio_actual - 1}").get_data(as_text=True)
+
+    # Tildes rápidos en Lista por año (?jubilados=0 / ?licencias=0) también impactan en el .docx
+    pag_sin_jub = cli.get(f"/anio/{anio_actual}?jubilados=0&licencias=1").get_data(as_text=True)
+    assert "Bustos, Mario" not in pag_sin_jub and "Castro, Laura" in pag_sin_jub
+    r_doc_sl = cli.get(f"/anio/{anio_actual}.docx?jubilados=1&licencias=0")
+    p_sl = tmp_path / "sin_lic.docx"
+    p_sl.write_bytes(r_doc_sl.data)
+    txt_sl = _texto(str(p_sl))
+    assert "BUSTOS, Mario" in txt_sl and "CASTRO, Laura" not in txt_sl
+
+    # Toggle individual en la ficha del jubilado (excluir de listas del año sin borrar su estado)
+    r_tog = cli.post(f"/docente/{d_jub}/en-listas", data={"csrf": csrf, "en_listas": "0"},
+                     follow_redirects=True)
+    assert r_tog.status_code == 200
+    assert "Excluido de listas" in r_tog.get_data(as_text=True)
+    assert "Bustos, Mario" not in cli.get(f"/anio/{anio_actual}").get_data(as_text=True)
+    assert "Bustos, Mario" in cli.get("/?estado=jubilado").get_data(as_text=True)

@@ -107,13 +107,51 @@
       </form>
       {% endif %}
 
+      {% if d['estado'] == 'fallecido' %}
+      <div class="banner text-xs" style="border-left-color:var(--muted-foreground)">
+        <strong>Docente fallecido</strong> — Ficha conservada para consulta histórica, listas de años anteriores y certificaciones de servicios.
+      </div>
+      {% endif %}
+
+      {% if d['estado'] in ('jubilado', 'licencia') %}
+      <form method="post" action="{{ url_for('docente_en_listas', id=id) }}" class="surface-card p-sm stack-sm">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="row-bar" style="justify-content:space-between">
+          <strong class="text-xs">Presencia en Lista por año</strong>
+          {% if d['en_listas'] %}
+            <span class="badge badge-activo">Incluido en listas</span>
+          {% else %}
+            <span class="badge badge-neutro">Excluido de listas</span>
+          {% endif %}
+        </div>
+        <p class="text-11 text-muted" style="margin:0">
+          {% if d['en_listas'] %}
+            Figura en la lista vigente{% if d['estado'] == 'licencia' %} (con «LICENCIA» en el espacio de firma){% endif %}.
+          {% else %}
+            Conserva su estado «{{ ESTADOS[d['estado']] }}», pero no aparece en las listas del año vigente ni en Jornadas.
+          {% endif %}
+        </p>
+        <input type="hidden" name="en_listas" value="{{ '0' if d['en_listas'] else '1' }}">
+        <button class="btn btn-sm w-full" type="submit">
+          {{ 'Quitar de las listas del año' if d['en_listas'] else 'Volver a incluir en las listas del año' }}
+        </button>
+      </form>
+      {% endif %}
+
       <form method="post" action="{{ url_for('docente_estado', id=id) }}" class="surface-card p-sm stack-sm" onsubmit="return confirm('¿Cambiar el estado de este docente? Queda anotado en el historial.')">
         <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="en_listas_enviado" value="1">
         <h2 class="sec-title">Cambiar estado</h2>
-        <p class="text-xs text-muted" style="margin:0"><strong>Jubilado:</strong> sigue en las listas.<br><strong>Baja:</strong> sale de las listas desde esa fecha pero queda su historial.</p>
+        <p class="text-xs text-muted" style="margin:0"><strong>Jubilado / En licencia:</strong> podés elegir si sigue o no en la lista del año.<br><strong>Baja / Fallecido:</strong> sale de las listas vigentes y se oculta por defecto en Docentes (se conserva todo su historial).</p>
         <div>
           <label for="estado">Nuevo estado</label>
           <select id="estado" name="estado">{% for k, t in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if k == d['estado'] }}>{{ t }}</option>{% endfor %}</select>
+        </div>
+        <div id="wrap-en-listas" {{ 'hidden' if d['estado'] not in ('jubilado', 'licencia') }}>
+          <label class="check-inline">
+            <input type="checkbox" name="en_listas" id="chk-en-listas" value="1" {{ 'checked' if d['en_listas'] != 0 }}>
+            Incluir en las listas del año vigente
+          </label>
         </div>
         <div>
           <label for="fecha">Desde el día <span style="font-weight:400">(opcional)</span></label>
@@ -121,11 +159,12 @@
         </div>
         <div>
           <label for="motivo">Motivo <span style="font-weight:400">(opcional)</span></label>
-          <input type="text" id="motivo" name="motivo" placeholder="Ej.: Jubilación ordinaria">
+          <input type="text" id="motivo" name="motivo" placeholder="Ej.: Jubilación ordinaria, licencia médica…">
         </div>
         <button class="btn btn-sm w-full" type="submit">Actualizar estado</button>
       </form>
 
+      {% if d['estado'] != 'fallecido' %}
       <form method="post" action="{{ url_for('docente_libro', id=id) }}" class="surface-card p-sm stack-sm">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="calendario_enviado" value="1">
@@ -139,6 +178,7 @@
         <label class="check-inline"><input type="checkbox" name="tachar_enero" value="1" checked> Tachar enero completo (receso)</label>
         <button class="btn btn-sm w-full" type="submit">Generar el libro</button>
       </form>
+      {% endif %}
 
       <form method="post" action="{{ url_for('docente_constancia', id=id) }}" class="surface-card p-sm stack-sm" id="form-const-lab">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -148,8 +188,8 @@
         <div>
           <label for="plantilla_lab">Modelo</label>
           <select id="plantilla_lab" name="plantilla">
-            <option value="">Constancia laboral oficial (Hölters)</option>
-            {% for p in plantillas %}<option value="{{ p['id'] }}">{{ p['nombre'] }}</option>{% endfor %}
+            <option value="" {{ 'selected' if not plantilla_predeterminada }}>Constancia laboral oficial (Hölters)</option>
+            {% for p in plantillas %}<option value="{{ p['id'] }}" {{ 'selected' if plantilla_predeterminada == p['id'] }}>{{ p['nombre'] }}{{ ' (en uso por defecto)' if plantilla_predeterminada == p['id'] }}</option>{% endfor %}
           </select>
         </div>
         {% endif %}
@@ -217,10 +257,18 @@
 <script>
 (function () {
   var box = document.getElementById('texto_laboral');
-  if (!box) return;
-  document.querySelectorAll('#form-const-lab [data-preset]').forEach(function (b) {
-    b.addEventListener('click', function () { box.value = b.dataset.preset; box.focus(); });
-  });
+  if (box) {
+    document.querySelectorAll('#form-const-lab [data-preset]').forEach(function (b) {
+      b.addEventListener('click', function () { box.value = b.dataset.preset; box.focus(); });
+    });
+  }
+  var selEst = document.getElementById('estado');
+  var wrapLis = document.getElementById('wrap-en-listas');
+  if (selEst && wrapLis) {
+    selEst.addEventListener('change', function () {
+      wrapLis.hidden = (selEst.value !== 'jubilado' && selEst.value !== 'licencia');
+    });
+  }
 })();
 </script>
 {% endif %}

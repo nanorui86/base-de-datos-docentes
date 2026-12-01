@@ -36,6 +36,14 @@ def con_documento(ruta: str, accion, intentos: int = 3):
             pythoncom.CoUninitialize()
 
 
+def a_docx(ruta_doc: str, salida_docx: str) -> str:
+    """Convierte un documento Word viejo (.doc) a .docx usando Microsoft Word local."""
+    destino = os.path.abspath(salida_docx)
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    con_documento(ruta_doc, lambda d: d.SaveAs2(destino, 16))  # wdFormatXMLDocument
+    return destino
+
+
 class SesionWord:
     """Mantiene una única instancia invisible de Word abierta durante un lote de conversiones
     a PDF (evita abrir y cerrar Word por cada archivo)."""

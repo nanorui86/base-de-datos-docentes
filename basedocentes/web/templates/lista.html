@@ -13,26 +13,26 @@
     </a>
   </div>
 
-  <!-- 4 Tarjetas KPI (diseño Antigravity) -->
+  <!-- 4 Tarjetas KPI con títulos coloreados y de alto contraste -->
   <div class="kpi-grid">
-    <div class="kpi-card">
+    <a href="{{ url_for('lista') }}" class="kpi-card kpi-verde clickable {{ 'active-kpi' if not estado and not alerta }}" data-estado-kpi="">
       <div class="kpi-lbl">En actividad hoy</div>
-      <div class="kpi-val">{{ kpi.activos + kpi.jubilados }}</div>
-      <div class="kpi-sub">{{ kpi.activos }} activos · {{ kpi.jubilados }} jubilado{{ 's' if kpi.jubilados != 1 }} activo{{ 's' if kpi.jubilados != 1 }}</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-lbl">Histórico total</div>
+      <div class="kpi-val">{{ kpi.activos + kpi.jubilados + kpi.licencias }}</div>
+      <div class="kpi-sub">{{ kpi.activos }} activos{% if kpi.jubilados %} · {{ kpi.jubilados }} jubilado{{ 's' if kpi.jubilados != 1 }}{% endif %}{% if kpi.licencias %} · {{ kpi.licencias }} en licencia{% endif %}</div>
+    </a>
+    <a href="{{ url_for('lista', estado=('' if estado == 'baja' else 'baja')) }}" class="kpi-card kpi-indigo clickable {{ 'active-kpi' if estado == 'baja' }}" data-estado-kpi="baja">
+      <div class="kpi-lbl">Histórico total · Ver bajas</div>
       <div class="kpi-val">{{ kpi.total }}</div>
-      <div class="kpi-sub">{{ kpi.bajas }} baja{{ 's' if kpi.bajas != 1 }} conservada{{ 's' if kpi.bajas != 1 }}</div>
-    </div>
-    <a href="{{ url_for('lista', alerta=('' if alerta == 'sin_dni' else 'sin_dni')) }}" class="kpi-card clickable {{ 'active-kpi' if alerta == 'sin_dni' }}" data-alerta-kpi="sin_dni">
+      <div class="kpi-sub">{{ kpi.bajas }} baja{{ 's' if kpi.bajas != 1 }}{% if kpi.fallecidos %} · {{ kpi.fallecidos }} fallecido{{ 's' if kpi.fallecidos != 1 }}{% endif %} (clic para filtrar)</div>
+    </a>
+    <a href="{{ url_for('lista', alerta=('' if alerta == 'sin_dni' else 'sin_dni')) }}" class="kpi-card {{ 'kpi-ambar' if kpi.sin_dni else 'kpi-verde' }} clickable {{ 'active-kpi' if alerta == 'sin_dni' }}" data-alerta-kpi="sin_dni">
       <div class="kpi-lbl">Sin DNI cargado</div>
       <div class="kpi-val {{ 'warn' if kpi.sin_dni else 'ok' }}">{{ kpi.sin_dni }}</div>
       <div class="kpi-sub">{{ 'Clic para filtrar y completar' if kpi.sin_dni else 'Todos con DNI' }}</div>
     </a>
-    <a href="{{ url_for('lista', alerta=('' if alerta == 'pendiente' else 'pendiente')) }}" class="kpi-card clickable {{ 'active-kpi' if alerta == 'pendiente' }}" data-alerta-kpi="pendiente">
+    <a href="{{ url_for('lista', alerta=('' if alerta == 'pendiente' else 'pendiente')) }}" class="kpi-card {{ 'kpi-coral' if kpi.pendientes else 'kpi-verde' }} clickable {{ 'active-kpi' if alerta == 'pendiente' }}" data-alerta-kpi="pendiente">
       <div class="kpi-lbl">Fechas pendientes</div>
-      <div class="kpi-val {{ 'warn' if kpi.pendientes else 'ok' }}">{{ kpi.pendientes }}</div>
+      <div class="kpi-val {{ 'err' if kpi.pendientes else 'ok' }}">{{ kpi.pendientes }}</div>
       <div class="kpi-sub">{{ 'Cambios de estado sin fecha' if kpi.pendientes else 'Historial completo' }}</div>
     </a>
   </div>
@@ -87,6 +87,15 @@
       var k = card.dataset.alertaKpi;
       alerta.value = (alerta.value === k) ? '' : k;
       estado.value = '';
+      buscar();
+    });
+  });
+  document.querySelectorAll('[data-estado-kpi]').forEach(function (card) {
+    card.addEventListener('click', function (e) {
+      e.preventDefault();
+      var k = card.dataset.estadoKpi;
+      estado.value = (estado.value === k) ? '' : k;
+      alerta.value = '';
       buscar();
     });
   });

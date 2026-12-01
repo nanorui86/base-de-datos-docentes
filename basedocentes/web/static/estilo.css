@@ -82,6 +82,7 @@ html.tema-oscuro {
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif; font-size: 14px; }
 body {
   margin: 0;
@@ -289,20 +290,41 @@ main.app-main {
 .kpi-card {
   background: var(--card);
   border: 1px solid var(--border);
+  border-top: 3px solid var(--border);
   border-radius: 12px;
   padding: 14px 16px;
   display: block;
   color: inherit;
   text-decoration: none;
-  transition: border-color 0.15s, transform 0.1s;
+  transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
 }
-.kpi-card.clickable:hover { border-color: var(--warning); text-decoration: none; }
-.kpi-card.active-kpi { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 6%, var(--card)); }
-.kpi-lbl { font-size: 12px; color: var(--muted-foreground); }
-.kpi-val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; line-height: 1.2; }
+.kpi-card.clickable:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  text-decoration: none;
+}
+.kpi-card.kpi-verde { border-top-color: var(--success); }
+.kpi-card.kpi-verde .kpi-lbl { color: var(--success); }
+.kpi-card.kpi-indigo { border-top-color: var(--primary); }
+.kpi-card.kpi-indigo .kpi-lbl { color: var(--primary); }
+.kpi-card.kpi-indigo.clickable:hover,
+.kpi-card.kpi-indigo.active-kpi { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--card)); }
+.kpi-card.kpi-ambar { border-top-color: var(--warning); }
+.kpi-card.kpi-ambar .kpi-lbl { color: var(--warning); }
+.kpi-card.kpi-ambar.clickable:hover,
+.kpi-card.kpi-ambar.active-kpi { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, var(--card)); }
+.kpi-card.kpi-coral { border-top-color: var(--error); }
+.kpi-card.kpi-coral .kpi-lbl { color: var(--error); }
+.kpi-card.kpi-coral.clickable:hover,
+.kpi-card.kpi-coral.active-kpi { border-color: var(--error); background: color-mix(in srgb, var(--error) 7%, var(--card)); }
+.kpi-card.kpi-verde.clickable:hover,
+.kpi-card.kpi-verde.active-kpi { border-color: var(--success); background: color-mix(in srgb, var(--success) 7%, var(--card)); }
+.kpi-lbl { font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em; color: var(--foreground); }
+.kpi-val { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 3px; line-height: 1.2; }
 .kpi-val.warn { color: var(--warning); }
+.kpi-val.err { color: var(--error); }
 .kpi-val.ok { color: var(--success); }
-.kpi-sub { font-size: 11.5px; color: var(--muted-foreground); margin-top: 3px; }
+.kpi-sub { font-size: 11.5px; color: var(--muted-foreground); margin-top: 4px; }
 
 /* ==================== BOTONES Y CHIPS ==================== */
 .btn {
@@ -385,7 +407,9 @@ main.app-main {
 }
 .badge-activo, .insignia.activo { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
 .badge-jubilado, .insignia.jubilado { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); }
+.badge-licencia, .insignia.licencia { background: color-mix(in srgb, #2563EB 15%, transparent); color: #2563EB; }
 .badge-baja, .insignia.baja { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
+.badge-fallecido, .insignia.fallecido { background: color-mix(in srgb, var(--foreground) 12%, transparent); color: var(--muted-foreground); border: 1px solid var(--border); }
 .badge-aviso, .insignia.aviso { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
 .badge-neutro { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--muted-foreground); }
 
@@ -600,11 +624,41 @@ details.collapsible-card .collapsible-body { padding: 16px 18px; }
   flex-direction: column;
 }
 .paper-sheet img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.paper-sheet .var-pill {
+  border-radius: 3px;
+  transition: background-color 0.2s, box-shadow 0.2s, color 0.2s;
+}
+.paper-sheet.con-resaltado .var-pill {
+  background: #dbeafe;
+  color: #1e3a8a;
+  border-bottom: 1.5px solid #93c5fd;
+  padding: 0 3px;
+}
+.paper-sheet.con-resaltado .var-pill.var-vacio {
+  background: #fef3c7;
+  color: #92400e;
+  border-bottom: 1.5px dashed #f59e0b;
+  font-style: italic;
+  font-size: 11.5px;
+  padding: 0 4px;
+}
+.paper-sheet:not(.con-resaltado) .var-pill.var-vacio {
+  display: none;
+}
+.paper-sheet .var-pill.var-foco {
+  background: #fde047 !important;
+  color: #111827 !important;
+  border-bottom: 2px solid #ca8a04 !important;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.55);
+  padding: 0 3px;
+  display: inline !important;
+}
 
 /* ==================== HORAS PLANTA (STICKY HEADER & FOOTER) ==================== */
+.surface-card.p-0.horas-scroll-wrap,
 .horas-scroll-wrap {
   max-height: calc(100vh - 245px);
-  min-height: 360px;
+  min-height: 380px;
   overflow: auto;
   position: relative;
 }

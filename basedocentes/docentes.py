@@ -4,11 +4,11 @@ import sqlite3
 
 from .db import sin_tildes
 
-ESTADOS = ("activo", "baja", "jubilado")
+ESTADOS = ("activo", "baja", "jubilado", "licencia", "fallecido")
 CAMPOS = {
     "apellido", "nombre", "tratamiento", "cohorte", "email", "telefono",
     "telefono2", "fecha_nacimiento", "cargo", "turno", "fecha_ingreso", "fecha_baja", "institucion_id",
-    "observaciones",
+    "observaciones", "en_listas",
 }
 
 
@@ -81,7 +81,7 @@ def actualizar(con, id: int, **campos) -> None:
 
 
 def cambiar_estado(con, id: int, estado: str, fecha: str | None,
-                   motivo: str = "") -> None:
+                   motivo: str = "", en_listas: bool | None = None) -> None:
     if estado not in ESTADOS:
         raise ValueError(f"El estado «{estado}» no es válido. Usá: {', '.join(ESTADOS)}.")
     obtener(con, id)
@@ -100,8 +100,17 @@ def cambiar_estado(con, id: int, estado: str, fecha: str | None,
     con.execute(
         "INSERT INTO periodo (docente_id, desde, estado, motivo) VALUES (?, ?, ?, ?)",
         (id, fecha, estado, motivo))
-    con.execute("UPDATE docente SET estado = ?, fecha_baja = ? WHERE id = ?",
-                (estado, fecha if estado == "baja" else None, id))
+    if estado in ("baja", "fallecido"):
+        incluir = 0
+        f_baja = fecha
+    elif estado == "activo":
+        incluir = 1
+        f_baja = None
+    else:  # jubilado o licencia
+        incluir = 1 if en_listas is None else (1 if en_listas else 0)
+        f_baja = None
+    con.execute("UPDATE docente SET estado = ?, fecha_baja = ?, en_listas = ? WHERE id = ?",
+                (estado, f_baja, incluir, id))
     con.commit()
 
 
@@ -134,12 +143,14 @@ def completar_fecha(con, id: int, fecha: str) -> None:
         ultimo = con.execute("SELECT MAX(id) FROM periodo WHERE docente_id = ?",
                              (id,)).fetchone()[0]
         if siguiente["id"] == ultimo:
-            con.execute("UPDATE docente SET fecha_baja = ? WHERE id = ? AND estado = 'baja'",
-                        (fecha, id))
+            con.execute(
+                "UPDATE docente SET fecha_baja = ? WHERE id = ? AND estado IN ('baja', 'fallecido')",
+                (fecha, id))
     con.commit()
 
 
-def buscar(con, texto: str = "", estado: str | None = None) -> list[sqlite3.Row]:
+def buscar(con, texto: str = "", estado: str | None = None,
+           excluir_bajas: bool = False) -> list[sqlite3.Row]:
     sql, args = "SELECT * FROM docente WHERE 1=1", []
     for palabra in sin_tildes(texto).split():
         sql += " AND busqueda LIKE ?"
@@ -147,6 +158,8 @@ def buscar(con, texto: str = "", estado: str | None = None) -> list[sqlite3.Row]
     if estado:
         sql += " AND estado = ?"
         args.append(estado)
+    elif excluir_bajas:
+        sql += " AND estado NOT IN ('baja', 'fallecido')"
     # Orden sin tildes ni mayúsculas
     filas = con.execute(sql, args).fetchall()
     return sorted(filas, key=lambda f: sin_tildes(f["apellido"] + " " + f["nombre"]))

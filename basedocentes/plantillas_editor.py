@@ -22,6 +22,7 @@ MEMBRETES = (
 )
 
 PRESET_LABORAL = {
+    "uso": "laboral",
     "formato": "institucional",
     "titulo": "CONSTANCIA",
     "membrete": "holters",
@@ -38,6 +39,7 @@ PRESET_LABORAL = {
 }
 
 PRESET_JORNADA = {
+    "uso": "jornada",
     "formato": "pnfp",
     "titulo": "CERTIFICADO",
     "membrete": "pnfp",
@@ -51,6 +53,23 @@ PRESET_JORNADA = {
         "Se extiende la presente constancia el día {{ dia }} de {{ mes }} de {{ anio }}."
     ),
     "pie_firma": "Dirección de Educación Secundaria",
+}
+
+PRESET_GENERAL = {
+    "uso": "general",
+    "formato": "institucional",
+    "titulo": "CONSTANCIA",
+    "membrete": "holters",
+    "membrete_l1": "{{ escuela }}",
+    "membrete_l2": "DIEGEP {{ diegep }} · CUE {{ cue }} · Distrito {{ distrito }}",
+    "membrete_l3": "{{ nivel }}",
+    "cuerpo": (
+        "Se hace constar que {{ persona_completa }} {{ motivo }}.\n\n"
+        "Se extiende la presente en {{ localidad }} {{ fecha_en_letras }} "
+        "para ser presentada ante {{ destinatario }}.  "
+        "---------------------------------------------------------------------"
+    ),
+    "pie_firma": "{{ pie_firma }}",
 }
 
 MEMBRETE_IMAGENES = {
@@ -78,6 +97,32 @@ def leer_imagen_membrete(clave: str) -> tuple[bytes, str] | None:
 
 def ruta_meta(ruta_docx: str) -> str:
     return ruta_docx + ".json"
+
+
+def extraer_desde_docx(ruta_docx: str) -> dict:
+    """Extrae título y párrafos de un .docx existente para cargarlo en el editor visual."""
+    doc = Document(ruta_docx)
+    parrafos = []
+    for p in doc.paragraphs:
+        txt = " ".join(p.text.split()).strip()
+        if txt:
+            parrafos.append(txt)
+    if not parrafos:
+        # Algunos modelos viejos ponen el texto dentro de una tabla
+        for t in doc.tables:
+            for fila in t.rows:
+                for cel in fila.cells:
+                    txt = " ".join(cel.text.split()).strip()
+                    if txt and (not parrafos or parrafos[-1] != txt):
+                        parrafos.append(txt)
+    titulo = ""
+    cuerpo_lista = list(parrafos)
+    if cuerpo_lista and len(cuerpo_lista[0]) <= 60 and cuerpo_lista[0].isupper():
+        titulo = cuerpo_lista.pop(0)
+    return {
+        "titulo": titulo or "CONSTANCIA",
+        "cuerpo": "\n\n".join(cuerpo_lista),
+    }
 
 
 def leer_meta(ruta_docx: str) -> dict | None:
@@ -213,14 +258,15 @@ def construir_docx(modelo: dict, salida: str) -> str:
 
     pie = (m.get("pie_firma") or "").strip()
     if pie:
-        p_lin = doc.add_paragraph()
-        p_lin.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        p_lin.paragraph_format.space_before = Pt(2)
-        p_lin.paragraph_format.space_after = Pt(2)
-        p_lin.paragraph_format.right_indent = Cm(0.6)
-        rl = p_lin.add_run("_______________________________")
-        rl.font.name = fuente
-        rl.font.size = Pt(10.5)
+        if pie != "{{ pie_firma }}":
+            p_lin = doc.add_paragraph()
+            p_lin.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            p_lin.paragraph_format.space_before = Pt(2)
+            p_lin.paragraph_format.space_after = Pt(2)
+            p_lin.paragraph_format.right_indent = Cm(0.6)
+            rl = p_lin.add_run("_______________________________")
+            rl.font.name = fuente
+            rl.font.size = Pt(10.5)
 
         p_pie = doc.add_paragraph()
         p_pie.alignment = WD_ALIGN_PARAGRAPH.RIGHT
@@ -229,13 +275,17 @@ def construir_docx(modelo: dict, salida: str) -> str:
         p_pie.paragraph_format.right_indent = Cm(0.6)
         rp = p_pie.add_run(pie)
         rp.font.name = fuente
-        rp.font.size = Pt(10.5)
-        rp.italic = True
+        rp.font.size = Pt(10.5 if pie != "{{ pie_firma }}" else 12)
+        if pie == "{{ pie_firma }}":
+            rp.bold = True
+        else:
+            rp.italic = True
 
     os.makedirs(os.path.dirname(os.path.abspath(salida)), exist_ok=True)
     doc.save(salida)
 
     meta_limpia = {
+        "uso": m.get("uso", "jornada"),
         "formato": m.get("formato", "institucional"),
         "titulo": titulo,
         "membrete": membrete,

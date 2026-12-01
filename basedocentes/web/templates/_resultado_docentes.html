@@ -1,12 +1,21 @@
 <div class="chips" style="margin-bottom:12px">
-  <a class="chip {{ 'on' if not estado and not alerta }}" href="{{ url_for('lista', q=q) }}">Todos ({{ total }})</a>
-  {% for clave, texto in ESTADOS.items() %}
-  <a class="chip {{ 'on' if estado == clave and not alerta }}" href="{{ url_for('lista', q=q, estado=clave) }}" data-estado="{{ clave }}">{{ texto }}s ({{ cuentas[clave] }})</a>
-  {% endfor %}
+  <a class="chip {{ 'on' if not estado and not alerta }}" href="{{ url_for('lista', q=q) }}">En actividad ({{ en_actividad }})</a>
+  <a class="chip {{ 'on' if estado == 'activo' and not alerta }}" href="{{ url_for('lista', q=q, estado='activo') }}" data-estado="activo">Activos ({{ cuentas['activo'] }})</a>
+  <a class="chip {{ 'on' if estado == 'jubilado' and not alerta }}" href="{{ url_for('lista', q=q, estado='jubilado') }}" data-estado="jubilado">Jubilados ({{ cuentas['jubilado'] }})</a>
+  <a class="chip {{ 'on' if estado == 'licencia' and not alerta }}" href="{{ url_for('lista', q=q, estado='licencia') }}" data-estado="licencia">En licencia ({{ cuentas['licencia'] }})</a>
+  <a class="chip {{ 'on' if estado == 'baja' and not alerta }}" href="{{ url_for('lista', q=q, estado='baja') }}" data-estado="baja">Bajas ({{ cuentas['baja'] }})</a>
+  {% if cuentas['fallecido'] or estado == 'fallecido' %}<a class="chip {{ 'on' if estado == 'fallecido' and not alerta }}" href="{{ url_for('lista', q=q, estado='fallecido') }}" data-estado="fallecido">Fallecidos ({{ cuentas['fallecido'] }})</a>{% endif %}
+  <a class="chip {{ 'on' if estado == 'todos' and not alerta }}" href="{{ url_for('lista', q=q, estado='todos') }}" data-estado="todos">Todos ({{ total }})</a>
   {% if kpi.sin_dni %}<a class="chip {{ 'on' if alerta == 'sin_dni' }}" href="{{ url_for('lista', q=q, alerta='sin_dni') }}" data-alerta="sin_dni">Sin DNI ({{ kpi.sin_dni }})</a>{% endif %}
   {% if kpi.pendientes %}<a class="chip {{ 'on' if alerta == 'pendiente' }}" href="{{ url_for('lista', q=q, alerta='pendiente') }}" data-alerta="pendiente">Fecha pendiente ({{ kpi.pendientes }})</a>{% endif %}
   {% if kpi.sin_escuela %}<a class="chip {{ 'on' if alerta == 'sin_escuela' }}" href="{{ url_for('lista', q=q, alerta='sin_escuela') }}" data-alerta="sin_escuela">Sin escuela ({{ kpi.sin_escuela }})</a>{% endif %}
 </div>
+{% if q and not estado and not alerta and (cuentas['baja'] or cuentas['fallecido']) %}
+<div class="banner banner-info text-xs" style="margin-bottom:10px;padding:8px 12px">
+  También hay <strong>{{ cuentas['baja'] + cuentas['fallecido'] }}</strong> registro{{ 's' if (cuentas['baja'] + cuentas['fallecido']) != 1 }} fuera de actividad que coincide{{ 'n' if (cuentas['baja'] + cuentas['fallecido']) != 1 }} con «{{ q }}».
+  <a href="{{ url_for('lista', q=q, estado='todos') }}" class="chip" data-estado="todos" style="margin-left:6px;padding:2px 9px;font-size:11.5px">Ver en Todos</a>
+</div>
+{% endif %}
 
 {% if filas %}
 <div class="table-wrap">

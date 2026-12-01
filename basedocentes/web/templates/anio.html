@@ -5,7 +5,7 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Lista de personal {{ anio }}</h1>
-      <p class="page-sub">Calculada automáticamente desde los períodos de actividad ({{ filas | length }} docente{{ 's' if (filas | length) != 1 }} · los jubilados en funciones figuran).</p>
+      <p class="page-sub">Calculada automáticamente desde los períodos de actividad ({{ filas | length }} docente{{ 's' if (filas | length) != 1 }} · sin bajas vigentes; jubilados y en licencia figuran).</p>
     </div>
     <div class="row-bar">
       <a class="btn btn-sm" href="{{ url_for('anio', anio=anio - 1) }}">‹ {{ anio - 1 }}</a>
@@ -14,23 +14,51 @@
     </div>
   </div>
 
-  <!-- Descargas de la lista completa del año -->
-  <div class="surface-card p-sm">
+  <!-- Descargas de la lista completa del año + filtros rápidos de jubilados/licencia -->
+  <div class="surface-card p-sm stack-sm">
     <div class="row-bar" style="justify-content:space-between">
       <div class="text-xs text-muted" style="font-weight:600">Lista completa {{ anio }}:</div>
       <div class="row-bar" style="gap:8px">
-        <a class="btn btn-sm" href="{{ url_for('anio_docx', anio=anio) }}">
+        <a class="btn btn-sm" href="{{ url_for('anio_docx', anio=anio, jubilados=('1' if inc_jub else '0'), licencias=('1' if inc_lic else '0')) }}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Lista oficial (.docx)
         </a>
-        <a class="btn btn-sm" href="{{ url_for('anio_docx_tabla', anio=anio) }}">Tabla con DNI (.docx)</a>
-        <a class="btn btn-sm" href="{{ url_for('anio_xlsx', anio=anio) }}">Excel (.xlsx)</a>
+        <a class="btn btn-sm" href="{{ url_for('anio_docx_tabla', anio=anio, jubilados=('1' if inc_jub else '0'), licencias=('1' if inc_lic else '0')) }}">Tabla con DNI (.docx)</a>
+        <a class="btn btn-sm" href="{{ url_for('anio_xlsx', anio=anio, jubilados=('1' if inc_jub else '0'), licencias=('1' if inc_lic else '0')) }}">Excel (.xlsx)</a>
         <form method="post" action="{{ url_for('anio_guardar', anio=anio) }}" data-ocupado="Guardando la lista…" style="margin:0">
           <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="jubilados" value="{{ '1' if inc_jub else '0' }}">
+          <input type="hidden" name="licencias" value="{{ '1' if inc_lic else '0' }}">
           <button class="btn btn-sm" type="submit" title="Deja el Word oficial y el Excel en la carpeta de listas">Archivar en listas guardadas</button>
         </form>
       </div>
     </div>
+    {% if n_jub or n_lic or (not inc_jub) or (not inc_lic) %}
+    <div class="row-bar text-xs" style="padding-top:8px;border-top:1px solid var(--border-soft);gap:16px">
+      <span class="text-muted" style="font-weight:600">Mostrar e incluir en descargas:</span>
+      <label class="check-inline">
+        <input type="checkbox" id="chk-inc-jub" {{ 'checked' if inc_jub }}>
+        Jubilados ({{ n_jub }})
+      </label>
+      <label class="check-inline">
+        <input type="checkbox" id="chk-inc-lic" {{ 'checked' if inc_lic }}>
+        En licencia ({{ n_lic }})
+      </label>
+    </div>
+    <script>
+    (function () {
+      var cj = document.getElementById('chk-inc-jub'), cl = document.getElementById('chk-inc-lic');
+      function ir() {
+        var u = new URL(location.href);
+        u.searchParams.set('jubilados', cj.checked ? '1' : '0');
+        u.searchParams.set('licencias', cl.checked ? '1' : '0');
+        location.href = u.toString();
+      }
+      if (cj) cj.addEventListener('change', ir);
+      if (cl) cl.addEventListener('change', ir);
+    })();
+    </script>
+    {% endif %}
   </div>
 
   {% if guardada %}
@@ -83,7 +111,7 @@
               <td style="text-align:center"><input type="checkbox" name="docentes" value="{{ f['id'] }}" aria-label="Elegir a {{ f['apellido'] }}, {{ f['nombre'] }}"></td>
               <td>
                 <a href="{{ url_for('docente', id=f['id']) }}" class="doc-link">{{ f['apellido'] }}, {{ f['nombre'] }}</a>
-                {% if f['estado'] == 'jubilado' %} <span class="badge badge-jubilado">Jubilado</span>{% endif %}
+                {% if f['estado'] == 'jubilado' %} <span class="badge badge-jubilado">Jubilado</span>{% elif f['estado'] == 'licencia' %} <span class="badge badge-licencia">En licencia</span>{% endif %}
               </td>
               <td class="tabular">{% if f['dni'] %}{{ f['dni'] | dni }}{% else %}<span class="badge badge-aviso">Sin DNI</span>{% endif %}</td>
               <td class="text-xs">{{ f['cohorte'] or '—' }}</td>

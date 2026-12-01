@@ -51,7 +51,7 @@ def test_cambiar_estado_no_borra(con):
 def test_estado_invalido_falla(con):
     i = docentes.crear(con, "Pérez", "Ana", "30111222")
     with pytest.raises(ValueError, match="estado"):
-        docentes.cambiar_estado(con, i, "fallecido", None)
+        docentes.cambiar_estado(con, i, "inexistente", None)
 
 
 def test_actualizar_refresca_busqueda(con):

@@ -17,12 +17,13 @@ CREATE TABLE IF NOT EXISTS docente (
     cargo TEXT DEFAULT '',
     turno TEXT DEFAULT '',
     estado TEXT NOT NULL DEFAULT 'activo'
-        CHECK (estado IN ('activo','baja','jubilado')),
+        CHECK (estado IN ('activo','baja','jubilado','licencia','fallecido')),
     fecha_ingreso TEXT,
     fecha_baja TEXT,
     observaciones TEXT DEFAULT '',
     busqueda TEXT NOT NULL DEFAULT '',
-    institucion_id INTEGER REFERENCES institucion(id)
+    institucion_id INTEGER REFERENCES institucion(id),
+    en_listas INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS periodo (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -71,7 +72,8 @@ CREATE TABLE IF NOT EXISTS plantilla (
     nombre TEXT NOT NULL,
     archivo TEXT NOT NULL,
     tipo TEXT NOT NULL DEFAULT 'constancia',
-    lleva_firma INTEGER NOT NULL DEFAULT 0
+    lleva_firma INTEGER NOT NULL DEFAULT 0,
+    predeterminada_para TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS firma (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -97,6 +99,25 @@ CREATE TABLE IF NOT EXISTS hs_fila (
     fuera TEXT NOT NULL DEFAULT '',
     nota TEXT NOT NULL DEFAULT '',
     UNIQUE (anio, docente_id)
+);
+CREATE TABLE IF NOT EXISTS constancia_general (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    emitida_en TEXT NOT NULL,
+    fecha TEXT NOT NULL,
+    tratamiento TEXT NOT NULL DEFAULT '',
+    nombre_completo TEXT NOT NULL,
+    dni TEXT NOT NULL DEFAULT '',
+    vinculo TEXT NOT NULL DEFAULT '',
+    alumno TEXT NOT NULL DEFAULT '',
+    curso TEXT NOT NULL DEFAULT '',
+    motivo TEXT NOT NULL,
+    localidad TEXT NOT NULL DEFAULT 'Villa Ballester',
+    destinatario TEXT NOT NULL DEFAULT 'quien corresponda',
+    formato TEXT NOT NULL DEFAULT 'docx',
+    firma TEXT NOT NULL DEFAULT '',
+    pie_firma TEXT NOT NULL DEFAULT '',
+    archivo TEXT NOT NULL DEFAULT '',
+    carpeta TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -145,3 +166,74 @@ def _actualizar_esquema(con: sqlite3.Connection) -> None:
     if "institucion_id" not in columnas:
         con.execute("ALTER TABLE docente ADD COLUMN institucion_id INTEGER "
                     "REFERENCES institucion(id)")
+    if "en_listas" not in columnas:
+        con.execute("ALTER TABLE docente ADD COLUMN en_listas INTEGER NOT NULL DEFAULT 1")
+    sql_doc = con.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'docente'"
+    ).fetchone()[0]
+    if "'fallecido'" not in sql_doc:
+        # Ampliar el CHECK de docente.estado sin renombrar la tabla original (evita que
+        # SQLite reescriba las foreign keys de periodo/asistencia/hs_fila hacia docente_vieja).
+        con.commit()
+        con.execute("PRAGMA foreign_keys = OFF")
+        con.executescript("""
+            BEGIN;
+            CREATE TABLE docente_nueva (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                apellido TEXT NOT NULL,
+                nombre TEXT NOT NULL,
+                tratamiento TEXT DEFAULT '',
+                dni TEXT UNIQUE,
+                cohorte TEXT DEFAULT '',
+                email TEXT DEFAULT '',
+                telefono TEXT DEFAULT '',
+                telefono2 TEXT DEFAULT '',
+                fecha_nacimiento TEXT,
+                cargo TEXT DEFAULT '',
+                turno TEXT DEFAULT '',
+                estado TEXT NOT NULL DEFAULT 'activo'
+                    CHECK (estado IN ('activo','baja','jubilado','licencia','fallecido')),
+                fecha_ingreso TEXT,
+                fecha_baja TEXT,
+                observaciones TEXT DEFAULT '',
+                busqueda TEXT NOT NULL DEFAULT '',
+                institucion_id INTEGER REFERENCES institucion(id),
+                en_listas INTEGER NOT NULL DEFAULT 1
+            );
+            INSERT INTO docente_nueva (id, apellido, nombre, tratamiento, dni, cohorte, email,
+                telefono, telefono2, fecha_nacimiento, cargo, turno, estado, fecha_ingreso,
+                fecha_baja, observaciones, busqueda, institucion_id, en_listas)
+              SELECT id, apellido, nombre, tratamiento, dni, cohorte, email,
+                telefono, telefono2, fecha_nacimiento, cargo, turno, estado, fecha_ingreso,
+                fecha_baja, observaciones, busqueda, institucion_id, en_listas
+              FROM docente;
+            DROP TABLE docente;
+            ALTER TABLE docente_nueva RENAME TO docente;
+            COMMIT;
+        """)
+        con.execute("PRAGMA foreign_keys = ON")
+    cols_plantilla = {f[1] for f in con.execute("PRAGMA table_info(plantilla)")}
+    if "predeterminada_para" not in cols_plantilla:
+        con.execute("ALTER TABLE plantilla ADD COLUMN predeterminada_para TEXT "
+                    "NOT NULL DEFAULT ''")
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS constancia_general (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            emitida_en TEXT NOT NULL,
+            fecha TEXT NOT NULL,
+            tratamiento TEXT NOT NULL DEFAULT '',
+            nombre_completo TEXT NOT NULL,
+            dni TEXT NOT NULL DEFAULT '',
+            vinculo TEXT NOT NULL DEFAULT '',
+            alumno TEXT NOT NULL DEFAULT '',
+            curso TEXT NOT NULL DEFAULT '',
+            motivo TEXT NOT NULL,
+            localidad TEXT NOT NULL DEFAULT 'Villa Ballester',
+            destinatario TEXT NOT NULL DEFAULT 'quien corresponda',
+            formato TEXT NOT NULL DEFAULT 'docx',
+            firma TEXT NOT NULL DEFAULT '',
+            pie_firma TEXT NOT NULL DEFAULT '',
+            archivo TEXT NOT NULL DEFAULT '',
+            carpeta TEXT NOT NULL DEFAULT ''
+        )
+    """)

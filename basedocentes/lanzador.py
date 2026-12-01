@@ -17,10 +17,40 @@ POR_DEFECTO = {"salida": "Documentos", "respaldos": "respaldos",
                "carpeta_firmas": ""}
 
 
+def resolver_carpeta_base(dir_exe: str) -> str:
+    """Devuelve la carpeta de datos (`docentes.db`, `.lock`, `config.json`).
+    - Si junto al .exe existe `ubicacion.txt` (creado por el instalador), usa esa ruta
+      (ideal para instalar el programa local en cada PC y compartir una sola base en red).
+    - Si no existe `ubicacion.txt`, usa la propia carpeta del .exe (modo portátil)."""
+    marca = os.path.join(dir_exe, "ubicacion.txt")
+    if not os.path.exists(marca):
+        return dir_exe
+    try:
+        with open(marca, encoding="utf-8-sig") as f:
+            lineas = [ln.strip().strip('"') for ln in f if ln.strip() and not ln.strip().startswith("#")]
+    except OSError as e:
+        raise RuntimeError(
+            f"No se pudo leer «ubicacion.txt». Detalle: {e}") from None
+    if not lineas:
+        return dir_exe
+    ruta = os.path.expandvars(lineas[0])
+    if not os.path.isabs(ruta):
+        ruta = os.path.normpath(os.path.join(dir_exe, ruta))
+    try:
+        os.makedirs(ruta, exist_ok=True)
+    except OSError as e:
+        raise RuntimeError(
+            f"No se pudo acceder a la carpeta de datos «{ruta}». "
+            "Revisá que la red esté conectada y que la carpeta compartida esté disponible. "
+            f"Detalle: {e}") from None
+    return ruta
+
+
 def carpeta_base() -> str:
-    """Junto al .exe; en desarrollo, una carpeta local ignorada por git."""
+    """Junto al .exe (o en la ruta de `ubicacion.txt` si fue instalado); en desarrollo,
+    una carpeta local ignorada por git."""
     if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
+        return resolver_carpeta_base(os.path.dirname(sys.executable))
     base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         "datos_locales")
     os.makedirs(base, exist_ok=True)
@@ -105,27 +135,62 @@ def leer_lock(carpeta: str) -> dict | None:
         return None
 
 
+def _puerto_activo(puerto: int) -> bool:
+    """True si el servidor local de BaseDocentes responde en 127.0.0.1:puerto."""
+    if not puerto:
+        return False
+    try:
+        with socket.create_connection(("127.0.0.1", int(puerto)), timeout=0.35):
+            return True
+    except OSError:
+        return False
+
+
 def tomar_lock(carpeta: str, puerto: int = 0) -> str | None:
     """None si la tomó; si no, un texto que dice quién la tiene abierta."""
     ruta, yo = _ruta_lock(carpeta), socket.gethostname()
-    actual = leer_lock(carpeta)
-    if actual and os.path.exists(ruta):
-        vigente = time.time() - os.path.getmtime(ruta) < CAIDO_DESPUES_DE
-        if vigente:
-            if actual.get("host") != yo:
-                return f"la app está abierta en la PC {actual.get('host')}"
-            if actual.get("pid") == os.getpid() or _pid_vivo(actual.get("pid", 0)):
-                return f"la app ya está abierta en esta PC ({yo})"
+    if os.path.exists(ruta):
+        actual = leer_lock(carpeta)
         try:
-            os.remove(ruta)  # bloqueo caído: se retoma
+            antiguedad = time.time() - os.path.getmtime(ruta)
         except OSError:
-            pass
+            antiguedad = CAIDO_DESPUES_DE
+        if actual is None:
+            # Archivo .lock vacío o dañado tras un corte brusco / reinicio forzado
+            if antiguedad < 5:
+                return "la app se está abriendo en otra PC en este momento"
+            try:
+                os.remove(ruta)
+            except OSError:
+                pass
+        else:
+            vigente = antiguedad < CAIDO_DESPUES_DE
+            if vigente:
+                if actual.get("host") != yo:
+                    return f"la app está abierta en la PC {actual.get('host')}"
+                pid_prev = actual.get("pid", 0)
+                if pid_prev == os.getpid():
+                    return f"la app ya está abierta en esta PC ({yo})"
+                puerto_prev = actual.get("port", 0)
+                vivo = _pid_vivo(pid_prev) and (
+                    _puerto_activo(puerto_prev) if puerto_prev else True)
+                if vivo:
+                    return f"la app ya está abierta en esta PC ({yo})"
+            try:
+                os.remove(ruta)  # bloqueo caído o PID reutilizado tras reinicio: se retoma
+            except OSError:
+                pass
     try:  # creación exclusiva: si dos PCs arrancan a la vez, solo una gana
         fd = os.open(ruta, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
         return "la app se está abriendo en otra PC en este momento"
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"host": yo, "pid": os.getpid(), "port": puerto}, f)
+        f.flush()
+        try:
+            os.fsync(f.fileno())
+        except OSError:
+            pass
     return None
 
 
@@ -177,6 +242,68 @@ def main() -> None:
                "avisá a quien mantiene la base.")
 
 
+class MonitorActividad:
+    """Detecta cuándo se cerraron todas las pestañas del navegador para apagar la app
+    y liberar el archivo .lock automáticamente sin depender del botón «Cerrar la app»."""
+
+    def __init__(self, ahora=None) -> None:
+        self._lock = threading.Lock()
+        t0 = time.monotonic() if ahora is None else ahora
+        self.inicio = t0
+        self.ultima_actividad = t0
+        self.pestanas: dict[str, float] = {}
+        self.tuvo_pestana = False
+        self.vacio_desde: float | None = None
+        self.peticiones_activas = 0
+
+    def entrar_peticion(self, ahora=None) -> None:
+        t = time.monotonic() if ahora is None else ahora
+        with self._lock:
+            self.peticiones_activas += 1
+            self.ultima_actividad = t
+
+    def salir_peticion(self, ahora=None) -> None:
+        t = time.monotonic() if ahora is None else ahora
+        with self._lock:
+            self.peticiones_activas = max(0, self.peticiones_activas - 1)
+            self.ultima_actividad = t
+
+    def pulso(self, tab_id: str, ahora=None) -> None:
+        t = time.monotonic() if ahora is None else ahora
+        clave = (tab_id or "default")[:64]
+        with self._lock:
+            self.pestanas[clave] = t
+            self.tuvo_pestana = True
+            self.vacio_desde = None
+            self.ultima_actividad = t
+
+    def cerrar_pestana(self, tab_id: str, ahora=None) -> None:
+        t = time.monotonic() if ahora is None else ahora
+        clave = (tab_id or "default")[:64]
+        with self._lock:
+            self.pestanas.pop(clave, None)
+            if not self.pestanas and self.tuvo_pestana:
+                self.vacio_desde = t
+
+    def debe_cerrar(self, ahora=None, hay_trabajo: bool = False,
+                    espera_cierre: float = 10.0, espera_inactivo: float = 180.0,
+                    gracia_inicio: float = 45.0) -> bool:
+        t = time.monotonic() if ahora is None else ahora
+        with self._lock:
+            if hay_trabajo or self.peticiones_activas > 0:
+                return False
+            expiradas = [k for k, ts in self.pestanas.items() if (t - ts) > espera_inactivo]
+            for k in expiradas:
+                del self.pestanas[k]
+            if not self.tuvo_pestana:
+                return (t - self.inicio) >= max(gracia_inicio, espera_inactivo)
+            if self.pestanas:
+                return False
+            if self.vacio_desde is not None:
+                return (t - self.vacio_desde) >= espera_cierre and (t - self.ultima_actividad) >= espera_cierre
+            return (t - self.ultima_actividad) >= espera_inactivo
+
+
 def _arrancar() -> None:
     from werkzeug.serving import make_server
 
@@ -197,17 +324,24 @@ def _arrancar() -> None:
     try:
         respaldar(cfg)  # recién ahora: la app se va a abrir de verdad
         app = crear_app(cfg["ruta_db"], cfg)
+        monitor = MonitorActividad()
+        app.config["MONITOR"] = monitor
         app.config["PUERTO"] = puerto
         servidor = make_server("127.0.0.1", puerto, app, threaded=True)
     except Exception:
         liberar_lock(base)
         raise
-    apagar = lambda: threading.Thread(target=servidor.shutdown).start()  # noqa: E731
+    cerrado = threading.Event()
+
+    def apagar():
+        if not cerrado.is_set():
+            cerrado.set()
+            threading.Thread(target=servidor.shutdown, daemon=True).start()
+
     app.config["APAGAR"] = apagar
 
     def latido():
-        while True:
-            time.sleep(LATIDO)
+        while not cerrado.wait(LATIDO):
             if not renovar_lock(base):  # otra PC tomó el bloqueo: no seguir escribiendo
                 _aviso("Base de docentes",
                        "Otra PC abrió la base mientras esta estaba detenida. Para no "
@@ -215,11 +349,20 @@ def _arrancar() -> None:
                 apagar()
                 return
 
+    def vigilar_pestanas():
+        while not cerrado.wait(2.0):
+            hay_trab = app.config["TRABAJOS"].en_curso() is not None
+            if monitor.debe_cerrar(hay_trabajo=hay_trab):
+                apagar()
+                return
+
     threading.Thread(target=latido, daemon=True).start()
+    threading.Thread(target=vigilar_pestanas, daemon=True).start()
     threading.Timer(0.8, webbrowser.open, args=[f"http://127.0.0.1:{puerto}/"]).start()
     try:
         servidor.serve_forever()
     finally:
+        cerrado.set()
         liberar_lock(base)
 
 

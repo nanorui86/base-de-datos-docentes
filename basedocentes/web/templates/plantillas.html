@@ -5,11 +5,11 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Plantillas y firmas</h1>
-      <p class="page-sub">Creá o editá modelos de constancias directamente desde acá con vista previa en vivo, o subí tus propios archivos Word (.docx).</p>
+      <p class="page-sub">Elegí o personalizá los modelos de constancias que se usan en <strong>Jornadas</strong>, <strong>Constancias generales</strong> y la <strong>Ficha docente</strong>, y consultá las firmas cargadas.</p>
     </div>
   </div>
 
-  <!-- Desplegables compactos arriba (no recargan la visual) -->
+  <!-- Desplegables compactos arriba -->
   <div class="split-2">
     <details class="collapsible-card">
       <summary>
@@ -40,7 +40,7 @@
     <details class="collapsible-card">
       <summary>
         <div class="row-bar" style="gap:8px">
-          <span style="font-weight:600;font-size:14px">Subir archivo Word (.docx) ya armado</span>
+          <span style="font-weight:600;font-size:14px">Traer un Word de la escuela (.doc o .docx)</span>
           <span class="badge badge-neutro">Opcional</span>
         </div>
         <div class="row-bar" style="gap:6px">
@@ -49,52 +49,151 @@
         </div>
       </summary>
       <div class="collapsible-body stack-md">
-        <form method="post" enctype="multipart/form-data" class="stack-sm" data-ocupado="Subiendo la plantilla…">
+        <form method="post" enctype="multipart/form-data" class="stack-sm" data-ocupado="Leyendo el archivo Word… los archivos .doc viejos tardan unos segundos.">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <div>
-            <label for="nombre">Nombre para identificarlo *</label>
-            <input type="text" id="nombre" name="nombre" placeholder="Ej.: Constancia de curso" required>
+            <label for="archivo">Archivo Word (.doc o .docx) *</label>
+            <input type="file" id="archivo" name="archivo" accept=".doc,.docx" required>
           </div>
           <div>
-            <label for="archivo">Archivo Word (.docx) *</label>
-            <input type="file" id="archivo" name="archivo" accept=".docx" required>
+            <label for="nombre">Nombre del modelo <span style="font-weight:400">(opcional si lo traés al editor)</span></label>
+            <input type="text" id="nombre" name="nombre" placeholder="Ej.: Constancia de reunión de personal">
           </div>
-          <div><button class="btn btn-primary btn-sm" type="submit">Subir plantilla</button></div>
+          <label class="check-inline">
+            <input type="checkbox" name="abrir_en_editor" value="1" checked>
+            Traer el texto al editor de abajo para dejarlo editable
+          </label>
+          <div><button class="btn btn-primary btn-sm" type="submit">Cargar archivo Word</button></div>
         </form>
-        <div class="text-11 text-muted">Podés bajar una plantilla oficial de abajo, editarla en Word con marcadores <code>{{ '{{ nombre_completo }}' }}</code> y volver a subirla acá.</div>
+        <div class="text-11 text-muted">Acepta tanto Word viejos (<code>.doc</code>) como nuevos (<code>.docx</code>). Destildá la casilla solo si el archivo ya tiene marcadores <code>{{ '{{ nombre_completo }}' }}</code> armados y querés guardarlo tal cual. También podés bajar la base del <a href="{{ url_for('plantilla_base', nombre='libro_asistencia.docx') }}">Libro de asistencia (.docx)</a>.</div>
       </div>
     </details>
   </div>
 
-  <!-- Modelos oficiales incluidos + Modelos propios -->
+  <!-- BLOQUE 1: Modelos disponibles y cuál está activo por defecto -->
   <div class="surface-card stack-md">
     <div class="row-bar" style="justify-content:space-between">
-      <h2 class="sec-title">Modelos guardados ({{ (base | length) + (filas | length) }})</h2>
-      <span class="text-xs text-muted">Los modelos que creás abajo aparecen automáticamente en Jornadas y en la Ficha docente.</span>
+      <div>
+        <h2 class="sec-title">Modelos de constancias</h2>
+        <p class="sec-sub">Tocá <strong>Personalizar texto</strong> para modificar el modelo oficial o <strong>Editar</strong> en cualquiera que hayas creado. El que marques como predeterminado se elige solo al emitir.</p>
+      </div>
+      <a class="btn btn-sm" href="{{ url_for('plantillas') }}#editor-constancias">+ Crear modelo nuevo</a>
     </div>
 
     <div class="split-2" style="gap:10px">
-      {% for archivo, nombre in base.items() %}
-      <div class="row-bar" style="justify-content:space-between;padding:11px 14px;border:1px solid var(--border);border-radius:10px">
-        <div style="min-width:0;flex:1">
-          <div style="font-weight:600;font-size:13px">{{ nombre }}</div>
-          <div class="text-11 text-muted">Modelo oficial incluido</div>
+      <!-- Base oficial: Constancia de jornada -->
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_jornada else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_jornada else 'transparent' }}">
+        <div class="row-bar" style="justify-content:space-between;gap:8px">
+          <div style="font-weight:600;font-size:13.5px">Constancia de jornada (PNFP oficial)</div>
+          {% if not pred_jornada %}
+            <span class="badge badge-activo">En uso en Jornadas</span>
+          {% else %}
+            <span class="badge badge-neutro">Base original</span>
+          {% endif %}
         </div>
+        <div class="text-xs text-muted">Modelo oficial de Provincia de Buenos Aires para jornadas institucionales.</div>
         <div class="row-bar" style="gap:6px">
-          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre=archivo) }}">Bajar (.docx)</a>
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='jornada') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_jornada.docx') }}">Bajar (.docx)</a>
+          {% if pred_jornada %}
+          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="jornada">
+            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
+          </form>
+          {% endif %}
         </div>
       </div>
-      {% endfor %}
 
-      {% for f in filas %}
-      <div class="row-bar" style="justify-content:space-between;padding:11px 14px;border:1px solid {{ 'var(--primary)' if editando and editando['id'] == f['id'] else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--primary) 6%, var(--card))' if editando and editando['id'] == f['id'] else 'transparent' }}">
-        <div style="min-width:0;flex:1">
-          <div style="font-weight:600;font-size:13px">{{ f['nombre'] }}</div>
-          <div class="text-11 text-muted">{{ 'Creada con editor visual (editable in situ)' if f['editable'] else 'Archivo Word subido' }}</div>
+      <!-- Base oficial: Constancia laboral -->
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_laboral else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_laboral else 'transparent' }}">
+        <div class="row-bar" style="justify-content:space-between;gap:8px">
+          <div style="font-weight:600;font-size:13.5px">Constancia laboral oficial (Hölters)</div>
+          {% if not pred_laboral %}
+            <span class="badge badge-activo">En uso en Ficha docente</span>
+          {% else %}
+            <span class="badge badge-neutro">Base original</span>
+          {% endif %}
         </div>
+        <div class="text-xs text-muted">Membrete y pie institucionales con fecha en letras, para emitir desde cada docente.</div>
+        <div class="row-bar" style="gap:6px">
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='laboral') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_laboral.docx') }}">Bajar (.docx)</a>
+          {% if pred_laboral %}
+          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="laboral">
+            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Base oficial: Constancia general -->
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_general else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_general else 'transparent' }}">
+        <div class="row-bar" style="justify-content:space-between;gap:8px">
+          <div style="font-weight:600;font-size:13.5px">Constancia general oficial (Hölters)</div>
+          {% if not pred_general %}
+            <span class="badge badge-activo">En uso en Constancias generales</span>
+          {% else %}
+            <span class="badge badge-neutro">Base original</span>
+          {% endif %}
+        </div>
+        <div class="text-xs text-muted">Para familias, padres, visitas o reuniones con membrete oficial y fecha en letras.</div>
+        <div class="row-bar" style="gap:6px">
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='general') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_general.docx') }}">Bajar (.docx)</a>
+          {% if pred_general %}
+          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="general">
+            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Modelos propios guardados -->
+      {% for f in filas %}
+      {% set es_ed = editando and editando['id'] == f['id'] %}
+      {% set en_j = 'jornada' in f['usos_pred'] %}
+      {% set en_l = 'laboral' in f['usos_pred'] %}
+      {% set en_g = 'general' in f['usos_pred'] %}
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--primary)' if es_ed else ('var(--success)' if (en_j or en_l or en_g) else 'var(--border)') }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--primary) 6%, var(--card))' if es_ed else ('color-mix(in srgb, var(--success) 5%, var(--card))' if (en_j or en_l or en_g) else 'transparent') }}">
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <div style="font-weight:600;font-size:13.5px">{{ f['nombre'] }}</div>
+          <div class="row-bar" style="gap:4px">
+            {% if en_j %}<span class="badge badge-activo">En uso en Jornadas</span>{% endif %}
+            {% if en_l %}<span class="badge badge-activo">En uso en Ficha</span>{% endif %}
+            {% if en_g %}<span class="badge badge-activo">En uso en Generales</span>{% endif %}
+            {% if not en_j and not en_l and not en_g %}<span class="badge badge-neutro">Disponible al emitir</span>{% endif %}
+          </div>
+        </div>
+        <div class="text-xs text-muted">{{ 'Modelo creado desde el editor' if f['editable'] else 'Archivo Word (.docx) subido' }}</div>
         <div class="row-bar" style="gap:6px">
           {% if f['editable'] %}
           <a class="btn btn-sm" href="{{ url_for('plantillas', editar=f['id']) }}#editor-constancias">Editar</a>
+          {% endif %}
+          {% if not en_j %}
+          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="jornada">
+            <button class="btn btn-sm" type="submit">Usar en Jornadas</button>
+          </form>
+          {% endif %}
+          {% if not en_l %}
+          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="laboral">
+            <button class="btn btn-sm" type="submit">Usar en Ficha</button>
+          </form>
+          {% endif %}
+          {% if not en_g %}
+          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="general">
+            <button class="btn btn-sm" type="submit">Usar en Generales</button>
+          </form>
           {% endif %}
           <a class="btn btn-sm" href="{{ url_for('plantilla_bajar', id=f['id']) }}">Bajar</a>
           <form method="post" action="{{ url_for('plantilla_eliminar', id=f['id']) }}" style="margin:0"
@@ -108,32 +207,58 @@
     </div>
   </div>
 
-  <!-- EDITOR VISUAL IN SITU + VISTA PREVIA EN VIVO -->
+  <!-- BLOQUE 2: Editor de modelo + Vista previa en vivo -->
   <div id="editor-constancias" class="split-2">
     <form method="post" action="{{ url_for('plantillas_editor_guardar') }}" class="surface-card stack-md" id="form-editor-tpl">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       {% if editando %}<input type="hidden" name="id" value="{{ editando['id'] }}">{% endif %}
 
-      <div class="row-bar" style="justify-content:space-between">
+      <div class="row-bar" style="justify-content:space-between;align-items:flex-start">
         <div>
-          <h2 class="sec-title">{{ 'Editando: ' ~ editando['nombre'] if editando else 'Crear o editar constancia in situ' }}</h2>
-          <p class="sec-sub">Se guarda como archivo Word (.docx) real listo para emitir en Word y PDF.</p>
+          {% if modo_editor == 'editar' %}
+            <span class="badge badge-jubilado" style="margin-bottom:4px">Editando modelo guardado</span>
+            <h2 class="sec-title">Editando: {{ editando['nombre'] }}</h2>
+          {% elif modo_editor == 'importado' %}
+            <span class="badge badge-activo" style="margin-bottom:4px">Texto importado de {{ origen_importado }}</span>
+            <h2 class="sec-title">Ajustar constancia traída de Word</h2>
+          {% elif modo_editor == 'personalizar_jornada' %}
+            <span class="badge badge-jubilado" style="margin-bottom:4px">Personalizando Constancia de jornada</span>
+            <h2 class="sec-title">Constancia para Jornadas y constancias</h2>
+          {% elif modo_editor == 'personalizar_laboral' %}
+            <span class="badge badge-jubilado" style="margin-bottom:4px">Personalizando Constancia laboral</span>
+            <h2 class="sec-title">Constancia para la Ficha docente</h2>
+          {% elif modo_editor == 'personalizar_general' %}
+            <span class="badge badge-jubilado" style="margin-bottom:4px">Personalizando Constancia general</span>
+            <h2 class="sec-title">Constancia para Constancias generales</h2>
+          {% else %}
+            <h2 class="sec-title">Crear nuevo modelo de constancia</h2>
+          {% endif %}
+          <p class="sec-sub">Escribí el texto en español normal. Al guardar, queda disponible como archivo Word (.docx) real para emitir.</p>
         </div>
-        {% if editando %}
-        <a class="btn btn-sm" href="{{ url_for('plantillas') }}#editor-constancias">Cancelar edición</a>
+        {% if modo_editor != 'nuevo' %}
+        <a class="btn btn-sm" href="{{ url_for('plantillas') }}#editor-constancias">Cancelar</a>
         {% endif %}
       </div>
 
       <div class="form-grid-2">
         <div>
           <label for="ed-nombre">Nombre del modelo *</label>
-          <input type="text" id="ed-nombre" name="nombre" value="{{ editando['nombre'] if editando else '' }}" placeholder="Ej.: Constancia de capacitación" required>
+          <input type="text" id="ed-nombre" name="nombre" value="{{ nombre_sugerido }}" placeholder="Ej.: Constancia de jornada 2026" required>
+        </div>
+        <div>
+          <label for="ed-uso">¿Dónde se usa?</label>
+          <select id="ed-uso" name="uso">
+            <option value="jornada" {{ 'selected' if uso_inicial == 'jornada' }}>Jornadas y constancias</option>
+            <option value="laboral" {{ 'selected' if uso_inicial == 'laboral' }}>Constancia laboral (Ficha docente)</option>
+            <option value="general" {{ 'selected' if uso_inicial == 'general' }}>Constancias generales (familias / visitas)</option>
+            <option value="ambos" {{ 'selected' if uso_inicial == 'ambos' }}>Jornadas y Ficha docente</option>
+          </select>
         </div>
         <div>
           <label for="ed-titulo">Título grande en la hoja</label>
           <input type="text" id="ed-titulo" name="titulo" value="{{ modelo['titulo'] }}" placeholder="Ej.: CONSTANCIA">
         </div>
-        <div class="span-2">
+        <div>
           <label for="ed-membrete">Encabezado / Membrete</label>
           <select id="ed-membrete" name="membrete">
             {% for clave, etiqueta in membretes %}
@@ -152,10 +277,13 @@
       <div class="stack-sm">
         <div class="row-bar" style="justify-content:space-between">
           <label for="ed-cuerpo" style="margin:0">Texto de la constancia *</label>
-          <span class="text-11 text-muted">Dejá un renglón vacío para separar párrafos</span>
+          <div class="row-bar" style="gap:10px">
+            <button type="button" class="btn btn-sm" id="btn-deshacer-cuerpo" disabled title="Deshacer el último cambio o etiqueta insertada">↶ Deshacer</button>
+            <button type="button" id="btn-texto-sugerido" style="background:none;border:none;padding:0;font:inherit;font-size:11.5px;color:var(--primary);cursor:pointer;text-decoration:underline">Cargar texto sugerido</button>
+          </div>
         </div>
         <div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--background)" class="stack-sm">
-          <div class="text-11 text-muted" style="font-weight:600">Insertar dato automático (clic para agregar en el cursor):</div>
+          <div class="text-11 text-muted" style="font-weight:600">Insertar dato automático (clic para agregar donde está el cursor):</div>
           <div class="chips" id="chips-marcadores">
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ tratamiento_art }}' }}">+ El/la Prof.</button>
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ nombre_completo }}' }}">+ Nombre completo</button>
@@ -164,6 +292,9 @@
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ jornada }}' }}">+ Jornada</button>
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ fecha_en_letras }}' }}">+ Fecha en letras</button>
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ texto_laboral }}' }}">+ Detalle laboral</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ persona_completa }}' }}">+ Persona (general)</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ motivo }}' }}">+ Motivo (general)</button>
+            <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ localidad }}' }}">+ Localidad</button>
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ destinatario }}' }}">+ Ante quién</button>
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ dia }}' }}">+ Día</button>
             <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-ins="{{ '{{ mes }}' }}">+ Mes</button>
@@ -177,6 +308,7 @@
           </div>
         </div>
         <textarea id="ed-cuerpo" name="cuerpo" rows="7" required style="line-height:1.55">{{ modelo['cuerpo'] }}</textarea>
+        <div class="text-11 text-muted">Dejá un renglón vacío para separar párrafos.</div>
       </div>
 
       <div>
@@ -184,21 +316,69 @@
         <input type="text" id="ed-pie" name="pie_firma" value="{{ modelo['pie_firma'] }}" placeholder="Ej.: Dirección de Educación Secundaria">
       </div>
 
+      <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--background)">
+        <label class="check-inline">
+          <input type="checkbox" name="usar_por_defecto" id="ed-pred" value="1" {{ 'checked' if pred_inicial }}>
+          <span id="lbl-pred">Usar este modelo por defecto al emitir en Jornadas y constancias</span>
+        </label>
+      </div>
+
       <div class="row-bar">
-        <button class="btn btn-primary" type="submit">{{ 'Guardar cambios del modelo' if editando else 'Guardar modelo' }}</button>
-        <button type="button" class="btn btn-sm" id="btn-preset-lab">Cargar base Laboral</button>
-        <button type="button" class="btn btn-sm" id="btn-preset-jor">Cargar base Jornada</button>
+        <button class="btn btn-primary" type="submit">{{ 'Guardar cambios' if editando else 'Guardar modelo' }}</button>
+        {% if modo_editor != 'nuevo' %}
+        <a class="btn" href="{{ url_for('plantillas') }}#editor-constancias">Cancelar</a>
+        {% endif %}
       </div>
     </form>
 
     <!-- VISTA PREVIA EN VIVO -->
     <div class="surface-card sticky-side stack-sm">
-      <div>
-        <h2 class="sec-title">Vista previa en vivo</h2>
-        <p class="sec-sub">Se actualiza mientras escribís con datos de ejemplo.</p>
+      <div class="row-bar" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <h2 class="sec-title">Vista previa en vivo</h2>
+          <p class="sec-sub">Pasá el mouse o hacé clic en un campo para ver dónde aparece y cómo se completa.</p>
+        </div>
+        <label class="check-inline" style="font-size:12px">
+          <input type="checkbox" id="chk-resaltar-vars" checked>
+          Resaltar datos automáticos
+        </label>
       </div>
-      <div class="paper-frame">
-        <div id="live-preview" class="paper-sheet"></div>
+
+      <div class="form-grid-2" style="gap:8px">
+        <div>
+          <label for="prev-docente">Probar con docente</label>
+          <select id="prev-docente">
+            {% if docentes_demo %}
+              {% for dd in docentes_demo %}
+              <option value="{{ loop.index0 }}">{{ dd['etiqueta'] }}</option>
+              {% endfor %}
+            {% else %}
+              <option value="0">GARCÍA, María Laura (ejemplo)</option>
+            {% endif %}
+          </select>
+        </div>
+        <div>
+          <label for="prev-escuela">Escuela</label>
+          <select id="prev-escuela">
+            {% if escuelas_demo %}
+              {% for ee in escuelas_demo %}
+              <option value="{{ ee['id'] }}">{{ ee['escuela'] or ('Escuela #' ~ ee['id']) }}</option>
+              {% endfor %}
+            {% else %}
+              <option value="0">{{ esc_demo['escuela'] }}</option>
+            {% endif %}
+          </select>
+        </div>
+      </div>
+
+      <div class="text-11 text-muted" id="leyenda-resaltado">
+        <span style="display:inline-block;background:#dbeafe;color:#1e3a8a;border-bottom:1.5px solid #93c5fd;border-radius:3px;padding:0 4px;font-weight:600">Celeste</span> dato automático ·
+        <span style="display:inline-block;background:#fef3c7;color:#92400e;border-bottom:1.5px dashed #f59e0b;border-radius:3px;padding:0 4px;font-weight:600">Ámbar</span> dato faltante en Ficha/Escuelas ·
+        <span style="display:inline-block;background:#fde047;color:#111827;border-bottom:1.5px solid #ca8a04;border-radius:3px;padding:0 4px;font-weight:600">Amarillo</span> campo que estás tocando
+      </div>
+
+      <div class="paper-frame" id="paper-frame">
+        <div id="live-preview" class="paper-sheet con-resaltado"></div>
       </div>
     </div>
   </div>
@@ -206,6 +386,8 @@
 
 <script>
 (function () {
+  var selUso = document.getElementById('ed-uso');
+  var lblPred = document.getElementById('lbl-pred');
   var inpTit = document.getElementById('ed-titulo');
   var selMem = document.getElementById('ed-membrete');
   var wrapTxt = document.getElementById('wrap-mem-texto');
@@ -215,61 +397,222 @@
   var txtCuerpo = document.getElementById('ed-cuerpo');
   var inpPie = document.getElementById('ed-pie');
   var prev = document.getElementById('live-preview');
+  var chkRes = document.getElementById('chk-resaltar-vars');
+  var leyRes = document.getElementById('leyenda-resaltado');
+  var selDoc = document.getElementById('prev-docente');
+  var selEsc = document.getElementById('prev-escuela');
+  var chips = Array.prototype.slice.call(document.querySelectorAll('#chips-marcadores [data-ins]'));
+  var btnDeshacer = document.getElementById('btn-deshacer-cuerpo');
+  var pilaDeshacer = [];
+  var ultimoTexto = txtCuerpo.value;
+  var timerSnap = null;
+
+  function guardarEstadoTexto() {
+    var actual = {
+      texto: txtCuerpo.value,
+      ini: txtCuerpo.selectionStart || 0,
+      fin: txtCuerpo.selectionEnd || 0
+    };
+    if (pilaDeshacer.length && pilaDeshacer[pilaDeshacer.length - 1].texto === actual.texto) return;
+    pilaDeshacer.push(actual);
+    if (pilaDeshacer.length > 40) pilaDeshacer.shift();
+    ultimoTexto = actual.texto;
+    if (btnDeshacer) btnDeshacer.disabled = pilaDeshacer.length === 0;
+  }
+
+  function deshacerTexto() {
+    if (!pilaDeshacer.length) return;
+    var prevEstado = pilaDeshacer.pop();
+    txtCuerpo.value = prevEstado.texto;
+    ultimoTexto = prevEstado.texto;
+    txtCuerpo.focus();
+    txtCuerpo.selectionStart = prevEstado.ini;
+    txtCuerpo.selectionEnd = prevEstado.fin;
+    if (btnDeshacer) btnDeshacer.disabled = pilaDeshacer.length === 0;
+    renderPreview();
+  }
+  if (btnDeshacer) btnDeshacer.addEventListener('click', deshacerTexto);
 
   var PRESET_LAB = {{ preset_laboral | tojson }};
   var PRESET_JOR = {{ preset_jornada | tojson }};
+  var PRESET_GEN = {{ preset_general | tojson }};
   var URL_H_HDR = {{ url_for('plantilla_membrete_img', clave='holters_header') | tojson }};
   var URL_H_FTR = {{ url_for('plantilla_membrete_img', clave='holters_footer') | tojson }};
   var URL_P_HDR = {{ url_for('plantilla_membrete_img', clave='pnfp_header') | tojson }};
 
-  var DEMO = {
-    tratamiento_art: 'la Prof.',
-    tratamiento: 'Prof.',
-    nombre_completo: 'GARCÍA, María Laura',
-    apellido: 'GARCÍA',
-    nombre: 'María Laura',
-    dni: '30.456.789',
-    cargo: 'PROFESORA',
-    turno: 'MAÑANA',
-    cohorte: 'PRIMERA COHORTE',
-    escuela: {{ (esc_demo['escuela'] or 'Escuela de Educación Secundaria') | tojson }},
-    cue: {{ (esc_demo['cue'] or '060000000') | tojson }},
-    diegep: {{ (esc_demo['diegep'] or '0000') | tojson }},
-    distrito: {{ (esc_demo['distrito'] or 'General San Martín') | tojson }},
-    region: {{ (esc_demo['region'] or '7') | tojson }},
-    nivel: {{ (esc_demo['nivel'] or 'Secundaria') | tojson }},
-    jornada: 'DE LA PRIMERA JORNADA INSTITUCIONAL',
-    dia: '25',
-    mes: 'NOVIEMBRE',
-    anio: '{{ anio_actual }}',
-    fecha_en_letras: 'a los veinticinco días del mes de noviembre de {{ anio_actual }}',
-    horas: '4',
-    texto_laboral: 'trabaja en nuestra institución desde el 01/03/2021 y continúa',
-    destinatario: 'quien corresponda',
-    pie_firma: 'Dirección de Educación Secundaria'
+  var DOCENTES = {{ docentes_demo | tojson }};
+  var ESCUELAS = {{ escuelas_demo | tojson }};
+  var ESC_DEFAULT = {{ esc_demo | tojson }};
+
+  if (!DOCENTES.length) {
+    DOCENTES = [{
+      id: 0, etiqueta: 'GARCÍA, María Laura (ejemplo)',
+      tratamiento: 'Prof.', tratamiento_art: 'la Prof.',
+      nombre_completo: 'GARCÍA, MARÍA LAURA', apellido: 'GARCÍA', nombre: 'María Laura',
+      dni: '30.456.789', cargo: 'PROFESORA', turno: 'MAÑANA', cohorte: 'PRIMERA COHORTE',
+      institucion_id: ESC_DEFAULT.id || 0,
+      texto_laboral: 'trabaja en nuestra institución desde el 01/03/2021 y continúa'
+    }];
+  }
+  if (!ESCUELAS.length) ESCUELAS = [ESC_DEFAULT];
+
+  var ETIQUETAS = {
+    tratamiento_art: 'Tratamiento (El/la Prof.)',
+    tratamiento: 'Tratamiento',
+    nombre_completo: 'Apellido y nombre',
+    apellido: 'Apellido',
+    nombre: 'Nombre',
+    dni: 'DNI (Ficha docente)',
+    cargo: 'Cargo (Ficha docente)',
+    turno: 'Turno (Ficha docente)',
+    cohorte: 'Cohorte (Ficha docente)',
+    escuela: 'Nombre de escuela (Escuelas)',
+    cue: 'CUE (Escuelas)',
+    diegep: 'DIEGEP (Escuelas)',
+    distrito: 'Distrito (Escuelas)',
+    region: 'Región (Escuelas)',
+    nivel: 'Nivel (Escuelas)',
+    jornada: 'Nombre de la jornada',
+    dia: 'Día',
+    mes: 'Mes',
+    anio: 'Año',
+    fecha_en_letras: 'Fecha en letras',
+    horas: 'Carga horaria',
+    texto_laboral: 'Detalle laboral (Ficha docente)',
+    persona_completa: 'Persona completa (Constancias generales)',
+    motivo: 'Motivo (Constancias generales)',
+    localidad: 'Localidad',
+    destinatario: 'Ante quién se presenta',
+    pie_firma: 'Pie de firma'
   };
+
+  var claveFoco = null;
+  var timerFoco = null;
 
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  function sustituir(texto) {
-    return esc(texto).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
-      return Object.prototype.hasOwnProperty.call(DEMO, k) ? esc(DEMO[k]) : m;
+  function obtenerDemo() {
+    var idx = parseInt(selDoc.value, 10) || 0;
+    var doc = DOCENTES[idx] || DOCENTES[0];
+    var escId = String(selEsc.value);
+    var inst = ESCUELAS.find(function (e) { return String(e.id) === escId; }) || ESCUELAS[0] || ESC_DEFAULT;
+    return {
+      tratamiento_art: doc.tratamiento_art || 'el/la docente',
+      tratamiento: doc.tratamiento || 'Prof.',
+      nombre_completo: doc.nombre_completo || '',
+      apellido: doc.apellido || '',
+      nombre: doc.nombre || '',
+      dni: doc.dni || '',
+      cargo: doc.cargo || '',
+      turno: doc.turno || '',
+      cohorte: doc.cohorte || '',
+      escuela: inst.escuela || '',
+      cue: inst.cue || '',
+      diegep: inst.diegep || '',
+      distrito: inst.distrito || '',
+      region: inst.region || '',
+      nivel: inst.nivel || '',
+      jornada: 'DE LA PRIMERA JORNADA INSTITUCIONAL',
+      dia: '25',
+      mes: 'NOVIEMBRE',
+      anio: '{{ anio_actual }}',
+      fecha_en_letras: 'a los veinticinco días del mes de noviembre de {{ anio_actual }}',
+      horas: '4',
+      texto_laboral: doc.texto_laboral || 'trabaja en nuestra institución y continúa',
+      persona_completa: 'la Sra. Ana Gómez, DNI N° 30.123.456,',
+      motivo: 'ha concurrido en el día de la fecha a este establecimiento a una reunión con Directivos de nuestra Institución',
+      localidad: 'Villa Ballester',
+      destinatario: 'quien corresponda',
+      pie_firma: (inpPie.value.trim() === '{{ "{{ pie_firma }}" }}' ? 'Dirección de Educación Secundaria' : (inpPie.value.trim() || 'Dirección de Educación Secundaria'))
+    };
+  }
+
+  function actualizarTooltipsChips() {
+    var demo = obtenerDemo();
+    chips.forEach(function (b) {
+      var m = (b.getAttribute('data-ins') || '').match(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/);
+      if (!m) return;
+      var k = m[1];
+      var val = demo[k];
+      b.setAttribute('data-var-key', k);
+      b.title = val
+        ? 'Inserta {{ ' + k + ' }} → «' + val + '»'
+        : 'Inserta {{ ' + k + ' }} (sin dato cargado para este docente/escuela)';
     });
+  }
+
+  function sustituir(texto, demo) {
+    return esc(texto).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+      if (!Object.prototype.hasOwnProperty.call(demo, k)) return m;
+      var val = String(demo[k] || '').trim();
+      var etq = ETIQUETAS[k] || k;
+      var focoCls = (claveFoco === k) ? ' var-foco' : '';
+      if (!val) {
+        return '<span class="var-pill var-vacio' + focoCls + '" data-var="' + k + '" title="Campo automático {{ ' + k + ' }} — actualmente vacío">[Falta cargar ' + esc(etq) + ']</span>';
+      }
+      return '<span class="var-pill' + focoCls + '" data-var="' + k + '" title="Dato automático: ' + esc(etq) + ' ({{ ' + k + ' }})">' + esc(val) + '</span>';
+    });
+  }
+
+  function actualizarEtiquetaPred() {
+    var u = selUso.value;
+    if (u === 'laboral') lblPred.textContent = 'Usar este modelo por defecto en Constancia laboral (Ficha docente)';
+    else if (u === 'general') lblPred.textContent = 'Usar este modelo por defecto en Constancias generales';
+    else if (u === 'ambos') lblPred.textContent = 'Usar este modelo por defecto en Jornadas y en Ficha docente';
+    else lblPred.textContent = 'Usar este modelo por defecto en Jornadas y constancias';
+  }
+
+  function aplicarFocoVisual(clave, hacerScroll) {
+    claveFoco = clave || null;
+    var todos = prev.querySelectorAll('.var-pill');
+    var primero = null;
+    todos.forEach(function (el) {
+      var coincide = clave && el.getAttribute('data-var') === clave;
+      el.classList.toggle('var-foco', !!coincide);
+      if (coincide && !primero) primero = el;
+    });
+    if (hacerScroll && primero) {
+      primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function pulsarFoco(clave) {
+    if (timerFoco) clearTimeout(timerFoco);
+    aplicarFocoVisual(clave, true);
+    timerFoco = setTimeout(function () {
+      aplicarFocoVisual(null, false);
+    }, 2200);
+  }
+
+  function detectarClaveEnCursor(el) {
+    var pos = el.selectionStart;
+    if (pos == null) return null;
+    var val = el.value || '';
+    var re = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+    var m;
+    while ((m = re.exec(val)) !== null) {
+      if (pos >= m.index && pos <= m.index + m[0].length) return m[1];
+    }
+    return null;
   }
 
   function renderPreview() {
     var modo = selMem.value;
     wrapTxt.hidden = modo !== 'texto';
-    var html = '';
+    var demo = obtenerDemo();
+    actualizarTooltipsChips();
+    prev.classList.toggle('con-resaltado', chkRes.checked);
+    leyRes.hidden = !chkRes.checked;
 
+    var html = '';
     if (modo === 'holters') {
       html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_H_HDR + '" alt="Membrete Hölters" style="max-height:68px"></div>';
     } else if (modo === 'pnfp') {
       html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_P_HDR + '" alt="Membrete PNFP" style="max-height:76px"></div>';
     } else if (modo === 'texto') {
-      var l1 = sustituir(inpM1.value.trim()), l2 = sustituir(inpM2.value.trim()), l3 = sustituir(inpM3.value.trim());
+      var l1 = sustituir(inpM1.value.trim(), demo), l2 = sustituir(inpM2.value.trim(), demo), l3 = sustituir(inpM3.value.trim(), demo);
       html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:18px">'
         + (l1 ? '<div style="font-size:14px;font-weight:700;color:#1e3a8a;text-transform:uppercase">' + l1 + '</div>' : '')
         + (l2 ? '<div style="font-size:11px;color:#4b5563;margin-top:2px">' + l2 + '</div>' : '')
@@ -280,21 +623,21 @@
     var tit = inpTit.value.trim();
     if (tit) {
       html += '<div style="text-align:center;font-size:16px;font-weight:700;text-decoration:underline;margin:10px 0 18px;letter-spacing:0.5px">'
-        + sustituir(tit) + '</div>';
+        + sustituir(tit, demo) + '</div>';
     }
 
     var bloques = txtCuerpo.value.replace(/\r\n/g, '\n').split(/\n\s*\n/).filter(function (b) { return b.trim(); });
     html += '<div style="flex:1">';
     bloques.forEach(function (b) {
       html += '<p style="text-align:justify;text-indent:24px;margin:0 0 12px">'
-        + sustituir(b.trim()).replace(/\n/g, '<br>') + '</p>';
+        + sustituir(b.trim(), demo).replace(/\n/g, '<br>') + '</p>';
     });
     html += '</div>';
 
     var pie = inpPie.value.trim();
     html += '<div style="text-align:right;margin-top:34px;padding-right:10px">'
       + '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:4px">[Firma y sello opcional]</div>'
-      + (pie ? '<div style="display:inline-block;border-top:1px solid #111827;padding-top:4px;min-width:190px;text-align:center;font-style:italic;font-size:11.5px">' + sustituir(pie) + '</div>' : '')
+      + (pie ? '<div style="display:inline-block;border-top:1px solid #111827;padding-top:4px;min-width:190px;text-align:center;font-style:italic;font-size:11.5px">' + sustituir(pie, demo) + '</div>' : '')
       + '</div>';
 
     if (modo === 'holters') {
@@ -304,38 +647,95 @@
     prev.innerHTML = html;
   }
 
-  // Insertar marcador en el cursor del textarea
-  document.querySelectorAll('#chips-marcadores [data-ins]').forEach(function (b) {
+  chips.forEach(function (b) {
+    b.addEventListener('mouseenter', function () {
+      var k = b.getAttribute('data-var-key');
+      if (k) aplicarFocoVisual(k, false);
+    });
+    b.addEventListener('mouseleave', function () {
+      if (!timerFoco) aplicarFocoVisual(null, false);
+    });
     b.addEventListener('click', function () {
+      guardarEstadoTexto();
       var val = b.getAttribute('data-ins');
+      var k = b.getAttribute('data-var-key');
       var ini = txtCuerpo.selectionStart || 0;
       var fin = txtCuerpo.selectionEnd || 0;
       txtCuerpo.value = txtCuerpo.value.slice(0, ini) + val + txtCuerpo.value.slice(fin);
+      ultimoTexto = txtCuerpo.value;
       txtCuerpo.focus();
       txtCuerpo.selectionStart = txtCuerpo.selectionEnd = ini + val.length;
+      claveFoco = k;
       renderPreview();
+      if (k) pulsarFoco(k);
     });
   });
 
-  function cargarPreset(p) {
+  // Al poner el cursor sobre un {{ marcador }} en el texto o encabezado, resaltarlo en la vista previa
+  [txtCuerpo, inpM1, inpM2, inpM3, inpTit, inpPie].forEach(function (el) {
+    ['click', 'keyup'].forEach(function (ev) {
+      el.addEventListener(ev, function () {
+        var k = detectarClaveEnCursor(el);
+        aplicarFocoVisual(k, false);
+      });
+    });
+  });
+
+  selDoc.addEventListener('change', function () {
+    var idx = parseInt(selDoc.value, 10) || 0;
+    var doc = DOCENTES[idx];
+    if (doc && doc.institucion_id) {
+      var existe = ESCUELAS.some(function (e) { return String(e.id) === String(doc.institucion_id); });
+      if (existe) selEsc.value = String(doc.institucion_id);
+    }
+    renderPreview();
+  });
+
+  selEsc.addEventListener('change', function () {
+    renderPreview();
+    pulsarFoco('escuela');
+  });
+
+  chkRes.addEventListener('change', renderPreview);
+
+  txtCuerpo.addEventListener('input', function () {
+    var anterior = ultimoTexto;
+    if (timerSnap) clearTimeout(timerSnap);
+    if (anterior !== txtCuerpo.value && (!pilaDeshacer.length || pilaDeshacer[pilaDeshacer.length - 1].texto !== anterior)) {
+      pilaDeshacer.push({ texto: anterior, ini: txtCuerpo.selectionStart || 0, fin: txtCuerpo.selectionEnd || 0 });
+      if (pilaDeshacer.length > 40) pilaDeshacer.shift();
+      if (btnDeshacer) btnDeshacer.disabled = false;
+    }
+    timerSnap = setTimeout(function () { ultimoTexto = txtCuerpo.value; }, 650);
+  });
+
+  document.getElementById('btn-texto-sugerido').addEventListener('click', function () {
+    guardarEstadoTexto();
+    var p = selUso.value === 'laboral' ? PRESET_LAB : (selUso.value === 'general' ? PRESET_GEN : PRESET_JOR);
     inpTit.value = p.titulo || '';
     selMem.value = p.membrete || 'holters';
     inpM1.value = p.membrete_l1 || '';
     inpM2.value = p.membrete_l2 || '';
     inpM3.value = p.membrete_l3 || '';
     txtCuerpo.value = p.cuerpo || '';
+    ultimoTexto = txtCuerpo.value;
     inpPie.value = p.pie_firma || '';
     renderPreview();
-  }
+  });
 
-  document.getElementById('btn-preset-lab').addEventListener('click', function () { cargarPreset(PRESET_LAB); });
-  document.getElementById('btn-preset-jor').addEventListener('click', function () { cargarPreset(PRESET_JOR); });
-
+  selUso.addEventListener('change', actualizarEtiquetaPred);
   [inpTit, selMem, inpM1, inpM2, inpM3, txtCuerpo, inpPie].forEach(function (el) {
     el.addEventListener('input', renderPreview);
     el.addEventListener('change', renderPreview);
   });
 
+  // Sincronizar escuela inicial con el primer docente si tiene una asignada
+  if (DOCENTES[0] && DOCENTES[0].institucion_id) {
+    var ok0 = ESCUELAS.some(function (e) { return String(e.id) === String(DOCENTES[0].institucion_id); });
+    if (ok0) selEsc.value = String(DOCENTES[0].institucion_id);
+  }
+
+  actualizarEtiquetaPred();
   renderPreview();
 })();
 </script>

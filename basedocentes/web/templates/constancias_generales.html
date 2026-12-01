@@ -1,0 +1,516 @@
+{% extends "base.html" %}
+{% block titulo %}Constancias generales{% endblock %}
+{% block contenido %}
+{% set fv = form_prev or {} %}
+<div class="page-stack">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Constancias generales</h1>
+      <p class="page-sub">Emití constancias para familias, padres, visitas o reuniones sin cargar personas en la base de docentes.</p>
+    </div>
+    <a class="btn btn-sm" href="{{ url_for('plantillas', base='general') }}#editor-constancias">Personalizar modelo</a>
+  </div>
+
+  {% if resultado %}
+  <div class="banner banner-ok stack-sm" id="banner-resultado">
+    <div style="font-weight:600">Constancia lista para {{ resultado.nombre }} ({{ resultado.generados | length }} archivo{{ 's' if (resultado.generados | length) != 1 }})</div>
+    <div>
+      Guardada en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta en el Explorador"><code>{{ resultado.carpeta }}</code></a>
+      <span class="text-muted">(clic para abrir)</span>
+    </div>
+    <ul style="margin:4px 0 0;padding-left:18px" class="text-xs">
+      {% for arch in resultado.generados %}<li>{{ arch }}</li>{% endfor %}
+    </ul>
+    {% if resultado.fallidos %}
+    <div class="banner banner-error">
+      <strong>No se pudo convertir a PDF (quedó guardado el Word):</strong>
+      <ul style="margin:4px 0 0;padding-left:18px">{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div id="aviso-reutilizado" class="banner banner-info text-xs" hidden>
+    Datos cargados desde el historial. Revisá el motivo y la fecha antes de emitir.
+  </div>
+
+  <!-- Diseño en 2 columnas: formulario a la izquierda, vista previa en vivo a la derecha -->
+  <div class="split-2">
+    <form method="post" action="{{ url_for('constancias_generales_vista') }}" id="form-cg" class="surface-card stack-md" data-ocupado="Generando la constancia…">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+
+      <div class="row-bar" style="justify-content:space-between">
+        <h2 class="sec-title">Datos de la constancia</h2>
+        <button type="button" class="btn btn-sm" id="btn-limpiar-cg">Limpiar</button>
+      </div>
+
+      <!-- 1. Persona destinataria -->
+      <div class="form-grid-2">
+        <div>
+          <label for="cg-tratamiento">Tratamiento</label>
+          <select id="cg-tratamiento" name="tratamiento">
+            {% set trat_sel = fv.get('tratamiento', 'Sra.') %}
+            {% for val, etq in tratamientos %}
+            <option value="{{ val }}" {{ 'selected' if trat_sel == val }}>{{ etq }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cg-dni">DNI <span style="font-weight:400">(opcional)</span></label>
+          <input type="text" id="cg-dni" name="dni" inputmode="numeric" class="tabular"
+                 value="{{ fv.get('dni', '') }}" placeholder="Ej.: 30.123.456" autocomplete="off">
+        </div>
+        <div class="span-all">
+          <label for="cg-nombre">Nombre y apellido *</label>
+          <input type="text" id="cg-nombre" name="nombre_completo" required
+                 value="{{ fv.get('nombre_completo', '') }}" placeholder="Ej.: Ana Laura Gómez" autocomplete="off">
+        </div>
+      </div>
+
+      <!-- 2. Referencia opcional a alumno/a (para familias) -->
+      <details class="collapsible-card" id="det-familia" {{ 'open' if fv.get('vinculo') or fv.get('alumno') or fv.get('curso') }}>
+        <summary style="padding:10px 14px">
+          <div class="row-bar" style="gap:8px">
+            <span style="font-weight:600;font-size:13px">Referencia a alumno/a (opcional, para familias)</span>
+            <span id="badge-familia" class="badge badge-activo" {{ '' if (fv.get('vinculo') or fv.get('alumno') or fv.get('curso')) else 'hidden' }}>Incluida</span>
+          </div>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+        </summary>
+        <div class="collapsible-body form-grid-2" style="padding:12px 14px">
+          <div>
+            <label for="cg-vinculo">Vínculo</label>
+            <input type="text" id="cg-vinculo" name="vinculo" list="lista-vinculos"
+                   value="{{ fv.get('vinculo', '') }}" placeholder="Ej.: mamá, papá, tutor" autocomplete="off">
+            <datalist id="lista-vinculos">
+              <option value="mamá">
+              <option value="papá">
+              <option value="madre">
+              <option value="padre">
+              <option value="tutor">
+              <option value="tutora">
+              <option value="familiar responsable">
+            </datalist>
+          </div>
+          <div>
+            <label for="cg-curso">Curso / orientación</label>
+            <input type="text" id="cg-curso" name="curso"
+                   value="{{ fv.get('curso', '') }}" placeholder="Ej.: 3° año Secundaria" autocomplete="off">
+          </div>
+          <div class="span-all">
+            <label for="cg-alumno">Nombre del alumno/a</label>
+            <input type="text" id="cg-alumno" name="alumno"
+                   value="{{ fv.get('alumno', '') }}" placeholder="Ej.: Lucas Gómez" autocomplete="off">
+          </div>
+        </div>
+      </details>
+
+      <!-- 3. Motivo con botones rápidos -->
+      <div class="stack-sm">
+        <label for="cg-motivo" style="margin:0">Motivo de la constancia *</label>
+        <div class="chips" id="chips-motivos">
+          {% for etq, txt in motivos_rapidos %}
+          <button type="button" class="chip" style="padding:4px 10px;font-size:11.5px" data-motivo="{{ txt }}">{{ etq }}</button>
+          {% endfor %}
+        </div>
+        <textarea id="cg-motivo" name="motivo" rows="3" required
+                  placeholder="Escribí el motivo o elegí uno de los botones de arriba…">{{ fv.get('motivo', motivos_rapidos[0][1]) }}</textarea>
+        <div class="text-11 text-muted">Se inserta automáticamente después del nombre y DNI. Podés editar cualquier palabra.</div>
+      </div>
+
+      <!-- 4. Fecha, localidad y ante quién -->
+      <div class="form-grid-3">
+        <div>
+          <label for="cg-fecha">Fecha *</label>
+          <input type="date" id="cg-fecha" name="fecha" value="{{ fv.get('fecha', hoy) }}" required>
+        </div>
+        <div>
+          <label for="cg-localidad">Localidad</label>
+          <input type="text" id="cg-localidad" name="localidad" value="{{ fv.get('localidad', 'Villa Ballester') }}">
+        </div>
+        <div>
+          <label for="cg-destinatario">Ante quién</label>
+          <input type="text" id="cg-destinatario" name="destinatario" value="{{ fv.get('destinatario', 'quien corresponda') }}">
+        </div>
+      </div>
+
+      <!-- 5. Modelo, formato y firma opcional -->
+      <div class="form-grid-2" style="padding-top:10px;border-top:1px solid var(--border-soft)">
+        <div>
+          <label for="cg-plantilla">Modelo</label>
+          {% set pl_sel = fv.get('plantilla', (plantilla_predeterminada | string) if plantilla_predeterminada else '') %}
+          <select id="cg-plantilla" name="plantilla">
+            <option value="" {{ 'selected' if not pl_sel }}>Constancia general oficial (Hölters)</option>
+            {% for p in plantillas %}
+            <option value="{{ p['id'] }}" {{ 'selected' if pl_sel == (p['id'] | string) }}>{{ p['nombre'] }}{{ ' (en uso por defecto)' if plantilla_predeterminada == p['id'] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cg-formato">Formato</label>
+          {% set fmt_sel = fv.get('formato', 'docx') %}
+          <select id="cg-formato" name="formato">
+            <option value="docx" {{ 'selected' if fmt_sel == 'docx' }}>Solo Word (.docx)</option>
+            <option value="pdf" {{ 'selected' if fmt_sel == 'pdf' }}>Solo PDF (.pdf)</option>
+            <option value="ambos" {{ 'selected' if fmt_sel == 'ambos' }}>Word y PDF</option>
+          </select>
+        </div>
+        <div>
+          <label for="cg-firma">Firma y sello <span style="font-weight:400">(opcional)</span></label>
+          {% set fir_sel = fv.get('firma', '') %}
+          <select id="cg-firma" name="firma">
+            <option value="">Sin firma digital</option>
+            {% for f in firmas %}<option value="{{ f }}" {{ 'selected' if fir_sel == f }}>{{ f }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cg-pie-firma">Pie de firma <span style="font-weight:400">(opcional)</span></label>
+          <input type="text" id="cg-pie-firma" name="pie_firma"
+                 value="{{ fv.get('pie_firma', '') }}"
+                 placeholder="Ej.: Dirección de Educación Secundaria">
+        </div>
+      </div>
+
+      <div class="row-bar" style="padding-top:6px">
+        <button class="btn btn-primary w-full" type="submit" style="padding:10px 16px;font-size:13.5px">
+          Emitir constancia
+        </button>
+      </div>
+    </form>
+
+    <!-- COLUMNA DERECHA: Vista previa en vivo -->
+    <div class="surface-card sticky-side stack-sm">
+      <div class="row-bar" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <h2 class="sec-title">Vista previa en vivo</h2>
+          <p class="sec-sub">Revisá cómo queda redactada la hoja antes de emitir.</p>
+        </div>
+        <span class="badge badge-neutro">Hoja A4</span>
+      </div>
+      <div id="aviso-modelo-custom" class="banner banner-info text-xs" style="padding:8px 11px" hidden>
+        Elegiste un modelo personalizado: al emitir se usará ese archivo Word con los datos cargados.
+      </div>
+      <div class="paper-frame">
+        <div id="cg-preview" class="paper-sheet" style="font-family:Calibri,'Segoe UI',Arial,sans-serif"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORIAL DE ÚLTIMAS CONSTANCIAS GENERALES -->
+  <div class="surface-card stack-sm" id="seccion-historial">
+    <div class="row-bar" style="justify-content:space-between">
+      <div>
+        <h2 class="sec-title">Últimas constancias emitidas ({{ historial | length }})</h2>
+        <p class="sec-sub">Historial propio de constancias generales (no se mezcla con la base de docentes). Tocá <strong>Reutilizar datos</strong> para volver a emitirle a la misma persona en segundos.</p>
+      </div>
+      {% if historial %}
+      <div class="search-wrap" style="max-width:300px">
+        <input type="search" id="buscar-hist" placeholder="Buscar por nombre, DNI, alumno o motivo…" autocomplete="off" aria-label="Buscar en el historial">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if historial %}
+    <div class="table-wrap">
+      <table class="data-table" id="tabla-hist">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Persona</th>
+            <th>Alumno / curso</th>
+            <th>Motivo</th>
+            <th>Archivo</th>
+            <th style="text-align:right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in historial %}
+          <tr data-busqueda="{{ (h['nombre_completo'] ~ ' ' ~ h['dni'] ~ ' ' ~ h['alumno'] ~ ' ' ~ h['curso'] ~ ' ' ~ h['motivo'] ~ ' ' ~ h['fecha']) }}">
+            <td class="tabular" style="white-space:nowrap">{{ h['fecha'] | fecha }}</td>
+            <td>
+              <div style="font-weight:600">{{ (h['tratamiento'] ~ ' ' if h['tratamiento'] else '') ~ h['nombre_completo'] }}</div>
+              {% if h['dni'] %}<div class="text-11 text-muted tabular">DNI {{ h['dni'] }}</div>{% endif %}
+            </td>
+            <td class="text-xs">
+              {% if h['vinculo'] or h['alumno'] or h['curso'] %}
+                <div>{{ h['vinculo'] }}{% if h['vinculo'] and h['alumno'] %} de {% endif %}{{ h['alumno'] }}</div>
+                {% if h['curso'] %}<div class="text-11 text-muted">{{ h['curso'] }}</div>{% endif %}
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td class="text-xs" style="max-width:290px" title="{{ h['motivo'] }}">
+              {{ h['motivo'][:85] ~ ('…' if h['motivo'] | length > 85 else '') }}
+            </td>
+            <td class="text-xs">
+              {% if h['carpeta'] %}
+              <a href="#" class="ruta" data-abrir="{{ h['carpeta'] }}" title="Abrir carpeta donde se guardó">{{ h['archivo'] or 'Ver carpeta' }}</a>
+              {% else %}
+              {{ h['archivo'] or '—' }}
+              {% endif %}
+            </td>
+            <td style="text-align:right;white-space:nowrap">
+              <div class="row-bar" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap">
+                <button type="button" class="btn btn-primary btn-sm btn-reusar"
+                        data-tratamiento="{{ h['tratamiento'] }}"
+                        data-nombre="{{ h['nombre_completo'] }}"
+                        data-dni="{{ h['dni'] }}"
+                        data-vinculo="{{ h['vinculo'] }}"
+                        data-alumno="{{ h['alumno'] }}"
+                        data-curso="{{ h['curso'] }}"
+                        data-localidad="{{ h['localidad'] }}"
+                        data-destinatario="{{ h['destinatario'] }}"
+                        data-firma="{{ h['firma'] }}"
+                        data-pie-firma="{{ h['pie_firma'] }}">Reutilizar datos</button>
+                <form method="post" action="{{ url_for('constancia_general_eliminar', id=h['id']) }}" style="margin:0"
+                      onsubmit="return confirm('¿Quitar del historial la constancia de «{{ h['nombre_completo'] | replace("'", "") }}»?\n\nLos archivos Word o PDF ya guardados en tu carpeta no se borran.');">
+                  <input type="hidden" name="csrf" value="{{ csrf }}">
+                  <button class="btn btn-danger btn-sm" type="submit">Quitar</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="hist-vacio-filtro" class="empty-state" style="padding:20px 12px" hidden>
+      No hay constancias en el historial que coincidan con esa búsqueda.
+    </div>
+    {% else %}
+    <div class="empty-state">Todavía no emitiste constancias generales. Cuando emitas la primera, va a aparecer acá para consultarla o reutilizar sus datos.</div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+(function () {
+  var URL_H_HDR = {{ url_for('plantilla_membrete_img', clave='holters_header') | tojson }};
+  var URL_H_FTR = {{ url_for('plantilla_membrete_img', clave='holters_footer') | tojson }};
+  var URL_FIRMA_BASE = {{ url_for('firma_imagen', nombre='__FIRMA__') | tojson }};
+  var MOTIVO_DEFECTO = {{ motivos_rapidos[0][1] | tojson }};
+  var HOY = {{ hoy | tojson }};
+
+  var fTrat = document.getElementById('cg-tratamiento');
+  var fNombre = document.getElementById('cg-nombre');
+  var fDni = document.getElementById('cg-dni');
+  var fVinc = document.getElementById('cg-vinculo');
+  var fAlum = document.getElementById('cg-alumno');
+  var fCurso = document.getElementById('cg-curso');
+  var fMotivo = document.getElementById('cg-motivo');
+  var fFecha = document.getElementById('cg-fecha');
+  var fLoc = document.getElementById('cg-localidad');
+  var fDest = document.getElementById('cg-destinatario');
+  var fPlant = document.getElementById('cg-plantilla');
+  var fFirma = document.getElementById('cg-firma');
+  var fPie = document.getElementById('cg-pie-firma');
+  var detFam = document.getElementById('det-familia');
+  var badgeFam = document.getElementById('badge-familia');
+  var avisoCustom = document.getElementById('aviso-modelo-custom');
+  var avisoReus = document.getElementById('aviso-reutilizado');
+  var prev = document.getElementById('cg-preview');
+
+  var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  var DIAS = ['cero','un','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiún','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve','treinta','treinta y un'];
+  var DECENAS = ['','','veinte','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+  var UNIDADES = ['','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
+
+  function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function fechaEnLetras(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return 'a los ... días del mes de ... del año ...';
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return iso;
+    var mes = MESES[mo - 1];
+    var anioTxt;
+    if (y >= 2000 && y <= 2099) {
+      var resto = y - 2000;
+      if (resto === 0) anioTxt = 'dos mil';
+      else if (resto < 30) anioTxt = 'dos mil ' + UNIDADES[resto];
+      else {
+        var dec = Math.floor(resto / 10), uni = resto % 10;
+        anioTxt = uni ? ('dos mil ' + DECENAS[dec] + ' y ' + UNIDADES[uni]) : ('dos mil ' + DECENAS[dec]);
+      }
+    } else {
+      anioTxt = String(y);
+    }
+    if (d === 1) return 'al primer día del mes de ' + mes + ' del año ' + anioTxt;
+    return 'a los ' + DIAS[d] + ' días del mes de ' + mes + ' del año ' + anioTxt;
+  }
+
+  function tratArt(t) {
+    t = (t || '').trim();
+    if (!t) return '';
+    var low = t.toLowerCase();
+    if (low.indexOf('la ') === 0 || low.indexOf('el ') === 0) return t;
+    if (/^(sra|srta|profesora|prof\.a|lic\.a|dra)/.test(low)) return 'la ' + t;
+    if (/^(sr|prof|lic|ing|dr)/.test(low)) return 'el ' + t;
+    return t;
+  }
+
+  function fmtDni(raw) {
+    var s = (raw || '').trim();
+    if (!s) return '';
+    var dig = s.replace(/[.\s]/g, '');
+    if (/^\d+$/.test(dig)) return dig.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return s;
+  }
+
+  function armarRef(v, a, c) {
+    v = (v || '').trim(); a = (a || '').trim(); c = (c || '').trim();
+    if (!v && !a && !c) return '';
+    var partes = [];
+    if (v && a) partes.push(v + ' de ' + a);
+    else if (a) partes.push('familiar de ' + a);
+    else if (v) partes.push(v);
+    if (c) partes.push(partes.length ? '(' + c + ')' : c);
+    return partes.join(' ');
+  }
+
+  function renderPreview() {
+    var trat = tratArt(fTrat.value);
+    var nom = fNombre.value.trim();
+    var dni = fmtDni(fDni.value);
+    var ref = armarRef(fVinc.value, fAlum.value, fCurso.value);
+    var mot = fMotivo.value.trim().replace(/\.+$/, '');
+    var loc = fLoc.value.trim() || 'Villa Ballester';
+    var dest = fDest.value.trim() || 'quien corresponda';
+    var pie = fPie.value.trim();
+    var firma = fFirma.value.trim();
+
+    if (badgeFam) badgeFam.hidden = !ref;
+    if (avisoCustom) avisoCustom.hidden = !fPlant.value;
+
+    var personaHtml;
+    if (nom) {
+      personaHtml = (trat ? esc(trat) + ' ' : '') + '<strong>' + esc(nom) + '</strong>';
+    } else {
+      personaHtml = (trat ? esc(trat) + ' ' : '') + '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">[Nombre y apellido]</span>';
+    }
+    var extras = [];
+    if (dni) extras.push('DNI N° ' + esc(dni));
+    if (ref) extras.push(esc(ref));
+    if (extras.length) personaHtml += ', ' + extras.join(', ') + ',';
+
+    var motHtml = mot
+      ? esc(mot)
+      : '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">[Motivo de la constancia]</span>';
+
+    var html = '';
+    html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_H_HDR + '" alt="Membrete institucional" style="max-height:66px"></div>';
+    html += '<div style="text-align:center;font-size:17px;font-weight:700;text-decoration:underline;margin:10px 0 20px;letter-spacing:0.5px">CONSTANCIA</div>';
+    html += '<div style="flex:1">';
+    html += '<p style="text-align:justify;text-indent:28px;margin:0 0 14px">Se hace constar que ' + personaHtml + ' ' + motHtml + '.</p>';
+    html += '<p style="text-align:justify;text-indent:28px;margin:0 0 28px">Se extiende la presente en ' + esc(loc) + ' ' + esc(fechaEnLetras(fFecha.value)) + ' para ser presentada ante ' + esc(dest) + '.  ---------------------------------------------------------</p>';
+    html += '</div>';
+
+    html += '<div style="text-align:right;margin-top:24px;padding-right:8px">';
+    if (firma) {
+      var urlF = URL_FIRMA_BASE.replace('__FIRMA__', encodeURIComponent(firma));
+      html += '<div style="margin-bottom:4px"><img src="' + urlF + '" alt="Firma" style="max-height:56px;margin-left:auto;margin-right:0"></div>';
+    } else {
+      html += '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:6px">[Espacio para firma y sello]</div>';
+    }
+    if (pie) {
+      html += '<div style="font-weight:700;font-size:12.5px">' + esc(pie) + '</div>';
+    }
+    html += '</div>';
+    html += '<div style="margin-top:24px;padding-top:8px"><img src="' + URL_H_FTR + '" alt="Pie institucional" style="max-height:44px"></div>';
+    prev.innerHTML = html;
+  }
+
+  // Chips de motivos rápidos
+  document.querySelectorAll('#chips-motivos [data-motivo]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      fMotivo.value = btn.getAttribute('data-motivo');
+      fMotivo.focus();
+      renderPreview();
+    });
+  });
+
+  // Botón Limpiar
+  var btnLimpiar = document.getElementById('btn-limpiar-cg');
+  if (btnLimpiar) {
+    btnLimpiar.addEventListener('click', function () {
+      fTrat.value = 'Sra.';
+      fNombre.value = '';
+      fDni.value = '';
+      fVinc.value = '';
+      fAlum.value = '';
+      fCurso.value = '';
+      fMotivo.value = MOTIVO_DEFECTO;
+      fFecha.value = HOY;
+      fLoc.value = 'Villa Ballester';
+      fDest.value = 'quien corresponda';
+      fFirma.value = '';
+      fPie.value = '';
+      if (detFam) detFam.open = false;
+      if (avisoReus) avisoReus.hidden = true;
+      renderPreview();
+      fNombre.focus();
+    });
+  }
+
+  // Reutilizar datos desde el historial (1 clic)
+  document.querySelectorAll('.btn-reusar').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var d = btn.dataset;
+      var tratVal = d.tratamiento || '';
+      var existeOpt = Array.prototype.some.call(fTrat.options, function (o) { return o.value === tratVal; });
+      fTrat.value = existeOpt ? tratVal : '';
+      fNombre.value = d.nombre || '';
+      fDni.value = d.dni || '';
+      fVinc.value = d.vinculo || '';
+      fAlum.value = d.alumno || '';
+      fCurso.value = d.curso || '';
+      fLoc.value = d.localidad || 'Villa Ballester';
+      fDest.value = d.destinatario || 'quien corresponda';
+      if (d.firma && Array.prototype.some.call(fFirma.options, function (o) { return o.value === d.firma; })) {
+        fFirma.value = d.firma;
+      } else {
+        fFirma.value = '';
+      }
+      fPie.value = d.pieFirma || '';
+      fFecha.value = HOY;
+      if (detFam) detFam.open = !!(fVinc.value || fAlum.value || fCurso.value);
+      if (avisoReus) avisoReus.hidden = false;
+      renderPreview();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(function () { fMotivo.focus(); }, 250);
+    });
+  });
+
+  // Buscador instantáneo del historial
+  var buscarHist = document.getElementById('buscar-hist');
+  var tablaHist = document.getElementById('tabla-hist');
+  var vacioHist = document.getElementById('hist-vacio-filtro');
+  if (buscarHist && tablaHist) {
+    var filasHist = Array.prototype.slice.call(tablaHist.querySelectorAll('tbody tr'));
+    function norm(t) { return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+    buscarHist.addEventListener('input', function () {
+      var q = norm(buscarHist.value).trim();
+      var partes = q ? q.split(/\s+/) : [];
+      var visibles = 0;
+      filasHist.forEach(function (tr) {
+        var txt = norm(tr.getAttribute('data-busqueda'));
+        var ok = !partes.length || partes.every(function (p) { return txt.indexOf(p) >= 0; });
+        tr.hidden = !ok;
+        if (ok) visibles++;
+      });
+      if (vacioHist) vacioHist.hidden = visibles > 0;
+    });
+  }
+
+  [fTrat, fNombre, fDni, fVinc, fAlum, fCurso, fMotivo, fFecha, fLoc, fDest, fPlant, fFirma, fPie].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('input', renderPreview);
+    el.addEventListener('change', renderPreview);
+  });
+
+  renderPreview();
+})();
+</script>
+{% endblock %}
