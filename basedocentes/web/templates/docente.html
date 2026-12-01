@@ -12,6 +12,20 @@
     </div>
   </div>
 
+  {% if not nuevo and candidatos_dup and candidatos_dup['coincidencias_fuertes'] %}
+  <div class="banner banner-aviso row-bar" style="justify-content:space-between;gap:10px" id="aviso-posible-duplicado">
+    <div>
+      <strong>Posible ficha duplicada:</strong>
+      {% for c in candidatos_dup['coincidencias_fuertes'][:3] %}
+        <a href="{{ url_for('docente', id=c['id'], volver=volver or None) }}" style="font-weight:600;text-decoration:underline">{{ c['apellido'] }}, {{ c['nombre'] }}</a>
+        <span class="text-muted">({{ ('DNI ' ~ (c['dni'] | dni)) if c['dni'] else 'sin DNI' }} · {{ ESTADOS[c['estado']] }})</span>{{ ', ' if not loop.last }}
+      {% endfor %}
+      {% if candidatos_dup['coincidencias_fuertes']|length > 3 %} y {{ candidatos_dup['coincidencias_fuertes']|length - 3 }} más{% endif %}.
+    </div>
+    <a class="btn btn-sm" href="#bloque-duplicados" id="link-ir-unificar">Unificar o revisar</a>
+  </div>
+  {% endif %}
+
   <div class="{{ 'split-main-side' if not nuevo else '' }}">
     <!-- Formulario principal -->
     <form method="post" class="surface-card stack-md">
@@ -260,6 +274,103 @@
     </div>
     {% endif %}
   </div>
+
+  {% if not nuevo %}
+  {% set tiene_vinculos = vinculos and (vinculos['periodos'] > 1 or vinculos['asistencias'] > 0 or vinculos['horas'] > 0 or vinculos['extras'] > 0) %}
+  <details class="collapsible-card" id="bloque-duplicados">
+    <summary>
+      <div class="row-bar" style="gap:8px">
+        <span style="font-weight:600;font-size:13.5px">¿Ficha duplicada? Unificar o eliminar</span>
+        {% if candidatos_dup and candidatos_dup['coincidencias_fuertes'] %}
+          <span class="badge badge-aviso">{{ candidatos_dup['coincidencias_fuertes']|length }} posible{{ 's' if candidatos_dup['coincidencias_fuertes']|length != 1 }} duplicado{{ 's' if candidatos_dup['coincidencias_fuertes']|length != 1 }}</span>
+        {% endif %}
+      </div>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+    </summary>
+    <div class="collapsible-body">
+      <div class="split-2">
+        <!-- 1. Unificar con otra ficha -->
+        <form method="post" action="{{ url_for('docente_unificar', id=id) }}" class="dup-panel stack-sm" id="form-unificar-docente" data-principal="{{ d['apellido'] }}, {{ d['nombre'] }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="volver" value="{{ volver }}">
+          <h2 class="sec-title">Unificar con otra ficha</h2>
+          <p class="text-xs text-muted" style="margin:0">
+            <strong>Esta ficha queda (principal)</strong> y absorbe los datos de la ficha elegida: completa los campos vacíos y conserva sus períodos, jornadas, Horas planta y campos extra. La ficha elegida se elimina al terminar.
+          </p>
+          {% if candidatos_dup and (candidatos_dup['sugeridos'] or candidatos_dup['resto']) %}
+          <div>
+            <label for="filtro-duplicado">Buscar ficha duplicada</label>
+            <input type="search" id="filtro-duplicado" placeholder="Escribí apellido, nombre o DNI para filtrar…" autocomplete="off">
+          </div>
+          <div>
+            <label for="duplicado_id">Elegir ficha a absorber y eliminar</label>
+            <select id="duplicado_id" name="duplicado_id" required>
+              <option value="">Elegí la ficha duplicada…</option>
+              {% if candidatos_dup['sugeridos'] %}
+              <optgroup label="Posibles coincidencias (mismo apellido o DNI)">
+                {% for c in candidatos_dup['sugeridos'] %}
+                <option value="{{ c['id'] }}" data-nombre="{{ c['apellido'] }}, {{ c['nombre'] }}" data-busqueda="{{ (c['apellido'] ~ ' ' ~ c['nombre'] ~ ' ' ~ (c['dni'] or '')) | lower }}">{{ c['apellido'] }}, {{ c['nombre'] }} — {{ ('DNI ' ~ (c['dni'] | dni)) if c['dni'] else 'sin DNI' }} · {{ ESTADOS[c['estado']] }}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+              {% if candidatos_dup['resto'] %}
+              <optgroup label="Otros docentes">
+                {% for c in candidatos_dup['resto'] %}
+                <option value="{{ c['id'] }}" data-nombre="{{ c['apellido'] }}, {{ c['nombre'] }}" data-busqueda="{{ (c['apellido'] ~ ' ' ~ c['nombre'] ~ ' ' ~ (c['dni'] or '')) | lower }}">{{ c['apellido'] }}, {{ c['nombre'] }} — {{ ('DNI ' ~ (c['dni'] | dni)) if c['dni'] else 'sin DNI' }} · {{ ESTADOS[c['estado']] }}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+            </select>
+          </div>
+          <div class="sel-status" id="resumen-unificar">
+            <div id="unif-resumen-vacio">Elegí la otra ficha para confirmar cuál queda y cuál se elimina.</div>
+            <div id="unif-resumen-sel" hidden>
+              <div><strong>Queda (principal):</strong> {{ d['apellido'] }}, {{ d['nombre'] }}</div>
+              <div><strong>Se elimina tras pasar sus datos:</strong> <span id="unif-dup-nombre" style="font-weight:600"></span></div>
+              <div class="text-11 text-muted" style="margin-top:4px">Se conservan períodos, jornadas, Horas planta, campos extra y datos faltantes.</div>
+            </div>
+          </div>
+          <div>
+            <button class="btn btn-primary btn-sm" type="submit" id="btn-unificar" disabled>Unificar en esta ficha</button>
+          </div>
+          {% else %}
+          <p class="text-xs text-muted" style="margin:0">No hay otras fichas docentes cargadas para unificar.</p>
+          {% endif %}
+        </form>
+
+        <!-- 2. Eliminar esta ficha -->
+        <form method="post" action="{{ url_for('docente_eliminar', id=id) }}" class="dup-panel dup-panel-peligro stack-sm" id="form-eliminar-docente" data-nombre="{{ d['apellido'] }}, {{ d['nombre'] }}" data-tiene-vinculos="{{ '1' if tiene_vinculos else '0' }}" data-tiene-horas="{{ '1' if (vinculos and vinculos['horas']) else '0' }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="volver" value="{{ volver }}">
+          <h2 class="sec-title">Eliminar esta ficha</h2>
+          {% if vinculos %}
+          <div class="row-bar" style="gap:6px">
+            <span class="badge badge-neutro tabular">{{ vinculos['periodos'] }} período{{ 's' if vinculos['periodos'] != 1 }}</span>
+            <span class="badge {{ 'badge-aviso' if vinculos['asistencias'] else 'badge-neutro' }} tabular">{{ vinculos['asistencias'] }} jornada{{ 's' if vinculos['asistencias'] != 1 }}</span>
+            <span class="badge {{ 'badge-aviso' if vinculos['horas'] else 'badge-neutro' }} tabular">{{ vinculos['horas'] }} año{{ 's' if vinculos['horas'] != 1 }} en Horas planta</span>
+            {% if vinculos['extras'] %}
+            <span class="badge badge-neutro tabular">{{ vinculos['extras'] }} campo{{ 's' if vinculos['extras'] != 1 }} extra</span>
+            {% endif %}
+          </div>
+          {% endif %}
+          {% if tiene_vinculos %}
+          <div class="banner banner-aviso text-xs" style="padding:9px 11px">
+            <strong>Recomendación:</strong> esta ficha tiene historial, jornadas u Horas planta vinculadas. Si es un docente repetido, conviene <strong>Unificar</strong> con la otra ficha para no perder ningún registro.
+            {% if vinculos['horas'] %} Si igual la eliminás, sus filas en Horas planta <strong>no se borran</strong> (quedan sin ficha en la planilla).{% endif %}
+          </div>
+          {% else %}
+          <p class="text-xs text-muted" style="margin:0">
+            Esta ficha no tiene jornadas, Horas planta ni movimientos adicionales. Usá esta opción solo si fue cargada por error o es un duplicado vacío.
+          </p>
+          {% endif %}
+          <div style="margin-top:auto">
+            <button class="btn btn-danger btn-sm" type="submit" id="btn-eliminar-docente">Eliminar esta ficha</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </details>
+  {% endif %}
 </div>
 
 {% if not nuevo %}
@@ -276,6 +387,140 @@
   if (selEst && wrapLis) {
     selEst.addEventListener('change', function () {
       wrapLis.hidden = (selEst.value !== 'jubilado' && selEst.value !== 'licencia');
+    });
+  }
+
+  // Enlace rápido desde el aviso superior al bloque de unificación
+  var linkUnif = document.getElementById('link-ir-unificar');
+  var detDup = document.getElementById('bloque-duplicados');
+  if (linkUnif && detDup) {
+    linkUnif.addEventListener('click', function () {
+      detDup.open = true;
+    });
+  }
+
+  // Buscador y resumen vivo para unificar fichas
+  var selDup = document.getElementById('duplicado_id');
+  var filtroDup = document.getElementById('filtro-duplicado');
+  var btnUnif = document.getElementById('btn-unificar');
+  var resBox = document.getElementById('resumen-unificar');
+  var resVacio = document.getElementById('unif-resumen-vacio');
+  var resSel = document.getElementById('unif-resumen-sel');
+  var dupNomSpan = document.getElementById('unif-dup-nombre');
+
+  function normalizarTexto(s) {
+    return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  function actualizarResumenUnificar() {
+    if (!selDup || !btnUnif || !resBox) return;
+    var opt = selDup.options[selDup.selectedIndex];
+    var hay = Boolean(selDup.value && opt);
+    btnUnif.disabled = !hay;
+    resBox.classList.toggle('ready', hay);
+    if (resVacio) resVacio.hidden = hay;
+    if (resSel) resSel.hidden = !hay;
+    if (hay && dupNomSpan) {
+      dupNomSpan.textContent = opt.dataset.nombre || opt.textContent;
+    }
+  }
+
+  if (selDup) {
+    var gruposOriginales = [];
+    Array.prototype.forEach.call(selDup.querySelectorAll('optgroup'), function (og) {
+      var items = [];
+      Array.prototype.forEach.call(og.querySelectorAll('option'), function (op) {
+        items.push({
+          value: op.value,
+          text: op.textContent,
+          nombre: op.dataset.nombre || op.textContent,
+          busqueda: normalizarTexto(op.dataset.busqueda || op.textContent)
+        });
+      });
+      gruposOriginales.push({ label: og.label, items: items });
+    });
+
+    if (filtroDup) {
+      filtroDup.addEventListener('input', function () {
+        var palabras = normalizarTexto(filtroDup.value).split(/\s+/).filter(Boolean);
+        var prevVal = selDup.value;
+        selDup.innerHTML = '';
+        var opt0 = document.createElement('option');
+        opt0.value = '';
+        opt0.textContent = 'Elegí la ficha duplicada…';
+        selDup.appendChild(opt0);
+
+        var totalVisibles = 0;
+        gruposOriginales.forEach(function (g) {
+          var filtrados = g.items.filter(function (it) {
+            return palabras.every(function (p) { return it.busqueda.indexOf(p) !== -1; });
+          });
+          if (!filtrados.length) return;
+          var og = document.createElement('optgroup');
+          og.label = g.label;
+          filtrados.forEach(function (it) {
+            var op = document.createElement('option');
+            op.value = it.value;
+            op.textContent = it.text;
+            op.dataset.nombre = it.nombre;
+            og.appendChild(op);
+            totalVisibles += 1;
+          });
+          selDup.appendChild(og);
+        });
+        if (!totalVisibles) {
+          var optV = document.createElement('option');
+          optV.value = '';
+          optV.disabled = true;
+          optV.textContent = 'Sin coincidencias para esa búsqueda';
+          selDup.appendChild(optV);
+        }
+        selDup.value = prevVal;
+        if (selDup.value !== prevVal) selDup.value = '';
+        actualizarResumenUnificar();
+      });
+    }
+
+    selDup.addEventListener('change', actualizarResumenUnificar);
+    actualizarResumenUnificar();
+  }
+
+  var formUnif = document.getElementById('form-unificar-docente');
+  if (formUnif && selDup) {
+    formUnif.addEventListener('submit', function (ev) {
+      if (!selDup.value) {
+        ev.preventDefault();
+        return;
+      }
+      var opt = selDup.options[selDup.selectedIndex];
+      var prinNom = formUnif.dataset.principal || 'esta ficha';
+      var dupNom = (opt && (opt.dataset.nombre || opt.textContent)) || 'la ficha elegida';
+      var msg = '¿Unificar «' + dupNom + '» dentro de «' + prinNom + '»?\n\n' +
+        '• Queda: ' + prinNom + ' (esta ficha)\n' +
+        '• Se elimina: ' + dupNom + '\n\n' +
+        'Se conservan períodos, jornadas, Horas planta, campos extra y datos faltantes.';
+      if (!window.confirm(msg)) {
+        ev.preventDefault();
+      }
+    });
+  }
+
+  var formElim = document.getElementById('form-eliminar-docente');
+  if (formElim) {
+    formElim.addEventListener('submit', function (ev) {
+      var nom = formElim.dataset.nombre || 'este docente';
+      var tieneVinc = formElim.dataset.tieneVinculos === '1';
+      var tieneHoras = formElim.dataset.tieneHoras === '1';
+      var msg = '¿Eliminar definitivamente la ficha de «' + nom + '»? Esta acción no se puede deshacer.';
+      if (tieneVinc) {
+        msg += '\n\nAtención: esta ficha tiene registros vinculados. Si es un docente repetido, cancelá y usá «Unificar» para conservar su historial.';
+      }
+      if (tieneHoras) {
+        msg += '\nSus filas en Horas planta se conservarán en la planilla (sin vincular).';
+      }
+      if (!window.confirm(msg)) {
+        ev.preventDefault();
+      }
     });
   }
 })();

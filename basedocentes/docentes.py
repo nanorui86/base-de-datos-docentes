@@ -1,4 +1,4 @@
-"""Alta, edición, estados y búsqueda de docentes. Nunca se borra a nadie."""
+"""Alta, edición, estados, búsqueda, unificación y eliminación segura de fichas duplicadas."""
 import datetime
 import re
 import sqlite3
@@ -321,3 +321,379 @@ def buscar(con, texto: str = "", estado: str | None = None,
     # Orden sin tildes ni mayúsculas
     filas = con.execute(sql, args).fetchall()
     return sorted(filas, key=lambda f: sin_tildes(f["apellido"] + " " + f["nombre"]))
+
+
+def resumen_vinculos(con, docente_id: int) -> dict:
+    """Cuenta los registros vinculados a una ficha (períodos, jornadas, horas planta y campos extra)."""
+    obtener(con, docente_id)
+    periodos = con.execute(
+        "SELECT COUNT(*) FROM periodo WHERE docente_id = ?", (docente_id,)
+    ).fetchone()[0]
+    asistencias = con.execute(
+        "SELECT COUNT(*) FROM asistencia WHERE docente_id = ?", (docente_id,)
+    ).fetchone()[0]
+    asistencias_emitidas = con.execute(
+        "SELECT COUNT(*) FROM asistencia WHERE docente_id = ? AND emitida IS NOT NULL",
+        (docente_id,),
+    ).fetchone()[0]
+    horas = con.execute(
+        "SELECT COUNT(*) FROM hs_fila WHERE docente_id = ?", (docente_id,)
+    ).fetchone()[0]
+    extras = con.execute(
+        "SELECT COUNT(*) FROM valor_extra WHERE docente_id = ? AND TRIM(COALESCE(valor, '')) != ''",
+        (docente_id,),
+    ).fetchone()[0]
+    return {
+        "periodos": periodos,
+        "asistencias": asistencias,
+        "asistencias_emitidas": asistencias_emitidas,
+        "horas": horas,
+        "extras": extras,
+    }
+
+
+def candidatos_unificacion(con, docente_id: int) -> dict:
+    """Detecta posibles fichas duplicadas y arma listas ordenadas para el selector de unificación."""
+    actual = obtener(con, docente_id)
+    ap_act = sin_tildes(actual["apellido"]).strip()
+    no_act = sin_tildes(actual["nombre"]).strip()
+    no_act_1 = no_act.split()[0] if no_act else ""
+    dni_act = normalizar_dni(actual["dni"] or "")
+
+    otros = con.execute("SELECT * FROM docente WHERE id != ?", (docente_id,)).fetchall()
+    otros = sorted(otros, key=lambda f: (sin_tildes(f["apellido"]), sin_tildes(f["nombre"]), f["id"]))
+
+    coincidencias_fuertes = []
+    mismo_apellido_lista = []
+    resto = []
+    for d in otros:
+        ap = sin_tildes(d["apellido"]).strip()
+        no = sin_tildes(d["nombre"]).strip()
+        no_1 = no.split()[0] if no else ""
+        dni = normalizar_dni(d["dni"] or "")
+
+        mismo_dni = bool(dni_act and dni and dni_act == dni)
+        mismo_nombre_exacto = (ap == ap_act and no == no_act)
+        mismo_ap_y_primer_nombre = (ap == ap_act and bool(no_act_1) and no_1 == no_act_1)
+        mismo_apellido = (ap == ap_act)
+
+        if mismo_dni or mismo_nombre_exacto or mismo_ap_y_primer_nombre:
+            coincidencias_fuertes.append(d)
+        elif mismo_apellido:
+            mismo_apellido_lista.append(d)
+        else:
+            resto.append(d)
+
+    return {
+        "coincidencias_fuertes": coincidencias_fuertes,
+        "sugeridos": coincidencias_fuertes + mismo_apellido_lista,
+        "resto": resto,
+    }
+
+
+def _plural(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
+
+
+def unificar(con, id_principal: int, id_duplicado: int) -> dict:
+    """Fusiona la ficha `id_duplicado` dentro de `id_principal` en una transacción atómica.
+
+    Conserva todos los datos cargados en `id_principal`, completa los campos vacíos con los del
+    duplicado, transfiere períodos (sin duplicados exactos), asistencias a jornadas (conservando
+    constancias ya emitidas), filas de Horas planta (respetando UNIQUE por año sin borrar ninguna
+    fila) y campos extra, y finalmente elimina la ficha duplicada.
+    """
+    id_principal = int(id_principal)
+    id_duplicado = int(id_duplicado)
+    if id_principal == id_duplicado:
+        raise ValueError("No se puede unificar una ficha consigo misma.")
+    prin = obtener(con, id_principal)
+    dup = obtener(con, id_duplicado)
+    nombre_dup = f"{dup['apellido']}, {dup['nombre']}"
+
+    campos_completados = 0
+    periodos_movidos = 0
+    periodos_omitidos = 0
+    asistencias_movidas = 0
+    asistencias_combinadas = 0
+    horas_movidas = 0
+    horas_desvinculadas = 0
+    extras_movidos = 0
+
+    with con:
+        # 1) Datos personales y laborales del docente principal (solo completa vacíos)
+        cambios: dict = {}
+        dni_prin = normalizar_dni(prin["dni"] or "") or None
+        dni_dup = normalizar_dni(dup["dni"] or "") or None
+        if not dni_prin and dni_dup:
+            # Limpiar primero el DNI del duplicado para no chocar con UNIQUE(dni)
+            con.execute("UPDATE docente SET dni = NULL WHERE id = ?", (id_duplicado,))
+            cambios["dni"] = dni_dup
+            campos_completados += 1
+
+        for campo in ("tratamiento", "cohorte", "email", "telefono", "telefono2",
+                      "fecha_nacimiento", "cargo", "turno", "fecha_ingreso"):
+            val_p = (prin[campo] or "").strip()
+            val_d = (dup[campo] or "").strip()
+            if not val_p and val_d:
+                cambios[campo] = val_d
+                campos_completados += 1
+
+        if (prin["estado"] in ("baja", "fallecido")
+                and not (prin["fecha_baja"] or "").strip()
+                and (dup["fecha_baja"] or "").strip()):
+            cambios["fecha_baja"] = dup["fecha_baja"].strip()
+            campos_completados += 1
+
+        if prin["institucion_id"] is None and dup["institucion_id"] is not None:
+            cambios["institucion_id"] = dup["institucion_id"]
+            campos_completados += 1
+
+        obs_p = (prin["observaciones"] or "").strip()
+        obs_d = (dup["observaciones"] or "").strip()
+        if obs_d:
+            if not obs_p:
+                cambios["observaciones"] = obs_d
+                campos_completados += 1
+            elif sin_tildes(obs_d) not in sin_tildes(obs_p):
+                cambios["observaciones"] = f"{obs_p}\n{obs_d}"
+                campos_completados += 1
+
+        if cambios:
+            dni_final = cambios.get("dni", prin["dni"])
+            sets = [f"{c} = ?" for c in cambios] + ["busqueda = ?"]
+            vals = [*cambios.values(),
+                    _busqueda(prin["apellido"], prin["nombre"], dni_final),
+                    id_principal]
+            con.execute(f"UPDATE docente SET {', '.join(sets)} WHERE id = ?", vals)
+
+        if "fecha_ingreso" in cambios:
+            con.execute(
+                "UPDATE periodo SET desde = ? "
+                "WHERE id = (SELECT MIN(id) FROM periodo WHERE docente_id = ? AND estado = 'activo') "
+                "AND desde IS NULL",
+                (cambios["fecha_ingreso"], id_principal),
+            )
+
+        # 2) Períodos (evitando duplicados exactos y períodos iniciales vacíos redundantes)
+        def _clave_periodo(r) -> tuple:
+            return (r["estado"], r["desde"] or "", r["hasta"] or "", int(r["hasta_desconocida"] or 0))
+
+        periodos_p = con.execute(
+            "SELECT * FROM periodo WHERE docente_id = ? ORDER BY id ASC", (id_principal,)
+        ).fetchall()
+        periodos_d = con.execute(
+            "SELECT * FROM periodo WHERE docente_id = ? ORDER BY id ASC", (id_duplicado,)
+        ).fetchall()
+
+        existentes_p = {_clave_periodo(r): r for r in periodos_p}
+        tiene_activo_abierto = any(
+            r["estado"] == "activo" and r["hasta"] is None and not r["hasta_desconocida"]
+            for r in periodos_p
+        )
+        for pd in periodos_d:
+            cl = _clave_periodo(pd)
+            es_inicial_vacio = (
+                pd["estado"] == "activo"
+                and not pd["desde"]
+                and not pd["hasta"]
+                and not pd["hasta_desconocida"]
+                and not (pd["motivo"] or "").strip()
+            )
+            if cl in existentes_p:
+                prev = existentes_p[cl]
+                if not (prev["motivo"] or "").strip() and (pd["motivo"] or "").strip():
+                    con.execute(
+                        "UPDATE periodo SET motivo = ? WHERE id = ?",
+                        (pd["motivo"].strip(), prev["id"]),
+                    )
+                con.execute("DELETE FROM periodo WHERE id = ?", (pd["id"],))
+                periodos_omitidos += 1
+            elif es_inicial_vacio and tiene_activo_abierto:
+                con.execute("DELETE FROM periodo WHERE id = ?", (pd["id"],))
+                periodos_omitidos += 1
+            else:
+                con.execute(
+                    "UPDATE periodo SET docente_id = ? WHERE id = ?",
+                    (id_principal, pd["id"]),
+                )
+                existentes_p[cl] = pd
+                if pd["estado"] == "activo" and pd["hasta"] is None and not pd["hasta_desconocida"]:
+                    tiene_activo_abierto = True
+                periodos_movidos += 1
+
+        # 3) Asistencias a jornadas (conserva constancia emitida si alguno la tenía)
+        asist_p = {
+            r["evento_id"]: r["emitida"]
+            for r in con.execute(
+                "SELECT evento_id, emitida FROM asistencia WHERE docente_id = ?", (id_principal,)
+            )
+        }
+        for row in con.execute(
+            "SELECT evento_id, emitida FROM asistencia WHERE docente_id = ?", (id_duplicado,)
+        ).fetchall():
+            ev_id, emit_d = row["evento_id"], row["emitida"]
+            if ev_id not in asist_p:
+                con.execute(
+                    "UPDATE asistencia SET docente_id = ? WHERE evento_id = ? AND docente_id = ?",
+                    (id_principal, ev_id, id_duplicado),
+                )
+                asist_p[ev_id] = emit_d
+                asistencias_movidas += 1
+            else:
+                if not asist_p[ev_id] and emit_d:
+                    con.execute(
+                        "UPDATE asistencia SET emitida = ? WHERE evento_id = ? AND docente_id = ?",
+                        (emit_d, ev_id, id_principal),
+                    )
+                    asist_p[ev_id] = emit_d
+                    asistencias_combinadas += 1
+                con.execute(
+                    "DELETE FROM asistencia WHERE evento_id = ? AND docente_id = ?",
+                    (ev_id, id_duplicado),
+                )
+
+        # 4) Horas planta (reasigna por año; si ambos ya estaban en el mismo año, desvincula sin borrar)
+        anios_p = {
+            r[0] for r in con.execute(
+                "SELECT anio FROM hs_fila WHERE docente_id = ?", (id_principal,)
+            )
+        }
+        for f in con.execute(
+            "SELECT id, anio FROM hs_fila WHERE docente_id = ? ORDER BY anio, id", (id_duplicado,)
+        ).fetchall():
+            if f["anio"] not in anios_p:
+                con.execute(
+                    "UPDATE hs_fila SET docente_id = ? WHERE id = ?",
+                    (id_principal, f["id"]),
+                )
+                anios_p.add(f["anio"])
+                horas_movidas += 1
+            else:
+                con.execute(
+                    "UPDATE hs_fila SET docente_id = NULL WHERE id = ?",
+                    (f["id"],),
+                )
+                horas_desvinculadas += 1
+
+        # 5) Campos extra (completa los que faltan en el principal y limpia sobrantes)
+        extras_p = {
+            r["campo_id"]: (r["valor"] or "")
+            for r in con.execute(
+                "SELECT campo_id, valor FROM valor_extra WHERE docente_id = ?", (id_principal,)
+            )
+        }
+        for row in con.execute(
+            "SELECT campo_id, valor FROM valor_extra WHERE docente_id = ?", (id_duplicado,)
+        ).fetchall():
+            cid = row["campo_id"]
+            val_d = (row["valor"] or "").strip()
+            if cid not in extras_p:
+                if val_d:
+                    con.execute(
+                        "UPDATE valor_extra SET docente_id = ? WHERE docente_id = ? AND campo_id = ?",
+                        (id_principal, id_duplicado, cid),
+                    )
+                    extras_p[cid] = val_d
+                    extras_movidos += 1
+                else:
+                    con.execute(
+                        "DELETE FROM valor_extra WHERE docente_id = ? AND campo_id = ?",
+                        (id_duplicado, cid),
+                    )
+            else:
+                if not extras_p[cid].strip() and val_d:
+                    con.execute(
+                        "UPDATE valor_extra SET valor = ? WHERE docente_id = ? AND campo_id = ?",
+                        (val_d, id_principal, cid),
+                    )
+                    extras_p[cid] = val_d
+                    extras_movidos += 1
+                con.execute(
+                    "DELETE FROM valor_extra WHERE docente_id = ? AND campo_id = ?",
+                    (id_duplicado, cid),
+                )
+
+        # 6) Eliminar la ficha duplicada
+        con.execute("DELETE FROM docente WHERE id = ?", (id_duplicado,))
+
+    detalles = []
+    if campos_completados:
+        detalles.append(_plural(campos_completados, "dato faltante", "datos faltantes"))
+    if periodos_movidos:
+        detalles.append(_plural(periodos_movidos, "período", "períodos"))
+    total_jornadas = asistencias_movidas + asistencias_combinadas
+    if total_jornadas:
+        detalles.append(_plural(total_jornadas, "jornada", "jornadas"))
+    if horas_movidas:
+        detalles.append(_plural(horas_movidas, "año de Horas planta", "años de Horas planta"))
+    if extras_movidos:
+        detalles.append(_plural(extras_movidos, "campo extra", "campos extra"))
+
+    if detalles:
+        lista_txt = (
+            ", ".join(detalles[:-1]) + " y " + detalles[-1]
+            if len(detalles) > 1 else detalles[0]
+        )
+        resumen = (
+            f"Se unificó «{nombre_dup}» en esta ficha: se incorporaron {lista_txt}. "
+            "La ficha duplicada fue eliminada."
+        )
+    else:
+        resumen = (
+            f"Se unificó «{nombre_dup}» en esta ficha (no tenía datos adicionales por transferir). "
+            "La ficha duplicada fue eliminada."
+        )
+    if horas_desvinculadas:
+        resumen += (
+            f" Nota: {_plural(horas_desvinculadas, 'fila de Horas planta quedó', 'filas de Horas planta quedaron')} "
+            "sin vincular porque ambas fichas ya figuraban en ese mismo año (no se perdió ningún dato)."
+        )
+
+    return {
+        "principal_id": id_principal,
+        "duplicado_id": id_duplicado,
+        "duplicado_nombre": nombre_dup,
+        "campos_completados": campos_completados,
+        "periodos_movidos": periodos_movidos,
+        "periodos_omitidos": periodos_omitidos,
+        "asistencias_movidas": asistencias_movidas,
+        "asistencias_combinadas": asistencias_combinadas,
+        "horas_movidas": horas_movidas,
+        "horas_desvinculadas": horas_desvinculadas,
+        "extras_movidos": extras_movidos,
+        "resumen": resumen,
+    }
+
+
+def eliminar(con, docente_id: int) -> dict:
+    """Elimina una ficha duplicada o errónea de forma segura en una sola transacción.
+
+    Nunca borra filas de la planilla de Horas planta (`hs_fila`): si tenía filas vinculadas,
+    las desvincula (`docente_id = NULL`) para que no se pierdan datos de liquidación.
+    """
+    docente_id = int(docente_id)
+    d = obtener(con, docente_id)
+    nombre = f"{d['apellido']}, {d['nombre']}"
+    vinculos = resumen_vinculos(con, docente_id)
+
+    with con:
+        con.execute("UPDATE hs_fila SET docente_id = NULL WHERE docente_id = ?", (docente_id,))
+        con.execute("DELETE FROM periodo WHERE docente_id = ?", (docente_id,))
+        con.execute("DELETE FROM asistencia WHERE docente_id = ?", (docente_id,))
+        con.execute("DELETE FROM valor_extra WHERE docente_id = ?", (docente_id,))
+        con.execute("DELETE FROM docente WHERE id = ?", (docente_id,))
+
+    resumen = f"Se eliminó la ficha de «{nombre}»."
+    if vinculos["horas"]:
+        resumen += (
+            f" Sus {_plural(vinculos['horas'], 'fila', 'filas')} en Horas planta se conservaron "
+            "en la planilla (sin vincular a una ficha)."
+        )
+    return {
+        "id": docente_id,
+        "nombre": nombre,
+        "vinculos": vinculos,
+        "horas_desvinculadas": vinculos["horas"],
+        "resumen": resumen,
+    }

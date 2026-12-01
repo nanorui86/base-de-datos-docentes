@@ -1058,6 +1058,17 @@ details.collapsible-card .collapsible-body { padding: 16px 18px; }
   color: var(--foreground);
   line-height: 1.4;
 }
+.dup-panel {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  height: 100%;
+}
+.dup-panel-peligro {
+  border-color: color-mix(in srgb, var(--error) 30%, var(--border));
+  background: color-mix(in srgb, var(--error) 3%, var(--background));
+}
 .firma-thumb {
   height: 40px; width: 72px; object-fit: contain; background: #fff;
   border: 1px solid var(--border); border-radius: 6px; padding: 3px; flex-shrink: 0;

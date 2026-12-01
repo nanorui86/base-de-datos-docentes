@@ -298,6 +298,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 flash(str(e), "error")
         return render_template("docente.html", d=datos, nuevo=True, extras=_extras(),
                                periodos=[], duplicados=set(), ultimo_periodo=None,
+                               vinculos=None, candidatos_dup=None,
                                volver=volver, href_volver=volver or url_for("lista"),
                                etiqueta_volver=_etiqueta_volver(volver))
 
@@ -331,6 +332,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return render_template("docente.html", d=actual, nuevo=False, id=id,
                                extras=_extras(id), periodos=periodos,
                                duplicados=duplicados, ultimo_periodo=ultimo_periodo,
+                               vinculos=docentes.resumen_vinculos(con(), id),
+                               candidatos_dup=docentes.candidatos_unificacion(con(), id),
                                volver=volver, href_volver=volver or url_for("lista"),
                                etiqueta_volver=_etiqueta_volver(volver),
                                horas_docente=ph.del_docente(con(), id),
@@ -338,6 +341,39 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                                plantilla_predeterminada=_predeterminada_para("laboral"),
                                hoy=datetime.date.today().isoformat(),
                                pendiente=id in docentes.con_fecha_pendiente(con()))
+
+    @app.post("/docente/<int:id>/unificar")
+    def docente_unificar(id):
+        volver = _leer_volver()
+        try:
+            docentes.obtener(con(), id)
+        except KeyError:
+            abort(404)
+        dup_raw = request.form.get("duplicado_id", "").strip()
+        if not dup_raw.isdigit():
+            flash("Elegí primero la ficha duplicada que querés unificar.", "error")
+            return redirect(_url_docente(id, volver))
+        try:
+            res = docentes.unificar(con(), id, int(dup_raw))
+            flash(res["resumen"], "ok")
+        except KeyError:
+            flash("La ficha seleccionada ya no existe.", "error")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(_url_docente(id, volver))
+
+    @app.post("/docente/<int:id>/eliminar")
+    def docente_eliminar(id):
+        volver = _leer_volver()
+        try:
+            res = docentes.eliminar(con(), id)
+            flash(res["resumen"], "ok")
+        except KeyError:
+            abort(404)
+        except ValueError as e:
+            flash(str(e), "error")
+            return redirect(_url_docente(id, volver))
+        return redirect(volver or url_for("lista"))
 
     @app.post("/docente/<int:id>/estado")
     def docente_estado(id):
