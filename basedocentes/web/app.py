@@ -740,6 +740,168 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return sorted(f for f in os.listdir(carpeta)
                       if f.lower().endswith((".png", ".jpg", ".jpeg")))
 
+    def _membrete_preview_info(clave: str) -> dict | None:
+        """Devuelve la configuración visual (URLs de imagen o tipo) para un membrete dado."""
+        c = (clave or "").strip()
+        if c == "holters":
+            return {
+                "clave": "holters",
+                "nombre": "Membrete Hölters Schule (oficial)",
+                "tipo": "imagen",
+                "header_url": url_for("plantilla_membrete_img", clave="holters_header"),
+                "footer_url": url_for("plantilla_membrete_img", clave="holters_footer"),
+            }
+        if c == "pnfp":
+            return {
+                "clave": "pnfp",
+                "nombre": "Membrete Buenos Aires Provincia (PNFP)",
+                "tipo": "imagen",
+                "header_url": url_for("plantilla_membrete_img", clave="pnfp_header"),
+                "footer_url": "",
+            }
+        if c == "texto":
+            return {
+                "clave": "texto",
+                "nombre": "Encabezado de texto (3 líneas)",
+                "tipo": "texto",
+                "header_url": "",
+                "footer_url": "",
+            }
+        if c == "ninguno":
+            return {
+                "clave": "ninguno",
+                "nombre": "Sin membrete",
+                "tipo": "ninguno",
+                "header_url": "",
+                "footer_url": "",
+            }
+        propio = plantillas_editor.obtener_membrete_propio(config["plantillas"], c)
+        if propio:
+            return {
+                "clave": propio["id"],
+                "nombre": propio["nombre"],
+                "tipo": "imagen",
+                "header_url": (url_for("plantilla_membrete_img", clave=f"{propio['id']}_header")
+                               if propio["tiene_header"] else ""),
+                "footer_url": (url_for("plantilla_membrete_img", clave=f"{propio['id']}_footer")
+                               if propio["tiene_footer"] else ""),
+            }
+        return None
+
+    def _membretes_preview_mapa() -> dict:
+        """Mapa clave -> info visual de todos los membretes disponibles (oficiales + subidos)."""
+        mapa = {
+            k: _membrete_preview_info(k)
+            for k in ("holters", "pnfp", "texto", "ninguno")
+        }
+        for mp in plantillas_editor.listar_membretes_propios(config["plantillas"]):
+            mapa[mp["id"]] = _membrete_preview_info(mp["id"])
+        return mapa
+
+    def _modelos_preview_mapa(uso: str, filas_plantillas) -> dict:
+        """Mapa de vista previa para el modelo oficial ('') y cada plantilla propia del uso dado."""
+        if uso == "laboral":
+            base_preset = plantillas_editor.PRESET_LABORAL
+            base_nombre = "Constancia laboral oficial (Hölters)"
+            base_mem = _membrete_preview_info("holters")
+        elif uso == "general":
+            base_preset = plantillas_editor.PRESET_GENERAL
+            base_nombre = "Constancia general oficial (Hölters)"
+            base_mem = _membrete_preview_info("holters")
+        else:
+            base_preset = plantillas_editor.PRESET_JORNADA
+            base_nombre = "Constancia de jornada (PNFP oficial)"
+            base_mem = _membrete_preview_info("pnfp")
+
+        mapa = {
+            "": {
+                "nombre": base_nombre,
+                "es_oficial": True,
+                "es_raw": False,
+                "titulo": base_preset["titulo"],
+                "cuerpo": base_preset["cuerpo"],
+                "pie_firma": base_preset["pie_firma"],
+                "membrete": base_mem["clave"],
+                "membrete_nombre": base_mem["nombre"],
+                "membrete_tipo": base_mem["tipo"],
+                "header_url": base_mem["header_url"],
+                "footer_url": base_mem["footer_url"],
+                "membrete_l1": base_preset.get("membrete_l1", ""),
+                "membrete_l2": base_preset.get("membrete_l2", ""),
+                "membrete_l3": base_preset.get("membrete_l3", ""),
+            }
+        }
+        for p in filas_plantillas:
+            ruta_p = os.path.join(config["plantillas"], p["archivo"])
+            meta = plantillas_editor.leer_meta(ruta_p)
+            if meta is not None:
+                clave_mem = (meta.get("membrete") or "holters").strip()
+                info_m = _membrete_preview_info(clave_mem)
+                if info_m is None and os.path.isfile(ruta_p):
+                    # El membrete propio fue borrado después, pero el .docx aún conserva su imagen
+                    try:
+                        hdr_b, ftr_b = plantillas_editor.extraer_membrete_de_docx(ruta_p)
+                    except Exception:  # noqa: BLE001
+                        hdr_b, ftr_b = None, None
+                    info_m = {
+                        "clave": clave_mem,
+                        "nombre": "Membrete incrustado en el modelo",
+                        "tipo": "imagen" if (hdr_b or ftr_b) else "ninguno",
+                        "header_url": (url_for("plantilla_docx_membrete_img", id=p["id"], parte="header")
+                                       if hdr_b else ""),
+                        "footer_url": (url_for("plantilla_docx_membrete_img", id=p["id"], parte="footer")
+                                       if ftr_b else ""),
+                    }
+                if info_m is None:
+                    info_m = _membrete_preview_info("ninguno")
+                mapa[str(p["id"])] = {
+                    "nombre": p["nombre"],
+                    "es_oficial": False,
+                    "es_raw": False,
+                    "titulo": meta.get("titulo", ""),
+                    "cuerpo": meta.get("cuerpo", ""),
+                    "pie_firma": meta.get("pie_firma", ""),
+                    "membrete": info_m["clave"],
+                    "membrete_nombre": info_m["nombre"],
+                    "membrete_tipo": info_m["tipo"],
+                    "header_url": info_m["header_url"],
+                    "footer_url": info_m["footer_url"],
+                    "membrete_l1": meta.get("membrete_l1", ""),
+                    "membrete_l2": meta.get("membrete_l2", ""),
+                    "membrete_l3": meta.get("membrete_l3", ""),
+                }
+            else:
+                hdr_b = ftr_b = None
+                ext_txt = {"titulo": "CONSTANCIA", "cuerpo": ""}
+                if os.path.isfile(ruta_p):
+                    try:
+                        hdr_b, ftr_b = plantillas_editor.extraer_membrete_de_docx(ruta_p)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    try:
+                        ext_txt = plantillas_editor.extraer_desde_docx(ruta_p)
+                    except Exception:  # noqa: BLE001
+                        pass
+                mapa[str(p["id"])] = {
+                    "nombre": p["nombre"],
+                    "es_oficial": False,
+                    "es_raw": True,
+                    "titulo": ext_txt.get("titulo", ""),
+                    "cuerpo": ext_txt.get("cuerpo", ""),
+                    "pie_firma": "{{ pie_firma }}",
+                    "membrete": "docx",
+                    "membrete_nombre": "Membrete del archivo Word" if (hdr_b or ftr_b) else "Sin imagen de membrete",
+                    "membrete_tipo": "imagen" if (hdr_b or ftr_b) else "ninguno",
+                    "header_url": (url_for("plantilla_docx_membrete_img", id=p["id"], parte="header")
+                                   if hdr_b else ""),
+                    "footer_url": (url_for("plantilla_docx_membrete_img", id=p["id"], parte="footer")
+                                   if ftr_b else ""),
+                    "membrete_l1": "",
+                    "membrete_l2": "",
+                    "membrete_l3": "",
+                }
+        return mapa
+
     @app.get("/constancias")
     def constancias_inicio():
         return redirect(url_for("eventos_lista"))
@@ -790,12 +952,14 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 candidatos.append(docentes.obtener(con(), p))
         candidatos.sort(key=lambda c: c["busqueda"])
         hechas = eventos.emitidas(con(), id)
+        plantillas_jor = _plantillas_para("jornada")
         return render_template("evento.html", e=e, candidatos=candidatos,
                                presentes=set(eventos.presentes(con(), id)),
                                emitidas=hechas,
                                pendientes=len(eventos.pendientes(con(), id)),
-                               firmas=_firmas(), plantillas=_plantillas_para("jornada"),
+                               firmas=_firmas(), plantillas=plantillas_jor,
                                plantilla_predeterminada=_predeterminada_para("jornada"),
+                               modelos_preview=_modelos_preview_mapa("jornada", plantillas_jor),
                                resultado=None)
 
     @app.post("/evento/<int:id>/presentes")
@@ -983,13 +1147,21 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             d["id"] == int(doc_sel_raw) for d in docentes_lista
         ) else None
 
+        plantillas_lab = _plantillas_para("laboral")
+        escuelas_info = {str(i["id"]): dict(i) for i in esc_lista}
+        esc_def_info = dict(esc_lista[0]) if esc_lista else {
+            "escuela": "", "cue": "", "diegep": "", "distrito": "", "region": "", "nivel": "",
+        }
         return render_template(
             "constancias_docente.html",
             hoy=datetime.date.today().isoformat(),
             docentes_lista=docentes_lista,
             docente_sel_id=docente_sel_id,
-            plantillas=_plantillas_para("laboral"),
+            plantillas=plantillas_lab,
             plantilla_predeterminada=_predeterminada_para("laboral"),
+            modelos_preview=_modelos_preview_mapa("laboral", plantillas_lab),
+            escuelas_info=escuelas_info,
+            esc_def_info=esc_def_info,
             firmas=_firmas(),
             resultado=resultado,
             form_prev=form_prev,
@@ -1083,13 +1255,20 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         q = request.args.get("q", "").strip()
         resultado = session.pop("cg_resultado", None)
         historial_filas = cg.listar_historial(con(), q=q)
+        plantillas_gen = _plantillas_para("general")
+        esc_lista = instituciones.listar(con())
+        esc_def_info = dict(esc_lista[0]) if esc_lista else {
+            "escuela": "", "cue": "", "diegep": "", "distrito": "", "region": "", "nivel": "",
+        }
         return render_template(
             "constancias_generales.html",
             hoy=datetime.date.today().isoformat(),
             tratamientos=cg.TRATAMIENTOS,
             motivos_rapidos=cg.MOTIVOS_RAPIDOS,
-            plantillas=_plantillas_para("general"),
+            plantillas=plantillas_gen,
             plantilla_predeterminada=_predeterminada_para("general"),
+            modelos_preview=_modelos_preview_mapa("general", plantillas_gen),
+            esc_def_info=esc_def_info,
             firmas=_firmas(),
             historial=historial_filas,
             q=q,
@@ -1272,6 +1451,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             meta = plantillas_editor.leer_meta(ruta_p)
             pred = p["predeterminada_para"] if "predeterminada_para" in p.keys() else ""
             usos_pred = _usos_predeterminados(pred)
+            mem_clave = (meta or {}).get("membrete", "")
+            mem_etq = (plantillas_editor.etiqueta_membrete(mem_clave, config["plantillas"])
+                       if meta is not None else "Membrete propio del archivo Word")
             resultado_p.append({
                 "id": p["id"],
                 "nombre": p["nombre"],
@@ -1281,6 +1463,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 "predeterminada_para": pred or "",
                 "usos_pred": usos_pred,
                 "uso": (meta or {}).get("uso", "jornada"),
+                "membrete_etiqueta": mem_etq,
             })
         return resultado_p
 
@@ -1435,11 +1618,18 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     if ing_txt else "trabaja en nuestra institución y continúa"
                 ),
             })
+        membretes_propios = plantillas_editor.listar_membretes_propios(config["plantillas"])
+        membretes_info = _membretes_preview_mapa()
+        carpeta_membretes = plantillas_editor.dir_membretes(config["plantillas"]) or ""
         return render_template(
             "plantillas.html", filas=filas_det, marcadores=MARCADORES,
             base=PLANTILLAS_BASE, firmas=_firmas(),
             carpeta_firmas=config.get("carpeta_firmas", ""),
-            membretes=plantillas_editor.MEMBRETES,
+            carpeta_membretes=carpeta_membretes,
+            membretes=plantillas_editor.membretes_disponibles(config["plantillas"]),
+            membretes_oficiales=plantillas_editor.MEMBRETES,
+            membretes_propios=membretes_propios,
+            membretes_info=membretes_info,
             editando=editando, modelo=modelo_inicial,
             nombre_sugerido=nombre_sugerido, uso_inicial=uso_inicial,
             pred_inicial=pred_inicial, modo_editor=modo_editor,
@@ -1481,14 +1671,14 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             if p is None:
                 abort(404)
             ruta = os.path.join(config["plantillas"], p["archivo"])
-            plantillas_editor.construir_docx(modelo, ruta)
+            plantillas_editor.construir_docx(modelo, ruta, carpeta_plantillas=config["plantillas"])
             con().execute("UPDATE plantilla SET nombre = ? WHERE id = ?", (nombre, int(edit_id)))
             pid = int(edit_id)
             accion = "actualizado"
         else:
             archivo = f"{secrets.token_hex(4)}-{_nombre_seguro(nombre)}.docx"
             ruta = os.path.join(config["plantillas"], archivo)
-            plantillas_editor.construir_docx(modelo, ruta)
+            plantillas_editor.construir_docx(modelo, ruta, carpeta_plantillas=config["plantillas"])
             cur = con().execute("INSERT INTO plantilla (nombre, archivo, tipo) VALUES (?,?,?)",
                                 (nombre, archivo, "constancia"))
             pid = cur.lastrowid
@@ -1563,9 +1753,111 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         flash(f"Plantilla «{p['nombre']}» eliminada.", "ok")
         return redirect(url_for("plantillas"))
 
+    @app.post("/plantillas/membretes/subir")
+    def plantilla_membrete_subir():
+        nombre = request.form.get("nombre", "").strip()
+        arch_hdr = request.files.get("archivo_encabezado")
+        arch_ftr = request.files.get("archivo_pie")
+        if not nombre:
+            flash("Escribí un nombre descriptivo para el membrete.", "error")
+            return redirect(url_for("plantillas") + "#seccion-membretes")
+        if not arch_hdr or not (arch_hdr.filename or "").strip():
+            flash("Elegí una imagen (.png o .jpg) o un archivo Word (.docx) con el membrete.", "error")
+            return redirect(url_for("plantillas") + "#seccion-membretes")
+
+        origen = os.path.basename(arch_hdr.filename)
+        ext = os.path.splitext(origen)[1].lower()
+        try:
+            if ext == ".docx":
+                cabecera = arch_hdr.stream.read(4)
+                arch_hdr.stream.seek(0)
+                if not cabecera.startswith(b"PK\x03\x04"):
+                    raise ValueError("Ese archivo no es un Word (.docx) válido.")
+                with tempfile.TemporaryDirectory() as tmp_m:
+                    ruta_tmp = os.path.join(tmp_m, "membrete.docx")
+                    arch_hdr.save(ruta_tmp)
+                    guardado = plantillas_editor.guardar_membrete_desde_docx(
+                        config["plantillas"], nombre, ruta_tmp, origen=origen
+                    )
+            elif ext == ".doc":
+                cabecera = arch_hdr.stream.read(5)
+                arch_hdr.stream.seek(0)
+                with tempfile.TemporaryDirectory() as tmp_m:
+                    ruta_sub = os.path.join(tmp_m, "membrete.doc")
+                    arch_hdr.save(ruta_sub)
+                    ruta_docx = os.path.join(tmp_m, "membrete.docx")
+                    if cabecera.startswith(b"PK\x03\x04"):
+                        shutil.copyfile(ruta_sub, ruta_docx)
+                    else:
+                        try:
+                            word.a_docx(ruta_sub, ruta_docx)
+                        except Exception:  # noqa: BLE001
+                            raise ValueError(
+                                "No se pudo convertir ese archivo .doc viejo. Guardalo como .docx en Word "
+                                "o subí directamente la imagen (.png o .jpg)."
+                            ) from None
+                    guardado = plantillas_editor.guardar_membrete_desde_docx(
+                        config["plantillas"], nombre, ruta_docx, origen=origen
+                    )
+            elif ext in (".png", ".jpg", ".jpeg"):
+                hdr_bytes = arch_hdr.read()
+                ftr_bytes = None
+                if arch_ftr and (arch_ftr.filename or "").strip():
+                    ext_f = os.path.splitext(arch_ftr.filename)[1].lower()
+                    if ext_f not in (".png", ".jpg", ".jpeg"):
+                        raise ValueError("El pie de página debe ser una imagen PNG o JPG.")
+                    ftr_bytes = arch_ftr.read()
+                guardado = plantillas_editor.guardar_membrete_imagenes(
+                    config["plantillas"], nombre, hdr_bytes, ftr_bytes, origen=origen
+                )
+            else:
+                raise ValueError("Formato no admitido. Subí una imagen (.png, .jpg) o un Word (.docx).")
+        except ValueError as e:
+            flash(str(e), "error")
+        else:
+            if guardado["tiene_header"] and guardado["tiene_footer"]:
+                detalle = " (encabezado y pie de página)"
+            elif guardado["tiene_footer"]:
+                detalle = " (pie de página)"
+            else:
+                detalle = " (encabezado)"
+            flash(
+                f"Membrete «{guardado['nombre']}» guardado{detalle}. "
+                "Ya podés elegirlo al editar o personalizar cualquier modelo de constancia.",
+                "ok",
+            )
+        return redirect(url_for("plantillas") + "#seccion-membretes")
+
+    @app.post("/plantillas/membretes/<mid>/eliminar")
+    def plantilla_membrete_eliminar(mid):
+        info = plantillas_editor.obtener_membrete_propio(config["plantillas"], mid)
+        if info is None:
+            abort(404)
+        plantillas_editor.eliminar_membrete(config["plantillas"], mid)
+        flash(
+            f"Membrete «{info['nombre']}» eliminado. Los modelos ya guardados conservan "
+            "la imagen incrustada en su archivo Word.",
+            "ok",
+        )
+        return redirect(url_for("plantillas") + "#seccion-membretes")
+
     @app.get("/plantillas/membrete/<clave>")
     def plantilla_membrete_img(clave):
-        res = plantillas_editor.leer_imagen_membrete(clave)
+        res = plantillas_editor.leer_imagen_membrete(clave, config["plantillas"])
+        if res is None:
+            abort(404)
+        datos, mime = res
+        return send_file(io.BytesIO(datos), mimetype=mime)
+
+    @app.get("/plantillas/<int:id>/membrete/<parte>")
+    def plantilla_docx_membrete_img(id, parte):
+        if parte not in ("header", "footer"):
+            abort(404)
+        p = con().execute("SELECT * FROM plantilla WHERE id = ?", (id,)).fetchone()
+        if p is None:
+            abort(404)
+        ruta = os.path.join(config["plantillas"], p["archivo"])
+        res = plantillas_editor.leer_imagen_de_docx(ruta, parte)
         if res is None:
             abort(404)
         datos, mime = res

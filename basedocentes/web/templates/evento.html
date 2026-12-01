@@ -160,6 +160,7 @@
             <option value="" {{ 'selected' if not plantilla_predeterminada }}>Constancia de jornada (PNFP oficial)</option>
             {% for p in plantillas %}<option value="{{ p['id'] }}" {{ 'selected' if plantilla_predeterminada == p['id'] }}>{{ p['nombre'] }}{{ ' (en uso por defecto)' if plantilla_predeterminada == p['id'] }}</option>{% endfor %}
           </select>
+          <div id="jornada-membrete-preview" class="membrete-mini-preview"></div>
         </div>
         <div>
           <label for="modo">Archivo de salida</label>
@@ -355,6 +356,33 @@
     }
   }
   if (chkRe) chkRe.addEventListener('change', actualizarEmitir);
+
+  // Vista previa compacta del membrete del modelo elegido
+  var MODELOS_JOR = {{ modelos_preview | tojson }};
+  var URL_MEMBRETES = {{ (url_for('plantillas') ~ '#seccion-membretes') | tojson }};
+  var selPl = document.getElementById('plantilla');
+  var boxMem = document.getElementById('jornada-membrete-preview');
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function renderMembreteJornada() {
+    if (!selPl || !boxMem) return;
+    var mod = MODELOS_JOR[String(selPl.value || '')] || MODELOS_JOR[''];
+    if (!mod) { boxMem.hidden = true; return; }
+    boxMem.hidden = false;
+    var html = '<div class="row-bar" style="justify-content:space-between;gap:6px">'
+      + '<span class="text-11 text-muted"><strong>Membrete:</strong> ' + escHtml(mod.membrete_nombre || 'Sin membrete') + '</span>'
+      + '<a class="text-11" href="' + URL_MEMBRETES + '">Cambiar</a>'
+      + '</div>';
+    if (mod.membrete_tipo === 'imagen' && mod.header_url) {
+      html += '<div class="membrete-mini-strip"><img src="' + mod.header_url + '" alt="Encabezado"></div>';
+    }
+    boxMem.innerHTML = html;
+  }
+  if (selPl) {
+    selPl.addEventListener('change', renderMembreteJornada);
+    renderMembreteJornada();
+  }
 })();
 </script>
 {% endblock %}

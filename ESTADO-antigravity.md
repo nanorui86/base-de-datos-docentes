@@ -105,5 +105,21 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
 - **«Plantillas y firmas» solo como configuración (`/plantillas`):** aviso visible de solo configuración + enlace `← Volver a emitir constancias`, tarjetas de modelos activos primero y **editor visual plegado por defecto** (se abre solo al tocar *Personalizar texto*, *Editar*, *+ Nuevo modelo* o al importar un Word), con aviso *«Vista previa de prueba — esta pantalla guarda el modelo base, no emite constancias finales»* y botón *Cerrar editor*.
 - **Compatibilidad y pruebas:** 0 cambios en el esquema de `docentes.db`, nueva suite `tests/test_centro_constancias.py` (datos ficticios), verificación visual en Edge headless y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
 
+## 2026-12-01 — Membretes editables (subida por imagen o `.docx`) y vistas previas A4 sincronizadas
+- **Diagnóstico del problema:**
+  - Los modelos oficiales embebidos (`constancia_laboral.docx` y `constancia_general.docx` con membrete Hölters, y `constancia_jornada.docx` con membrete PNFP) solo ofrecían 2 membretes fijos compilados dentro del `.exe`, sin posibilidad de subir nuevos desde la interfaz.
+  - Además, las vistas previas A4 en **Constancias → De un docente** y **Constancias → Generales / Familias** tenían la imagen de membrete Hölters hardcodeada y no reflejaban el membrete del modelo personalizado elegido.
+- **Gestión de «Membretes y encabezados» en Configuración → Plantillas y firmas (`/plantillas`):**
+  - Nueva sección visible **Membretes y encabezados** con miniaturas de los membretes oficiales y los subidos por el usuario, formulario simple para subir nuevos y botón *Quitar* con confirmación para los propios.
+  - Acepta **imágenes (`.png`, `.jpg`, `.jpeg`)** para encabezado (y pie de página opcional) y **archivos Word (`.docx`)** extrayendo automáticamente la imagen del encabezado y del pie de página (con respaldo si la imagen está al inicio del cuerpo).
+  - Se guardan en `plantillas_usuario\membretes\` (dentro de la carpeta de plantillas configurada en `config.json`), compartiéndose automáticamente entre las 3 PCs sin recompilar el `.exe` y sin cambios en el esquema de `docentes.db`.
+- **Selector en el editor y generación `.docx` proporcional:**
+  - El desplegable **Encabezado / Membrete** del editor de *Plantillas y firmas* lista todos los membretes propios subidos, los oficiales, texto de 3 líneas y «Sin membrete».
+  - `plantillas_editor.construir_docx()` incrusta las imágenes elegidas en el encabezado y pie del `.docx` escaladas proporcionalmente al ancho útil de hoja A4 (16,2 cm) ajustando márgenes superior/inferior para evitar superposiciones.
+- **Vistas previas A4 en vivo sincronizadas en las 3 constancias:**
+  - *Plantillas y firmas*, *Constancias → De un docente* y *Constancias → Generales / Familias* muestran el membrete, título y texto reales del modelo seleccionado (incluyendo modelos con membrete subido o Word subido directo).
+  - En *Constancias → De jornadas* (`/evento/<id>`) se agregó una miniatura compacta del membrete del modelo seleccionado con enlace directo para cambiarlo.
+- **Pruebas y compilación:** nueva suite `tests/test_membretes.py` (con datos ficticios e imágenes PNG sintéticas), verificación visual en Edge headless, suite completa `pytest` sin fallos y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
+
 ## Directiva operativa para agentes (Gugel / Orca / Antigravity)
 - Ver [`AGENTS.md`](AGENTS.md): **siempre** correr las pruebas con `.venv\Scripts\python -m pytest` y **recompilar `dist\BaseDocentes.exe`** con `.venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec` tras cada cambio de código, HTML o CSS, para que el usuario pueda probar inmediatamente el ejecutable actualizado.

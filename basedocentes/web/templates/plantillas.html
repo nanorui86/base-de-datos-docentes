@@ -5,14 +5,14 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Plantillas y firmas</h1>
-      <p class="page-sub">Administrá los modelos base que se usan en <strong>Constancias</strong> (<em>De jornadas</em>, <em>De un docente</em> y <em>Generales / Familias</em>) y consultá las firmas cargadas.</p>
+      <p class="page-sub">Administrá los modelos base, los <strong>membretes / encabezados</strong> que se usan en <strong>Constancias</strong> (<em>De jornadas</em>, <em>De un docente</em> y <em>Generales / Familias</em>) y las firmas cargadas.</p>
     </div>
     <a class="btn btn-sm" href="{{ url_for('constancias_inicio') }}">← Volver a emitir constancias</a>
   </div>
 
   <div class="banner banner-info row-bar" style="justify-content:space-between">
     <div>
-      <strong>Solo configuración:</strong> acá se administran los modelos base y las firmas. Para emitir y entregar una constancia, entrá a <a href="{{ url_for('constancias_inicio') }}" style="font-weight:700">Constancias</a> en el menú.
+      <strong>Solo configuración:</strong> acá se administran los modelos base, los membretes y las firmas. Para emitir y entregar una constancia, entrá a <a href="{{ url_for('constancias_inicio') }}" style="font-weight:700">Constancias</a> en el menú.
     </div>
   </div>
 
@@ -21,7 +21,7 @@
     <div class="row-bar" style="justify-content:space-between">
       <div>
         <h2 class="sec-title">Modelos de constancias</h2>
-        <p class="sec-sub">Tocá <strong>Personalizar texto</strong> para modificar un modelo oficial o <strong>Editar</strong> en cualquiera que hayas creado. El que marques como predeterminado se elige solo al emitir.</p>
+        <p class="sec-sub">Tocá <strong>Personalizar texto y membrete</strong> para cambiar el encabezado o texto de un modelo oficial, o <strong>Editar</strong> en cualquiera que hayas creado. El que marques como predeterminado se elige solo al emitir.</p>
       </div>
       <a class="btn btn-primary btn-sm" id="btn-abrir-nuevo-modelo" href="{{ url_for('plantillas', nuevo='1') }}#editor-constancias">+ Nuevo modelo</a>
     </div>
@@ -39,7 +39,7 @@
         </div>
         <div class="text-xs text-muted">Modelo oficial de Provincia de Buenos Aires para la pestaña <strong>De jornadas (masivas)</strong>.</div>
         <div class="row-bar" style="gap:6px">
-          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='jornada') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='jornada') }}#editor-constancias">Personalizar texto y membrete</a>
           <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_jornada.docx') }}">Bajar (.docx)</a>
           {% if pred_jornada %}
           <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
@@ -63,7 +63,7 @@
         </div>
         <div class="text-xs text-muted">Membrete y pie institucionales con fecha en letras, para la pestaña <strong>De un docente (laboral)</strong>.</div>
         <div class="row-bar" style="gap:6px">
-          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='laboral') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='laboral') }}#editor-constancias">Personalizar texto y membrete</a>
           <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_laboral.docx') }}">Bajar (.docx)</a>
           {% if pred_laboral %}
           <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
@@ -87,7 +87,7 @@
         </div>
         <div class="text-xs text-muted">Para familias, padres, visitas o reuniones en la pestaña <strong>Generales / Familias</strong>.</div>
         <div class="row-bar" style="gap:6px">
-          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='general') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='general') }}#editor-constancias">Personalizar texto y membrete</a>
           <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_general.docx') }}">Bajar (.docx)</a>
           {% if pred_general %}
           <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
@@ -115,7 +115,7 @@
             {% if not en_j and not en_l and not en_g %}<span class="badge badge-neutro">Disponible al emitir</span>{% endif %}
           </div>
         </div>
-        <div class="text-xs text-muted">{{ 'Modelo creado desde el editor' if f['editable'] else 'Archivo Word (.docx) subido' }}</div>
+        <div class="text-xs text-muted">{{ 'Modelo creado desde el editor' if f['editable'] else 'Archivo Word (.docx) subido' }} · <strong>Membrete:</strong> {{ f['membrete_etiqueta'] }}</div>
         <div class="row-bar" style="gap:6px">
           {% if f['editable'] %}
           <a class="btn btn-sm" href="{{ url_for('plantillas', editar=f['id']) }}#editor-constancias">Editar</a>
@@ -151,6 +151,98 @@
       </div>
       {% endfor %}
     </div>
+  </div>
+
+  <!-- BLOQUE 1B: Membretes y encabezados (oficiales + subidos) -->
+  <div class="surface-card stack-md" id="seccion-membretes">
+    <div class="row-bar" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+      <div style="flex:1;min-width:0">
+        <h2 class="sec-title">Membretes y encabezados</h2>
+        <p class="sec-sub">Subí un encabezado nuevo (imagen <code>.png</code> / <code>.jpg</code> o directamente un Word <code>.docx</code> que ya tenga el membrete). Después elegilo desde <strong>Encabezado / Membrete</strong> al editar cualquier constancia.</p>
+      </div>
+      <span class="badge badge-neutro" style="flex-shrink:0">{{ (membretes_propios | length) + 2 }} disponibles</span>
+    </div>
+
+    <!-- Lista de membretes disponibles con miniaturas -->
+    <div class="membrete-grid">
+      {% for mp in membretes_propios %}
+      <div class="membrete-card propio">
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <div style="font-weight:600;font-size:13px">{{ mp['nombre'] }}</div>
+          <span class="badge badge-activo">Subido</span>
+        </div>
+        <div class="membrete-preview-box">
+          {% if mp['tiene_header'] %}
+          <img src="{{ url_for('plantilla_membrete_img', clave=mp['id'] ~ '_header') }}" alt="Encabezado {{ mp['nombre'] }}">
+          {% endif %}
+          {% if mp['tiene_footer'] %}
+          <img src="{{ url_for('plantilla_membrete_img', clave=mp['id'] ~ '_footer') }}" alt="Pie {{ mp['nombre'] }}" class="mem-ftr-img">
+          {% endif %}
+        </div>
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <span class="text-11 text-muted">
+            {% if mp['tiene_header'] and mp['tiene_footer'] %}Encabezado y pie{% elif mp['tiene_footer'] %}Solo pie de página{% else %}Solo encabezado{% endif %}
+          </span>
+          <form method="post" action="{{ url_for('plantilla_membrete_eliminar', mid=mp['id']) }}" style="margin:0"
+                onsubmit="return confirm('¿Eliminar el membrete «{{ mp['nombre'] | replace("'", "") }}»?\n\nLos modelos que ya guardaste conservan la imagen dentro de su archivo Word.');">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="btn btn-danger btn-sm" type="submit">Quitar</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+
+      <!-- Oficial 1: Hölters -->
+      <div class="membrete-card">
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <div style="font-weight:600;font-size:13px">Hölters Schule</div>
+          <span class="badge badge-neutro">Oficial incluido</span>
+        </div>
+        <div class="membrete-preview-box">
+          <img src="{{ url_for('plantilla_membrete_img', clave='holters_header') }}" alt="Encabezado Hölters">
+          <img src="{{ url_for('plantilla_membrete_img', clave='holters_footer') }}" alt="Pie Hölters" class="mem-ftr-img">
+        </div>
+        <div class="text-11 text-muted">Encabezado y pie oficiales (De un docente y Generales).</div>
+      </div>
+
+      <!-- Oficial 2: PNFP -->
+      <div class="membrete-card">
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <div style="font-weight:600;font-size:13px">Buenos Aires Provincia (PNFP)</div>
+          <span class="badge badge-neutro">Oficial incluido</span>
+        </div>
+        <div class="membrete-preview-box">
+          <img src="{{ url_for('plantilla_membrete_img', clave='pnfp_header') }}" alt="Encabezado PNFP">
+        </div>
+        <div class="text-11 text-muted">Encabezado incluido en el modelo original de Jornadas.</div>
+      </div>
+    </div>
+
+    <!-- Formulario simple para subir un membrete nuevo -->
+    <form method="post" action="{{ url_for('plantilla_membrete_subir') }}" enctype="multipart/form-data" class="membrete-upload-box stack-sm" id="form-subir-membrete">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div style="font-weight:600;font-size:13.5px">Subir un membrete nuevo</div>
+      <div class="form-grid-3">
+        <div>
+          <label for="mem-nombre">Nombre descriptivo *</label>
+          <input type="text" id="mem-nombre" name="nombre" required placeholder="Ej.: Membrete nuevo 2026">
+        </div>
+        <div>
+          <label for="mem-archivo-hdr">Imagen de encabezado (.png / .jpg) o Word (.docx) *</label>
+          <input type="file" id="mem-archivo-hdr" name="archivo_encabezado" accept=".png,.jpg,.jpeg,.docx,.doc" required>
+        </div>
+        <div id="wrap-mem-pie-file">
+          <label for="mem-archivo-ftr">Imagen de pie de página (.png / .jpg) <span style="font-weight:400">(opcional)</span></label>
+          <input type="file" id="mem-archivo-ftr" name="archivo_pie" accept=".png,.jpg,.jpeg">
+        </div>
+      </div>
+      <div class="row-bar" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap">
+        <span class="text-11 text-muted" id="ayuda-mem-subir" style="flex:1;min-width:0">
+          Si subís un archivo Word (<code>.docx</code>), la app extrae automáticamente su encabezado y, si trae, también el pie de página. Se guarda en la carpeta compartida de plantillas para las 3 PCs.
+        </span>
+        <button class="btn btn-primary btn-sm" type="submit" style="flex-shrink:0">Subir membrete</button>
+      </div>
+    </form>
   </div>
 
   <!-- BLOQUE 2: Firmas y carga de Word -->
@@ -266,10 +358,25 @@
         <div>
           <label for="ed-membrete">Encabezado / Membrete</label>
           <select id="ed-membrete" name="membrete">
-            {% for clave, etiqueta in membretes %}
-            <option value="{{ clave }}" {{ 'selected' if modelo['membrete'] == clave }}>{{ etiqueta }}</option>
-            {% endfor %}
+            {% if membretes_propios %}
+            <optgroup label="Membretes subidos por vos">
+              {% for mp in membretes_propios %}
+              <option value="{{ mp['id'] }}" {{ 'selected' if modelo['membrete'] == mp['id'] }}>{{ mp['nombre'] }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+            <optgroup label="Membretes oficiales incluidos">
+              {% for clave, etiqueta in membretes_oficiales if clave in ('holters', 'pnfp') %}
+              <option value="{{ clave }}" {{ 'selected' if modelo['membrete'] == clave }}>{{ etiqueta }}</option>
+              {% endfor %}
+            </optgroup>
+            <optgroup label="Otras opciones">
+              {% for clave, etiqueta in membretes_oficiales if clave not in ('holters', 'pnfp') %}
+              <option value="{{ clave }}" {{ 'selected' if modelo['membrete'] == clave }}>{{ etiqueta }}</option>
+              {% endfor %}
+            </optgroup>
           </select>
+          <div class="text-11 text-muted" style="margin-top:3px">¿Necesitás otro encabezado? <a href="#seccion-membretes">Subilo arriba en Membretes y encabezados</a>.</div>
         </div>
       </div>
 
@@ -442,9 +549,7 @@
   var PRESET_LAB = {{ preset_laboral | tojson }};
   var PRESET_JOR = {{ preset_jornada | tojson }};
   var PRESET_GEN = {{ preset_general | tojson }};
-  var URL_H_HDR = {{ url_for('plantilla_membrete_img', clave='holters_header') | tojson }};
-  var URL_H_FTR = {{ url_for('plantilla_membrete_img', clave='holters_footer') | tojson }};
-  var URL_P_HDR = {{ url_for('plantilla_membrete_img', clave='pnfp_header') | tojson }};
+  var MEMBRETES_INFO = {{ membretes_info | tojson }};
 
   var DOCENTES = {{ docentes_demo | tojson }};
   var ESCUELAS = {{ escuelas_demo | tojson }};
@@ -613,10 +718,9 @@
     leyRes.hidden = !chkRes.checked;
 
     var html = '';
-    if (modo === 'holters') {
-      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_H_HDR + '" alt="Membrete Hölters" style="max-height:68px"></div>';
-    } else if (modo === 'pnfp') {
-      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_P_HDR + '" alt="Membrete PNFP" style="max-height:76px"></div>';
+    var infoMem = MEMBRETES_INFO[modo] || null;
+    if (infoMem && infoMem.tipo === 'imagen' && infoMem.header_url) {
+      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + infoMem.header_url + '" alt="' + esc(infoMem.nombre || 'Membrete') + '" style="max-height:76px"></div>';
     } else if (modo === 'texto') {
       var l1 = sustituir(inpM1.value.trim(), demo), l2 = sustituir(inpM2.value.trim(), demo), l3 = sustituir(inpM3.value.trim(), demo);
       html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:18px">'
@@ -646,8 +750,8 @@
       + (pie ? '<div style="display:inline-block;border-top:1px solid #111827;padding-top:4px;min-width:190px;text-align:center;font-style:italic;font-size:11.5px">' + sustituir(pie, demo) + '</div>' : '')
       + '</div>';
 
-    if (modo === 'holters') {
-      html += '<div style="margin-top:22px;padding-top:10px"><img src="' + URL_H_FTR + '" alt="Pie Hölters" style="max-height:46px"></div>';
+    if (infoMem && infoMem.tipo === 'imagen' && infoMem.footer_url) {
+      html += '<div style="margin-top:22px;padding-top:10px"><img src="' + infoMem.footer_url + '" alt="Pie de página" style="max-height:48px"></div>';
     }
 
     prev.innerHTML = html;
@@ -767,6 +871,25 @@
       });
     }
   });
+
+  // Al subir membrete: si elige un Word (.docx/.doc), avisar que el pie se extrae solo
+  var inpMemHdr = document.getElementById('mem-archivo-hdr');
+  var inpMemFtr = document.getElementById('mem-archivo-ftr');
+  var wrapMemPie = document.getElementById('wrap-mem-pie-file');
+  var ayudaMem = document.getElementById('ayuda-mem-subir');
+  if (inpMemHdr) {
+    inpMemHdr.addEventListener('change', function () {
+      var nom = (inpMemHdr.value || '').toLowerCase();
+      var esWord = nom.endsWith('.docx') || nom.endsWith('.doc');
+      if (inpMemFtr) inpMemFtr.disabled = esWord;
+      if (wrapMemPie) wrapMemPie.style.opacity = esWord ? '0.55' : '1';
+      if (ayudaMem) {
+        ayudaMem.textContent = esWord
+          ? 'Archivo Word detectado: se extraerá automáticamente el encabezado y, si tiene, también el pie de página.'
+          : 'Si subís una imagen (.png o .jpg), opcionalmente podés sumar otra imagen para el pie de página. Se guarda en la carpeta compartida de plantillas para las 3 PCs.';
+      }
+    });
+  }
 
   actualizarEtiquetaPred();
   renderPreview();

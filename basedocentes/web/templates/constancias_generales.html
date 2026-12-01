@@ -182,7 +182,7 @@
         <span class="badge badge-neutro">Hoja A4</span>
       </div>
       <div id="aviso-modelo-custom" class="banner banner-info text-xs" style="padding:8px 11px" hidden>
-        Elegiste un modelo personalizado: al emitir se usará ese archivo Word con los datos cargados.
+        Archivo Word subido manualmente: la vista previa muestra su membrete y texto base; al emitir se respetará el diseño original del Word.
       </div>
       <div class="paper-frame">
         <div id="cg-preview" class="paper-sheet" style="font-family:Calibri,'Segoe UI',Arial,sans-serif"></div>
@@ -280,8 +280,8 @@
 
 <script>
 (function () {
-  var URL_H_HDR = {{ url_for('plantilla_membrete_img', clave='holters_header') | tojson }};
-  var URL_H_FTR = {{ url_for('plantilla_membrete_img', clave='holters_footer') | tojson }};
+  var MODELOS = {{ modelos_preview | tojson }};
+  var ESC_DEF = {{ esc_def_info | tojson }};
   var URL_FIRMA_BASE = {{ url_for('firma_imagen', nombre='__FIRMA__') | tojson }};
   var MOTIVO_DEFECTO = {{ motivos_rapidos[0][1] | tojson }};
   var HOY = {{ hoy | tojson }};
@@ -306,12 +306,27 @@
   var prev = document.getElementById('cg-preview');
 
   var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  var MESES_MAY = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
   var DIAS = ['cero','un','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiún','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve','treinta','treinta y un'];
   var DECENAS = ['','','veinte','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
   var UNIDADES = ['','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
 
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function warnChip(txt) {
+    return '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">' + esc(txt) + '</span>';
+  }
+  function sustituirHtml(texto, mapaHtml) {
+    return esc(texto).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(mapaHtml, k) ? mapaHtml[k] : m;
+    });
+  }
+  function partesFecha(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return { dia: '...', mes: '...', anio: '...' };
+    var mo = parseInt(m[2], 10);
+    return { dia: String(parseInt(m[3], 10)), mes: MESES_MAY[mo - 1] || '...', anio: m[1] };
   }
 
   function fechaEnLetras(iso) {
@@ -366,6 +381,7 @@
   }
 
   function renderPreview() {
+    var mod = MODELOS[String(fPlant.value || '')] || MODELOS[''];
     var trat = tratArt(fTrat.value);
     var nom = fNombre.value.trim();
     var dni = fmtDni(fDni.value);
@@ -373,35 +389,88 @@
     var mot = fMotivo.value.trim().replace(/\.+$/, '');
     var loc = fLoc.value.trim() || 'Villa Ballester';
     var dest = fDest.value.trim() || 'quien corresponda';
-    var pie = fPie.value.trim();
+    var pieForm = fPie.value.trim();
     var firma = fFirma.value.trim();
+    var pf = partesFecha(fFecha.value);
 
     if (badgeFam) badgeFam.hidden = !ref;
-    if (avisoCustom) avisoCustom.hidden = !fPlant.value;
+    if (avisoCustom) avisoCustom.hidden = !(mod && mod.es_raw);
 
     var personaHtml;
     if (nom) {
       personaHtml = (trat ? esc(trat) + ' ' : '') + '<strong>' + esc(nom) + '</strong>';
     } else {
-      personaHtml = (trat ? esc(trat) + ' ' : '') + '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">[Nombre y apellido]</span>';
+      personaHtml = (trat ? esc(trat) + ' ' : '') + warnChip('[Nombre y apellido]');
     }
     var extras = [];
     if (dni) extras.push('DNI N° ' + esc(dni));
     if (ref) extras.push(esc(ref));
     if (extras.length) personaHtml += ', ' + extras.join(', ') + ',';
 
-    var motHtml = mot
-      ? esc(mot)
-      : '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">[Motivo de la constancia]</span>';
+    var motHtml = mot ? esc(mot) : warnChip('[Motivo de la constancia]');
+    var mapa = {
+      tratamiento: esc((fTrat.value || '').trim()),
+      tratamiento_art: esc(trat),
+      nombre_completo: nom ? ('<strong>' + esc(nom) + '</strong>') : warnChip('[Nombre y apellido]'),
+      dni: esc(dni),
+      vinculo: esc((fVinc.value || '').trim()),
+      alumno: esc((fAlum.value || '').trim()),
+      curso: esc((fCurso.value || '').trim()),
+      referencia_alumno: esc(ref),
+      persona_completa: personaHtml,
+      motivo: motHtml,
+      texto_laboral: motHtml,
+      localidad: esc(loc),
+      destinatario: esc(dest),
+      dia: esc(pf.dia),
+      mes: esc(pf.mes),
+      anio: esc(pf.anio),
+      fecha_en_letras: esc(fechaEnLetras(fFecha.value)),
+      pie_firma: esc(pieForm),
+      escuela: esc((ESC_DEF && ESC_DEF.escuela) || ''),
+      cue: esc((ESC_DEF && ESC_DEF.cue) || ''),
+      diegep: esc((ESC_DEF && ESC_DEF.diegep) || ''),
+      distrito: esc((ESC_DEF && ESC_DEF.distrito) || ''),
+      region: esc((ESC_DEF && ESC_DEF.region) || ''),
+      nivel: esc((ESC_DEF && ESC_DEF.nivel) || '')
+    };
 
     var html = '';
-    html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_H_HDR + '" alt="Membrete institucional" style="max-height:66px"></div>';
-    html += '<div style="text-align:center;font-size:17px;font-weight:700;text-decoration:underline;margin:10px 0 20px;letter-spacing:0.5px">CONSTANCIA</div>';
+    if (mod && mod.membrete_tipo === 'imagen' && mod.header_url) {
+      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + mod.header_url + '" alt="' + esc(mod.membrete_nombre || 'Membrete') + '" style="max-height:74px"></div>';
+    } else if (mod && mod.membrete_tipo === 'texto') {
+      var l1 = sustituirHtml(mod.membrete_l1 || '', mapa);
+      var l2 = sustituirHtml(mod.membrete_l2 || '', mapa);
+      var l3 = sustituirHtml(mod.membrete_l3 || '', mapa);
+      html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:18px">'
+        + (l1 ? '<div style="font-size:14px;font-weight:700;color:#1e3a8a;text-transform:uppercase">' + l1 + '</div>' : '')
+        + (l2 ? '<div style="font-size:11px;color:#4b5563;margin-top:2px">' + l2 + '</div>' : '')
+        + (l3 ? '<div style="font-size:10.5px;color:#6b7280">' + l3 + '</div>' : '')
+        + '</div>';
+    }
+
+    var tit = (mod && mod.titulo != null) ? mod.titulo.trim() : 'CONSTANCIA';
+    if (tit) {
+      html += '<div style="text-align:center;font-size:17px;font-weight:700;text-decoration:underline;margin:10px 0 20px;letter-spacing:0.5px">'
+        + sustituirHtml(tit, mapa) + '</div>';
+    }
+
+    var cuerpoBase = (mod && mod.cuerpo) ? mod.cuerpo : '';
+    var bloques = cuerpoBase.replace(/\r\n/g, '\n').split(/\n\s*\n/).filter(function (b) { return b.trim(); });
     html += '<div style="flex:1">';
-    html += '<p style="text-align:justify;text-indent:28px;margin:0 0 14px">Se hace constar que ' + personaHtml + ' ' + motHtml + '.</p>';
-    html += '<p style="text-align:justify;text-indent:28px;margin:0 0 28px">Se extiende la presente en ' + esc(loc) + ' ' + esc(fechaEnLetras(fFecha.value)) + ' para ser presentada ante ' + esc(dest) + '.  ---------------------------------------------------------</p>';
+    if (bloques.length) {
+      bloques.forEach(function (b) {
+        html += '<p style="text-align:justify;text-indent:28px;margin:0 0 14px">'
+          + sustituirHtml(b.trim(), mapa).replace(/\n/g, '<br>') + '</p>';
+      });
+    } else {
+      html += '<p style="text-align:justify;text-indent:28px;margin:0 0 14px">Se hace constar que ' + personaHtml + ' ' + motHtml + '.</p>';
+      html += '<p style="text-align:justify;text-indent:28px;margin:0 0 28px">Se extiende la presente en ' + esc(loc) + ' ' + esc(fechaEnLetras(fFecha.value)) + ' para ser presentada ante ' + esc(dest) + '.</p>';
+    }
     html += '</div>';
 
+    var pieModelo = (mod && mod.pie_firma != null) ? mod.pie_firma.trim() : '{{ "{{ pie_firma }}" }}';
+    var pieFinal = pieModelo ? sustituirHtml(pieModelo, mapa) : '';
     html += '<div style="text-align:right;margin-top:24px;padding-right:8px">';
     if (firma) {
       var urlF = URL_FIRMA_BASE.replace('__FIRMA__', encodeURIComponent(firma));
@@ -409,11 +478,13 @@
     } else {
       html += '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:6px">[Espacio para firma y sello]</div>';
     }
-    if (pie) {
-      html += '<div style="font-weight:700;font-size:12.5px">' + esc(pie) + '</div>';
+    if (pieFinal) {
+      html += '<div style="font-weight:700;font-size:12.5px">' + pieFinal + '</div>';
     }
     html += '</div>';
-    html += '<div style="margin-top:24px;padding-top:8px"><img src="' + URL_H_FTR + '" alt="Pie institucional" style="max-height:44px"></div>';
+    if (mod && mod.membrete_tipo === 'imagen' && mod.footer_url) {
+      html += '<div style="margin-top:24px;padding-top:8px"><img src="' + mod.footer_url + '" alt="Pie de página" style="max-height:48px"></div>';
+    }
     prev.innerHTML = html;
   }
 

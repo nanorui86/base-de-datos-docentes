@@ -941,6 +941,81 @@ details.collapsible-card .collapsible-body { padding: 16px 18px; }
   border: 1px solid var(--border); border-radius: 6px; padding: 3px; flex-shrink: 0;
 }
 
+/* ==================== MEMBRETES Y ENCABEZADOS ==================== */
+.membrete-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.membrete-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+.membrete-card.propio {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
+}
+.membrete-preview-box {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 62px;
+}
+.membrete-preview-box img {
+  max-width: 100%;
+  max-height: 46px;
+  object-fit: contain;
+  display: block;
+}
+.membrete-preview-box .mem-ftr-img {
+  max-height: 24px;
+  padding-top: 5px;
+  border-top: 1px dashed #d1d5db;
+  width: 100%;
+  object-fit: contain;
+}
+.membrete-upload-box {
+  padding: 14px 16px;
+  border: 1px dashed color-mix(in srgb, var(--primary) 45%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 4%, var(--background));
+}
+.membrete-mini-preview {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.membrete-mini-strip {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 5px 7px;
+  text-align: center;
+}
+.membrete-mini-strip img {
+  max-width: 100%;
+  max-height: 36px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+}
+
 /* ==================== CARTEL DE ESPERA Y PROGRESO ==================== */
 .ocupado {
   position: fixed; inset: 0; background: rgba(0, 0, 0, 0.52);
