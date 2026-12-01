@@ -256,7 +256,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return render_template("docente.html", d=actual, nuevo=False, id=id,
                                extras=_extras(id), periodos=periodos,
                                horas_docente=ph.del_docente(con(), id),
-                               firmas=_firmas(), plantillas=_plantillas(),
+                               firmas=_firmas(), plantillas=_plantillas_para("laboral"),
                                plantilla_predeterminada=_predeterminada_para("laboral"),
                                hoy=datetime.date.today().isoformat(),
                                pendiente=id in docentes.con_fecha_pendiente(con()))
@@ -435,6 +435,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             flash("Escribí el detalle laboral o motivo de la constancia.", "error")
             return redirect(url_for("docente", id=id))
         destinatario = request.form.get("destinatario", "").strip() or "quien corresponda"
+        localidad = request.form.get("localidad", "").strip() or "Villa Ballester"
         pie_firma = request.form.get("pie_firma", "").strip() or "Dirección de Educación Secundaria"
         try:
             fecha = datetime.date.fromisoformat(
@@ -466,7 +467,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 [docentes.obtener(c, id)], plantilla, carpeta,
                 lambda doc_row: documentos.contexto(
                     doc_row, instituciones.para_docente(c, doc_row, escuela), None, fecha,
-                    texto_laboral=texto_lab, destinatario=destinatario, pie_firma=pie_firma),
+                    texto_laboral=texto_lab, destinatario=destinatario, pie_firma=pie_firma,
+                    localidad=localidad),
                 ruta_firma, formato=formato, combinado=True, nombre_combinado=nombre_doc,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado),
@@ -676,6 +678,27 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return con().execute("SELECT * FROM plantilla WHERE tipo = ? ORDER BY nombre",
                              (tipo,)).fetchall()
 
+    def _plantillas_para(uso: str):
+        """Filtra los modelos de constancia propios según el uso ('jornada', 'laboral' o 'general')."""
+        filas_p = _plantillas("constancia")
+        filtradas = []
+        for p in filas_p:
+            ruta_p = os.path.join(config["plantillas"], p["archivo"])
+            meta = plantillas_editor.leer_meta(ruta_p)
+            pred = p["predeterminada_para"] if "predeterminada_para" in p.keys() else ""
+            usos_pred = _usos_predeterminados(pred)
+            if meta is not None:
+                uso_meta = (meta.get("uso") or "jornada").strip()
+                usos_modelo = {"jornada", "laboral"} if uso_meta == "ambos" else {uso_meta}
+                if uso in usos_modelo or uso in usos_pred:
+                    filtradas.append(p)
+            else:
+                # Word subido directo sin metadatos del editor: si se fijó uso predeterminado,
+                # se respeta; si no, queda disponible en todos los tipos.
+                if not usos_pred or uso in usos_pred:
+                    filtradas.append(p)
+        return filtradas
+
     def _predeterminada_para(uso: str):
         for r in con().execute(
             "SELECT id, predeterminada_para FROM plantilla WHERE tipo = 'constancia' "
@@ -716,6 +739,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             return []
         return sorted(f for f in os.listdir(carpeta)
                       if f.lower().endswith((".png", ".jpg", ".jpeg")))
+
+    @app.get("/constancias")
+    def constancias_inicio():
+        return redirect(url_for("eventos_lista"))
 
     @app.route("/eventos", methods=["GET", "POST"])
     def eventos_lista():
@@ -767,7 +794,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                                presentes=set(eventos.presentes(con(), id)),
                                emitidas=hechas,
                                pendientes=len(eventos.pendientes(con(), id)),
-                               firmas=_firmas(), plantillas=_plantillas(),
+                               firmas=_firmas(), plantillas=_plantillas_para("jornada"),
                                plantilla_predeterminada=_predeterminada_para("jornada"),
                                resultado=None)
 
@@ -829,6 +856,144 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 formato=formato, reemitir=reemitir, combinado=combinado,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado), url_for("evento", id=id))
+
+    # ---------- Constancia individual de un docente ----------
+    @app.route("/constancias/docente", methods=["GET", "POST"])
+    def constancias_docente():
+        form_prev = None
+        if request.method == "POST":
+            doc_raw = request.form.get("docente_id", "").strip()
+            texto_lab = request.form.get("texto_laboral", "").strip()
+            localidad = request.form.get("localidad", "").strip() or "Villa Ballester"
+            destinatario = request.form.get("destinatario", "").strip() or "quien corresponda"
+            pie_firma = request.form.get("pie_firma", "").strip()
+            formato = request.form.get("formato", "docx").strip()
+            firma = request.form.get("firma", "").strip()
+            plantilla_id = request.form.get("plantilla", "").strip()
+            inst_raw = request.form.get("institucion", "").strip()
+            fecha_raw = request.form.get("fecha", "").strip() or datetime.date.today().isoformat()
+
+            form_prev = {
+                "docente_id": doc_raw,
+                "texto_laboral": texto_lab,
+                "localidad": localidad,
+                "destinatario": destinatario,
+                "pie_firma": pie_firma,
+                "formato": formato,
+                "firma": firma,
+                "plantilla": plantilla_id,
+                "institucion": inst_raw,
+                "fecha": fecha_raw,
+            }
+
+            if formato not in ("docx", "pdf", "ambos"):
+                abort(400, "Ese formato no existe.")
+
+            d = None
+            if not doc_raw.isdigit():
+                flash("Elegí un docente de la lista.", "error")
+            else:
+                try:
+                    d = docentes.obtener(con(), int(doc_raw))
+                except KeyError:
+                    flash("No se encontró ese docente.", "error")
+
+            if d is not None and not texto_lab:
+                flash("Escribí el detalle laboral o motivo de la constancia.", "error")
+
+            fecha = None
+            try:
+                fecha = datetime.date.fromisoformat(fecha_raw)
+            except ValueError:
+                flash("Revisá la fecha de la constancia.", "error")
+
+            ruta_firma = None
+            if firma:
+                if firma != os.path.basename(firma) or firma not in _firmas():
+                    abort(400, "Esa firma no está en la carpeta de firmas.")
+                ruta_firma = os.path.join(config["carpeta_firmas"], firma)
+
+            plantilla = str(RAIZ / "plantillas" / "constancia_laboral.docx")
+            if plantilla_id:
+                p = con().execute("SELECT * FROM plantilla WHERE id = ?",
+                                  (plantilla_id,)).fetchone()
+                if p is None:
+                    abort(400, "No existe esa plantilla.")
+                plantilla = os.path.join(config["plantillas"], p["archivo"])
+
+            escuela = _escuela_elegida()
+
+            if d is not None and texto_lab and fecha is not None:
+                carpeta = os.path.join(config["salida"], f"Constancias {fecha.year}", "Individuales")
+                os.makedirs(carpeta, exist_ok=True)
+                base_doc = f"Constancia - {documentos.nombre_archivo(d['apellido'], d['nombre'])}"
+                exts = (".docx",) if formato == "docx" else (".pdf",) if formato == "pdf" else (".docx", ".pdf")
+                nombre_unico = cg.elegir_nombre_unico(carpeta, base_doc, exts)
+                res = documentos.lote(
+                    [d], plantilla, carpeta,
+                    lambda doc_row: documentos.contexto(
+                        doc_row, instituciones.para_docente(con(), doc_row, escuela), None, fecha,
+                        texto_laboral=texto_lab, destinatario=destinatario,
+                        pie_firma=pie_firma, localidad=localidad),
+                    ruta_firma, formato=formato, combinado=True, nombre_combinado=nombre_unico,
+                )
+                session["cd_resultado"] = {
+                    "generados": [os.path.basename(r) for r in res.generados],
+                    "fallidos": res.fallidos,
+                    "carpeta": carpeta,
+                    "docente": f"{d['apellido']}, {d['nombre']}",
+                }
+                return redirect(url_for("constancias_docente", docente_id=d["id"]))
+
+        resultado = session.pop("cd_resultado", None)
+        esc_lista = instituciones.listar(con())
+        esc_mapa = {i["id"]: i["escuela"] for i in esc_lista}
+        esc_def = esc_lista[0]["escuela"] if esc_lista else ""
+        filas_doc = con().execute(
+            "SELECT id, apellido, nombre, tratamiento, dni, cargo, turno, "
+            "institucion_id, fecha_ingreso, estado FROM docente ORDER BY busqueda"
+        ).fetchall()
+        docentes_lista = []
+        for dd in filas_doc:
+            trat = (dd["tratamiento"] or "").strip()
+            ing_fmt = fecha_es(dd["fecha_ingreso"]) if dd["fecha_ingreso"] else ""
+            dni_f = documentos._formatear_dni(dd["dni"])
+            esc_nom = esc_mapa.get(dd["institucion_id"]) or esc_def
+            docentes_lista.append({
+                "id": dd["id"],
+                "etiqueta": f"{dd['apellido']}, {dd['nombre']}",
+                "apellido": dd["apellido"],
+                "nombre": dd["nombre"],
+                "nombre_completo": f"{dd['apellido']}, {dd['nombre']}".upper(),
+                "tratamiento": trat or "Prof.",
+                "tratamiento_art": documentos.tratamiento_con_articulo(trat),
+                "dni": dni_f,
+                "cargo": dd["cargo"] or "",
+                "turno": dd["turno"] or "",
+                "fecha_ingreso": dd["fecha_ingreso"] or "",
+                "fecha_ingreso_fmt": ing_fmt,
+                "institucion_id": dd["institucion_id"],
+                "escuela": esc_nom,
+                "estado": dd["estado"],
+                "estado_lbl": ESTADOS.get(dd["estado"], dd["estado"]),
+            })
+
+        doc_sel_raw = (form_prev or {}).get("docente_id") or request.args.get("docente_id", "").strip()
+        docente_sel_id = int(doc_sel_raw) if doc_sel_raw.isdigit() and any(
+            d["id"] == int(doc_sel_raw) for d in docentes_lista
+        ) else None
+
+        return render_template(
+            "constancias_docente.html",
+            hoy=datetime.date.today().isoformat(),
+            docentes_lista=docentes_lista,
+            docente_sel_id=docente_sel_id,
+            plantillas=_plantillas_para("laboral"),
+            plantilla_predeterminada=_predeterminada_para("laboral"),
+            firmas=_firmas(),
+            resultado=resultado,
+            form_prev=form_prev,
+        )
 
     # ---------- Constancias generales ----------
     @app.route("/constancias-generales", methods=["GET", "POST"])
@@ -923,7 +1088,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             hoy=datetime.date.today().isoformat(),
             tratamientos=cg.TRATAMIENTOS,
             motivos_rapidos=cg.MOTIVOS_RAPIDOS,
-            plantillas=_plantillas(),
+            plantillas=_plantillas_para("general"),
             plantilla_predeterminada=_predeterminada_para("general"),
             firmas=_firmas(),
             historial=historial_filas,
@@ -1181,6 +1346,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         editar_id = request.args.get("editar", "")
         base_req = request.args.get("base", "")
         importado_req = request.args.get("importado", "")
+        nuevo_req = request.args.get("nuevo", "")
         editando = None
         origen_importado = ""
         if editar_id.isdigit():
@@ -1190,6 +1356,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     break
 
         imp_data = session.pop("editor_importado", None) if importado_req == "1" else None
+        editor_abierto = bool(
+            editando or imp_data or base_req in ("jornada", "laboral", "general") or nuevo_req == "1"
+        )
         if editando:
             modelo_inicial = editando["meta"]
             nombre_sugerido = editando["nombre"]
@@ -1274,6 +1443,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             editando=editando, modelo=modelo_inicial,
             nombre_sugerido=nombre_sugerido, uso_inicial=uso_inicial,
             pred_inicial=pred_inicial, modo_editor=modo_editor,
+            editor_abierto=editor_abierto,
             origen_importado=origen_importado,
             pred_jornada=_predeterminada_para("jornada"),
             pred_laboral=_predeterminada_para("laboral"),
@@ -1328,9 +1498,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         elif edit_id.isdigit():
             con().execute("UPDATE plantilla SET predeterminada_para = '' WHERE id = ?", (pid,))
         con().commit()
-        donde = {"jornada": "Jornadas y constancias", "laboral": "Ficha docente",
+        donde = {"jornada": "Constancias → De jornadas",
+                 "laboral": "Constancias → De un docente",
                  "general": "Constancias generales",
-                 "ambos": "Jornadas y Ficha docente"}[uso]
+                 "ambos": "De jornadas y De un docente"}[uso]
         extra = f" y activado por defecto en {donde}" if usar_defecto else ""
         flash(f"Modelo «{nombre}» {accion}{extra}.", "ok")
         return redirect(url_for("plantillas"))
@@ -1345,8 +1516,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(400, "Destino no válido.")
         _fijar_predeterminada(id, uso)
         con().commit()
-        donde = {"jornada": "Jornadas y constancias",
-                 "laboral": "Constancia laboral (Ficha docente)",
+        donde = {"jornada": "Constancias → De jornadas",
+                 "laboral": "Constancias → De un docente",
                  "general": "Constancias generales"}[uso]
         flash(f"«{p['nombre']}» ahora es el modelo predeterminado en {donde}.", "ok")
         return redirect(url_for("plantillas"))
@@ -1358,8 +1529,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             abort(400, "Destino no válido.")
         _quitar_predeterminada(uso)
         con().commit()
-        donde = {"jornada": "Jornadas y constancias",
-                 "laboral": "Constancia laboral (Ficha docente)",
+        donde = {"jornada": "Constancias → De jornadas",
+                 "laboral": "Constancias → De un docente",
                  "general": "Constancias generales"}[uso]
         flash(f"Se restableció el modelo oficial original por defecto en {donde}.", "ok")
         return redirect(url_for("plantillas"))

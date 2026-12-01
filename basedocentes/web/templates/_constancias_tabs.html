@@ -1,0 +1,33 @@
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Constancias</h1>
+    <p class="page-sub">
+      {% if tab_activa == 'jornadas' %}
+        Emití constancias en lote de jornadas institucionales, marcando presentes y controlando pendientes.
+      {% elif tab_activa == 'docente' %}
+        Emití constancias laborales o individuales para un docente con sus datos ya cargados y vista previa en vivo.
+      {% else %}
+        Constancias generales para familias, padres, visitas o reuniones sin cargar personas en la base de docentes.
+      {% endif %}
+    </p>
+  </div>
+  <a class="btn btn-sm" href="{{ url_for('plantillas') }}" title="Administrar modelos base y firmas en Configuración">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    Configurar modelos y firmas
+  </a>
+</div>
+
+<nav class="constancias-tabs" aria-label="Tipo de constancia">
+  <a href="{{ url_for('eventos_lista') }}" class="constancia-tab {{ 'active' if tab_activa == 'jornadas' }}">
+    <span class="tab-title">De jornadas (masivas)</span>
+    <span class="tab-sub">Asistencia y emisión en lote</span>
+  </a>
+  <a href="{{ url_for('constancias_docente') }}" class="constancia-tab {{ 'active' if tab_activa == 'docente' }}">
+    <span class="tab-title">De un docente (laboral)</span>
+    <span class="tab-sub">Constancia individual con datos de ficha</span>
+  </a>
+  <a href="{{ url_for('constancias_generales_vista') }}" class="constancia-tab {{ 'active' if tab_activa == 'generales' }}">
+    <span class="tab-title">Generales / Familias</span>
+    <span class="tab-sub">Padres, visitas o reuniones</span>
+  </a>
+</nav>

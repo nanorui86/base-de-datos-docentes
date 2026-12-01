@@ -1,11 +1,14 @@
 {% extends "base.html" %}
-{% block titulo %}{{ e['titulo'] }}{% endblock %}
+{% block titulo %}{{ e['titulo'] }} · Constancias{% endblock %}
 {% block contenido %}
+{% set tab_activa = 'jornadas' %}
 <div class="page-stack">
-  <div class="page-head">
+  {% include "_constancias_tabs.html" %}
+
+  <div class="surface-card p-sm row-bar" style="justify-content:space-between">
     <div class="row-bar">
-      <a class="btn btn-sm" href="{{ url_for('eventos_lista') }}">← Jornadas</a>
-      <h1 class="page-title">{{ e['titulo'] }}</h1>
+      <a class="btn btn-sm" href="{{ url_for('eventos_lista') }}">← Volver a jornadas</a>
+      <h2 class="sec-title" style="font-size:17px">{{ e['titulo'] }}</h2>
       <span class="badge badge-neutro tabular">{{ e['fecha'] | fecha }} · {{ e['horas'] }} hs</span>
     </div>
     <form method="post" action="{{ url_for('evento_eliminar', id=e['id']) }}" style="margin:0"

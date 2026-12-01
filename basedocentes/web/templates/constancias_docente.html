@@ -1,0 +1,365 @@
+{% extends "base.html" %}
+{% block titulo %}Constancias · De un docente{% endblock %}
+{% block contenido %}
+{% set fv = form_prev or {} %}
+{% set tab_activa = 'docente' %}
+<div class="page-stack">
+  {% include "_constancias_tabs.html" %}
+
+  {% if resultado %}
+  <div class="banner banner-ok stack-sm" id="banner-resultado-doc">
+    <div style="font-weight:600">Constancia lista para {{ resultado.docente }} ({{ resultado.generados | length }} archivo{{ 's' if (resultado.generados | length) != 1 }})</div>
+    <div>
+      Guardada en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta en el Explorador"><code>{{ resultado.carpeta }}</code></a>
+      <span class="text-muted">(clic para abrir)</span>
+    </div>
+    <ul style="margin:4px 0 0;padding-left:18px" class="text-xs">
+      {% for arch in resultado.generados %}<li>{{ arch }}</li>{% endfor %}
+    </ul>
+    {% if resultado.fallidos %}
+    <div class="banner banner-error">
+      <strong>No se pudo convertir a PDF (quedó guardado el Word):</strong>
+      <ul style="margin:4px 0 0;padding-left:18px">{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if docentes_lista %}
+  <div class="split-2">
+    <form method="post" action="{{ url_for('constancias_docente') }}" id="form-cd" class="surface-card stack-md" data-ocupado="Generando la constancia…">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+
+      <div class="row-bar" style="justify-content:space-between">
+        <h2 class="sec-title">Constancia individual / laboral</h2>
+        <a class="text-xs" id="cd-link-ficha" href="#" hidden>Ver ficha docente →</a>
+      </div>
+
+      <!-- 1. Selección y búsqueda rápida de docente -->
+      <div class="stack-sm">
+        <label for="cd-buscar" style="margin:0">Docente *</label>
+        <div class="search-wrap" style="min-width:0">
+          <input type="search" id="cd-buscar" placeholder="Filtrar por apellido, nombre o DNI…" autocomplete="off" aria-label="Filtrar docentes">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </div>
+        <select id="cd-docente" name="docente_id" required>
+          <option value="">— Elegí un docente —</option>
+          {% for dd in docentes_lista %}
+          <option value="{{ dd['id'] }}" {{ 'selected' if docente_sel_id == dd['id'] }}>
+            {{ dd['etiqueta'] }}{% if dd['dni'] %} · DNI {{ dd['dni'] }}{% else %} · Sin DNI{% endif %}{% if dd['estado'] != 'activo' %} ({{ dd['estado_lbl'] }}){% endif %}
+          </option>
+          {% endfor %}
+        </select>
+        <div id="cd-resumen" class="docente-resumen-box" hidden></div>
+      </div>
+
+      <!-- 2. Motivo / detalle laboral con botones rápidos -->
+      <div class="stack-sm">
+        <label for="cd-texto" style="margin:0">Detalle de la constancia *</label>
+        <div class="chips" id="cd-chips-motivos">
+          <button type="button" class="chip" style="padding:4px 10px;font-size:11.5px" data-preset="trabajo">Trabajo actual</button>
+          <button type="button" class="chip" style="padding:4px 10px;font-size:11.5px" data-preset="horarios">Días y horarios</button>
+          <button type="button" class="chip" style="padding:4px 10px;font-size:11.5px" data-preset="servicios">Servicios</button>
+          <button type="button" class="chip" style="padding:4px 10px;font-size:11.5px" data-preset="reunion">Reunión / acto</button>
+        </div>
+        <textarea id="cd-texto" name="texto_laboral" rows="3" required
+                  placeholder="Escribí el detalle o elegí un botón rápido…">{{ fv.get('texto_laboral', 'trabaja en la Institución sito en la calle Independencia 5886 de la localidad de Villa Ballester, partido de General San Martín') }}</textarea>
+        <div class="text-11 text-muted">Se inserta automáticamente después del nombre y DNI del docente. Podés editar cualquier palabra.</div>
+      </div>
+
+      <!-- 3. Fecha, localidad y ante quién -->
+      <div class="form-grid-3">
+        <div>
+          <label for="cd-fecha">Fecha *</label>
+          <input type="date" id="cd-fecha" name="fecha" value="{{ fv.get('fecha', hoy) }}" required>
+        </div>
+        <div>
+          <label for="cd-localidad">Localidad</label>
+          <input type="text" id="cd-localidad" name="localidad" value="{{ fv.get('localidad', 'Villa Ballester') }}">
+        </div>
+        <div>
+          <label for="cd-destinatario">Ante quién</label>
+          <input type="text" id="cd-destinatario" name="destinatario" value="{{ fv.get('destinatario', 'quien corresponda') }}">
+        </div>
+      </div>
+
+      <!-- 4. Modelo (solo laborales), formato, firma y pie -->
+      <div class="form-grid-2" style="padding-top:10px;border-top:1px solid var(--border-soft)">
+        <div>
+          <label for="cd-plantilla">Modelo</label>
+          {% set pl_sel = fv.get('plantilla', (plantilla_predeterminada | string) if plantilla_predeterminada else '') %}
+          <select id="cd-plantilla" name="plantilla">
+            <option value="" {{ 'selected' if not pl_sel }}>Constancia laboral oficial (Hölters)</option>
+            {% for p in plantillas %}
+            <option value="{{ p['id'] }}" {{ 'selected' if pl_sel == (p['id'] | string) }}>{{ p['nombre'] }}{{ ' (en uso por defecto)' if plantilla_predeterminada == p['id'] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cd-formato">Formato</label>
+          {% set fmt_sel = fv.get('formato', 'docx') %}
+          <select id="cd-formato" name="formato">
+            <option value="docx" {{ 'selected' if fmt_sel == 'docx' }}>Solo Word (.docx)</option>
+            <option value="pdf" {{ 'selected' if fmt_sel == 'pdf' }}>Solo PDF (.pdf)</option>
+            <option value="ambos" {{ 'selected' if fmt_sel == 'ambos' }}>Word y PDF</option>
+          </select>
+        </div>
+        <div>
+          <label for="cd-firma">Firma y sello <span style="font-weight:400">(opcional)</span></label>
+          {% set fir_sel = fv.get('firma', '') %}
+          <select id="cd-firma" name="firma">
+            <option value="">Sin firma ni sello</option>
+            {% for f in firmas %}<option value="{{ f }}" {{ 'selected' if fir_sel == f }}>{{ f }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cd-pie-firma">Pie de firma <span style="font-weight:400">(opcional)</span></label>
+          <input type="text" id="cd-pie-firma" name="pie_firma"
+                 value="{{ fv.get('pie_firma', 'Dirección de Educación Secundaria') }}"
+                 placeholder="Ej.: Dirección de Educación Secundaria">
+        </div>
+        {% if escuelas() | length > 1 %}
+        <div class="span-all">
+          <label for="cd-institucion">Escuela que figura</label>
+          {% set inst_sel = fv.get('institucion', '') %}
+          <select id="cd-institucion" name="institucion">
+            <option value="">La asignada en la ficha del docente</option>
+            {% for s in escuelas() %}<option value="{{ s['id'] }}" {{ 'selected' if inst_sel == (s['id'] | string) }}>{{ s['escuela'] }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="row-bar" style="padding-top:6px">
+        <button class="btn btn-primary w-full" type="submit" style="padding:10px 16px;font-size:13.5px">
+          Emitir constancia
+        </button>
+      </div>
+    </form>
+
+    <!-- COLUMNA DERECHA: Vista previa en vivo -->
+    <div class="surface-card sticky-side stack-sm">
+      <div class="row-bar" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <h2 class="sec-title">Vista previa en vivo</h2>
+          <p class="sec-sub">Revisá los datos del docente y la redacción antes de emitir.</p>
+        </div>
+        <span class="badge badge-neutro">Hoja A4</span>
+      </div>
+      <div id="aviso-modelo-custom-doc" class="banner banner-info text-xs" style="padding:8px 11px" hidden>
+        Elegiste un modelo personalizado: al emitir se usará ese archivo Word con los datos cargados.
+      </div>
+      <div class="paper-frame">
+        <div id="cd-preview" class="paper-sheet" style="font-family:Calibri,'Segoe UI',Arial,sans-serif"></div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="surface-card">
+    <div class="empty-state">Todavía no hay docentes cargados en la base. Agregá el primero desde <a href="{{ url_for('docente_nuevo') }}">Docentes</a>.</div>
+  </div>
+  {% endif %}
+</div>
+
+{% if docentes_lista %}
+<script>
+(function () {
+  var URL_H_HDR = {{ url_for('plantilla_membrete_img', clave='holters_header') | tojson }};
+  var URL_H_FTR = {{ url_for('plantilla_membrete_img', clave='holters_footer') | tojson }};
+  var URL_FIRMA_BASE = {{ url_for('firma_imagen', nombre='__FIRMA__') | tojson }};
+  var URL_FICHA_BASE = {{ url_for('docente', id=0) | tojson }};
+  var DOCENTES = {{ docentes_lista | tojson }};
+  var DOC_MAP = {};
+  DOCENTES.forEach(function (d) { DOC_MAP[String(d.id)] = d; });
+
+  var inpBuscar = document.getElementById('cd-buscar');
+  var selDoc = document.getElementById('cd-docente');
+  var boxResumen = document.getElementById('cd-resumen');
+  var linkFicha = document.getElementById('cd-link-ficha');
+  var fTexto = document.getElementById('cd-texto');
+  var fFecha = document.getElementById('cd-fecha');
+  var fLoc = document.getElementById('cd-localidad');
+  var fDest = document.getElementById('cd-destinatario');
+  var fPlant = document.getElementById('cd-plantilla');
+  var fFirma = document.getElementById('cd-firma');
+  var fPie = document.getElementById('cd-pie-firma');
+  var avisoCustom = document.getElementById('aviso-modelo-custom-doc');
+  var prev = document.getElementById('cd-preview');
+
+  var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  var DIAS = ['cero','un','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiún','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve','treinta','treinta y un'];
+  var DECENAS = ['','','veinte','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+  var UNIDADES = ['','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
+
+  function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function norm(t) {
+    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function fechaEnLetras(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return 'a los ... días del mes de ... del año ...';
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return iso;
+    var mes = MESES[mo - 1];
+    var anioTxt;
+    if (y >= 2000 && y <= 2099) {
+      var resto = y - 2000;
+      if (resto === 0) anioTxt = 'dos mil';
+      else if (resto < 30) anioTxt = 'dos mil ' + UNIDADES[resto];
+      else {
+        var dec = Math.floor(resto / 10), uni = resto % 10;
+        anioTxt = uni ? ('dos mil ' + DECENAS[dec] + ' y ' + UNIDADES[uni]) : ('dos mil ' + DECENAS[dec]);
+      }
+    } else {
+      anioTxt = String(y);
+    }
+    if (d === 1) return 'al primer día del mes de ' + mes + ' del año ' + anioTxt;
+    return 'a los ' + DIAS[d] + ' días del mes de ' + mes + ' del año ' + anioTxt;
+  }
+
+  function docActual() {
+    return DOC_MAP[String(selDoc.value)] || null;
+  }
+
+  function actualizarResumen(doc) {
+    if (!doc) {
+      boxResumen.hidden = true;
+      linkFicha.hidden = true;
+      return;
+    }
+    var fichaUrl = URL_FICHA_BASE.replace(/\/0$/, '/' + doc.id);
+    linkFicha.href = fichaUrl;
+    linkFicha.hidden = false;
+
+    var partes = [];
+    if (doc.dni) {
+      partes.push('<span><strong>DNI:</strong> <span class="tabular">' + esc(doc.dni) + '</span></span>');
+    } else {
+      partes.push('<span class="badge badge-aviso">Sin DNI cargado</span>');
+    }
+    if (doc.escuela) partes.push('<span><strong>Escuela:</strong> ' + esc(doc.escuela) + '</span>');
+    if (doc.fecha_ingreso_fmt) partes.push('<span><strong>Ingreso:</strong> <span class="tabular">' + esc(doc.fecha_ingreso_fmt) + '</span></span>');
+    boxResumen.innerHTML = '<div class="row-bar" style="gap:10px">' + partes.join('') + '</div>'
+      + '<span class="badge badge-' + esc(doc.estado) + '">' + esc(doc.estado_lbl) + '</span>';
+    boxResumen.hidden = false;
+  }
+
+  function renderPreview() {
+    var doc = docActual();
+    actualizarResumen(doc);
+    if (avisoCustom) avisoCustom.hidden = !fPlant.value;
+
+    var personaHtml;
+    if (doc) {
+      var dniTxt = doc.dni
+        ? 'DNI N° ' + esc(doc.dni)
+        : '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">[Falta cargar DNI]</span>';
+      personaHtml = esc(doc.tratamiento_art || 'el/la docente') + ' <strong>' + esc(doc.nombre_completo) + '</strong>, ' + dniTxt + ',';
+    } else {
+      personaHtml = '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">[Elegí un docente]</span>';
+    }
+
+    var txt = fTexto.value.trim().replace(/\.+$/, '');
+    var txtHtml = txt
+      ? esc(txt)
+      : '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">[Detalle de la constancia]</span>';
+    var loc = fLoc.value.trim() || 'Villa Ballester';
+    var dest = fDest.value.trim() || 'quien corresponda';
+    var firma = fFirma.value.trim();
+    var pie = fPie.value.trim();
+
+    var html = '';
+    html += '<div style="text-align:center;margin-bottom:14px"><img src="' + URL_H_HDR + '" alt="Membrete institucional" style="max-height:66px"></div>';
+    html += '<div style="text-align:center;font-size:17px;font-weight:700;text-decoration:underline;margin:10px 0 20px;letter-spacing:0.5px">CONSTANCIA</div>';
+    html += '<div style="flex:1">';
+    html += '<p style="text-align:justify;text-indent:28px;margin:0 0 14px">Se deja constancia que ' + personaHtml + ' ' + txtHtml + '.</p>';
+    html += '<p style="text-align:justify;text-indent:28px;margin:0 0 28px">Se extiende la presente en ' + esc(loc) + ' ' + esc(fechaEnLetras(fFecha.value)) + ' para ser presentada ante ' + esc(dest) + '.  ---------------------------------------------------------</p>';
+    html += '</div>';
+
+    html += '<div style="text-align:right;margin-top:24px;padding-right:8px">';
+    if (firma) {
+      var urlF = URL_FIRMA_BASE.replace('__FIRMA__', encodeURIComponent(firma));
+      html += '<div style="margin-bottom:4px"><img src="' + urlF + '" alt="Firma" style="max-height:56px;margin-left:auto;margin-right:0"></div>';
+    } else {
+      html += '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:6px">[Espacio para firma y sello]</div>';
+    }
+    if (pie) {
+      html += '<div style="font-weight:700;font-size:12.5px">' + esc(pie) + '</div>';
+    }
+    html += '</div>';
+    html += '<div style="margin-top:24px;padding-top:8px"><img src="' + URL_H_FTR + '" alt="Pie institucional" style="max-height:44px"></div>';
+    prev.innerHTML = html;
+  }
+
+  // Filtrado instantáneo del selector de docentes sin perder la lista completa
+  var opcionesBase = DOCENTES.map(function (d) {
+    return {
+      id: String(d.id),
+      texto: d.etiqueta + (d.dni ? (' · DNI ' + d.dni) : ' · Sin DNI') + (d.estado !== 'activo' ? (' (' + d.estado_lbl + ')') : ''),
+      busq: norm(d.etiqueta + ' ' + d.dni + ' ' + d.estado_lbl)
+    };
+  });
+
+  if (inpBuscar) {
+    inpBuscar.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    inpBuscar.addEventListener('input', function () {
+      var q = norm(inpBuscar.value).trim();
+      var partes = q ? q.split(/\s+/) : [];
+      var actual = selDoc.value;
+      var filtradas = opcionesBase.filter(function (o) {
+        return !partes.length || partes.every(function (p) { return o.busq.indexOf(p) >= 0; });
+      });
+      selDoc.innerHTML = '';
+      var opt0 = document.createElement('option');
+      opt0.value = '';
+      opt0.textContent = filtradas.length ? '— Elegí un docente —' : 'No hay docentes que coincidan';
+      selDoc.appendChild(opt0);
+      filtradas.forEach(function (o) {
+        var opt = document.createElement('option');
+        opt.value = o.id;
+        opt.textContent = o.texto;
+        selDoc.appendChild(opt);
+      });
+      if (actual && filtradas.some(function (o) { return o.id === actual; })) {
+        selDoc.value = actual;
+      } else if (partes.length && filtradas.length === 1) {
+        selDoc.value = filtradas[0].id;
+      }
+      renderPreview();
+    });
+  }
+
+  // Botones rápidos de motivo
+  document.querySelectorAll('#cd-chips-motivos [data-preset]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var tipo = btn.getAttribute('data-preset');
+      var doc = docActual();
+      var ing = (doc && doc.fecha_ingreso_fmt) ? doc.fecha_ingreso_fmt : '...';
+      if (tipo === 'trabajo') {
+        fTexto.value = 'trabaja en nuestra institución desde el ' + ing + ' y continúa';
+      } else if (tipo === 'horarios') {
+        fTexto.value = 'trabaja en este establecimiento concurriendo los días ... en el horario de ... a ... hs';
+      } else if (tipo === 'servicios') {
+        fTexto.value = 'se desempeñó como docente en nuestra institución desde ' + ing + ' hasta ...';
+      } else if (tipo === 'reunion') {
+        fTexto.value = 'participó de la Reunión de Personal en nuestra institución el día ... de ... a ... hs';
+      }
+      fTexto.focus();
+      renderPreview();
+    });
+  });
+
+  [selDoc, fTexto, fFecha, fLoc, fDest, fPlant, fFirma, fPie].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('input', renderPreview);
+    el.addEventListener('change', renderPreview);
+  });
+
+  renderPreview();
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -2,14 +2,9 @@
 {% block titulo %}Constancias generales{% endblock %}
 {% block contenido %}
 {% set fv = form_prev or {} %}
+{% set tab_activa = 'generales' %}
 <div class="page-stack">
-  <div class="page-head">
-    <div>
-      <h1 class="page-title">Constancias generales</h1>
-      <p class="page-sub">Emití constancias para familias, padres, visitas o reuniones sin cargar personas en la base de docentes.</p>
-    </div>
-    <a class="btn btn-sm" href="{{ url_for('plantillas', base='general') }}#editor-constancias">Personalizar modelo</a>
-  </div>
+  {% include "_constancias_tabs.html" %}
 
   {% if resultado %}
   <div class="banner banner-ok stack-sm" id="banner-resultado">

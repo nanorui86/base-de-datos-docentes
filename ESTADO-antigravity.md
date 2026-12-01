@@ -94,5 +94,16 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
   - **Historial propio en tabla aparte (`constancia_general`)** en `basedocentes/db.py` (tanto en `ESQUEMA` como en `_actualizar_esquema()` para 100% compatibilidad hacia atrás), con buscador instantáneo y botón **«Reutilizar datos»** de 1 clic.
 - **Pruebas:** nueva suite `tests/test_constancias_generales.py` (con datos ficticios) + recompilación de `dist\BaseDocentes.exe`.
 
+## 2026-12-01 — Reestructuración UX (Opción A): Centro único «Constancias» y «Plantillas y firmas» en Configuración
+- **Barra lateral simplificada en 2 bloques (`basedocentes/web/templates/base.html`):** se eliminó el grupo intermedio *Archivo y modelos*.
+  - **Gestión diaria:** *Docentes*, *Lista por año*, **Constancias** (activo en cualquiera de sus 3 pestañas y en el detalle de jornada) y *Horas planta*.
+  - **Configuración:** *Escuelas*, **Plantillas y firmas**, *Carpetas*, *Importar listas*, *Campos extra*, *Respaldos* y *Ayuda y manual*.
+- **Centro único «Constancias» con 3 pestañas compartidas (`_constancias_tabs.html`, ruta `/constancias` → `/eventos`):** encabezado único con botón discreto `Configurar modelos y firmas` y tres pestañas claras:
+  1. **De jornadas (masivas)** (`/eventos`, `/evento/<id>`): conserva intacto el flujo de jornadas y filtra el desplegable de modelos para mostrar solo modelos de Jornada.
+  2. **De un docente (laboral)** (nueva pantalla `/constancias/docente`, también con `?docente_id=<id>`): diseño de 2 columnas con buscador/selector de docente, resumen de DNI/escuela/ingreso, botones rápidos de motivo, localidad editable (`{{ localidad }}` en `constancia_laboral.docx`), formato, firma/sello, pie de firma y **vista previa A4 en vivo**; guarda sin pisar archivos en `Documentos\Constancias AAAA\Individuales\`. En la *Ficha docente* se reemplazó el formulario duplicado por un acceso directo **«Emitir constancia a este docente»** (manteniendo compatibilidad de `POST /docente/<id>/constancia`).
+  3. **Generales / Familias** (`/constancias-generales`): integrada en las 3 pestañas con vista previa en vivo, historial reutilizable y modelos filtrados solo a Generales.
+- **«Plantillas y firmas» solo como configuración (`/plantillas`):** aviso visible de solo configuración + enlace `← Volver a emitir constancias`, tarjetas de modelos activos primero y **editor visual plegado por defecto** (se abre solo al tocar *Personalizar texto*, *Editar*, *+ Nuevo modelo* o al importar un Word), con aviso *«Vista previa de prueba — esta pantalla guarda el modelo base, no emite constancias finales»* y botón *Cerrar editor*.
+- **Compatibilidad y pruebas:** 0 cambios en el esquema de `docentes.db`, nueva suite `tests/test_centro_constancias.py` (datos ficticios), verificación visual en Edge headless y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
+
 ## Directiva operativa para agentes (Gugel / Orca / Antigravity)
 - Ver [`AGENTS.md`](AGENTS.md): **siempre** correr las pruebas con `.venv\Scripts\python -m pytest` y **recompilar `dist\BaseDocentes.exe`** con `.venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec` tras cada cambio de código, HTML o CSS, para que el usuario pueda probar inmediatamente el ejecutable actualizado.

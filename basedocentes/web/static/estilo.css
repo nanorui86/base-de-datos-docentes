@@ -872,6 +872,59 @@ details.collapsible-card .collapsible-body { padding: 16px 18px; }
   background: var(--card);
 }
 
+/* ==================== CENTRO DE CONSTANCIAS (PESTAÑAS) ==================== */
+.constancias-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.constancia-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 15px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.constancia-tab:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+  text-decoration: none;
+}
+.constancia-tab.active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 11%, var(--card));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.constancia-tab .tab-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.constancia-tab.active .tab-title {
+  color: var(--primary);
+}
+.constancia-tab .tab-sub {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+.docente-resumen-box {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
 /* ==================== HISTORIAL PERÍODOS Y FIRMAS ==================== */
 .periodo-item {
   padding: 9px 11px;
@@ -929,6 +982,7 @@ a.ruta { text-decoration: underline; cursor: pointer; }
   .nav-group-title, .sidebar-footer { display: none; }
   .nav-list { flex-direction: row; }
   main.app-main { padding: 18px 16px 36px; }
+  .constancias-tabs { grid-template-columns: 1fr; }
   .form-grid-2, .form-grid-3, .form-grid-4, .presentes-grid { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
 }

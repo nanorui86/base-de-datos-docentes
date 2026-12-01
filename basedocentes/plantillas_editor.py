@@ -30,12 +30,12 @@ PRESET_LABORAL = {
     "membrete_l2": "DIEGEP {{ diegep }} · CUE {{ cue }} · Distrito {{ distrito }}",
     "membrete_l3": "{{ nivel }}",
     "cuerpo": (
-        "Por la presente se deja constancia que {{ tratamiento_art }} {{ nombre_completo }}, "
-        "DNI Nº {{ dni }}, {{ texto_laboral }}.\n\n"
-        "A pedido del interesado y para ser presentada ante {{ destinatario }}, "
-        "se extiende la presente {{ fecha_en_letras }}."
+        "Se deja constancia que {{ tratamiento_art }} {{ nombre_completo }}, "
+        "DNI N° {{ dni }}, {{ texto_laboral }}.\n\n"
+        "Se extiende la presente en {{ localidad }} {{ fecha_en_letras }} "
+        "para ser presentada ante {{ destinatario }}."
     ),
-    "pie_firma": "Dirección de Educación Secundaria",
+    "pie_firma": "{{ pie_firma }}",
 }
 
 PRESET_JORNADA = {

@@ -180,41 +180,11 @@
       </form>
       {% endif %}
 
-      <form method="post" action="{{ url_for('docente_constancia', id=id) }}" class="surface-card p-sm stack-sm" id="form-const-lab">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="surface-card p-sm stack-sm">
         <h2 class="sec-title">Constancia individual / laboral</h2>
-        <p class="text-xs text-muted" style="margin:0">Membrete oficial Hölters y fecha automática en letras.</p>
-        {% if plantillas %}
-        <div>
-          <label for="plantilla_lab">Modelo</label>
-          <select id="plantilla_lab" name="plantilla">
-            <option value="" {{ 'selected' if not plantilla_predeterminada }}>Constancia laboral oficial (Hölters)</option>
-            {% for p in plantillas %}<option value="{{ p['id'] }}" {{ 'selected' if plantilla_predeterminada == p['id'] }}>{{ p['nombre'] }}{{ ' (en uso por defecto)' if plantilla_predeterminada == p['id'] }}</option>{% endfor %}
-          </select>
-        </div>
-        {% endif %}
-        <div class="chips">
-          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="trabaja en nuestra institución desde {{ (d['fecha_ingreso'] | fecha) if d['fecha_ingreso'] else '...' }} y continúa">Trabajo actual</button>
-          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="trabaja en este establecimiento concurriendo los días ... en el horario de ... a ... hs">Días y horarios</button>
-          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="se desempeñó como docente en nuestra institución desde ... hasta ...">Servicios</button>
-          <button type="button" class="chip" style="padding:3px 9px;font-size:11.5px" data-preset="participó de la Reunión de Personal en nuestra institución el día ... de ... a ... hs">Reunión / acto</button>
-        </div>
-        <div>
-          <label for="texto_laboral">Detalle de la constancia</label>
-          <textarea id="texto_laboral" name="texto_laboral" rows="3" required>trabaja en la Institución sito en la calle Independencia 5886 de la localidad de Villa Ballester, partido de General San Martín</textarea>
-        </div>
-        <div class="form-grid-2">
-          <div><label for="destinatario_lab">Ante quién</label><input type="text" id="destinatario_lab" name="destinatario" value="quien corresponda"></div>
-          <div><label for="fecha_lab">Fecha</label><input type="date" id="fecha_lab" name="fecha" value="{{ hoy }}"></div>
-          <div><label for="formato_lab">Formato</label><select id="formato_lab" name="formato"><option value="docx">Solo Word</option><option value="pdf">Solo PDF</option><option value="ambos">Word y PDF</option></select></div>
-          <div><label for="firma_lab">Firma / sello</label><select id="firma_lab" name="firma"><option value="">Sin firma ni sello</option>{% for f in firmas %}<option>{{ f }}</option>{% endfor %}</select></div>
-        </div>
-        <div>
-          <label for="pie_firma_lab">Pie de firma</label>
-          <input type="text" id="pie_firma_lab" name="pie_firma" value="Dirección de Educación Secundaria">
-        </div>
-        <button class="btn btn-primary btn-sm w-full" type="submit">Emitir constancia</button>
-      </form>
+        <p class="text-xs text-muted" style="margin:0">Emití una constancia laboral, de días y horarios, servicios o reunión con los datos de este docente y vista previa en vivo.</p>
+        <a class="btn btn-primary btn-sm w-full" href="{{ url_for('constancias_docente', docente_id=id) }}">Emitir constancia a este docente</a>
+      </div>
 
       {% if horas_docente %}
       <div class="surface-card p-sm stack-sm">

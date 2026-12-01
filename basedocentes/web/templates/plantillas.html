@@ -5,11 +5,155 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Plantillas y firmas</h1>
-      <p class="page-sub">Elegí o personalizá los modelos de constancias que se usan en <strong>Jornadas</strong>, <strong>Constancias generales</strong> y la <strong>Ficha docente</strong>, y consultá las firmas cargadas.</p>
+      <p class="page-sub">Administrá los modelos base que se usan en <strong>Constancias</strong> (<em>De jornadas</em>, <em>De un docente</em> y <em>Generales / Familias</em>) y consultá las firmas cargadas.</p>
+    </div>
+    <a class="btn btn-sm" href="{{ url_for('constancias_inicio') }}">← Volver a emitir constancias</a>
+  </div>
+
+  <div class="banner banner-info row-bar" style="justify-content:space-between">
+    <div>
+      <strong>Solo configuración:</strong> acá se administran los modelos base y las firmas. Para emitir y entregar una constancia, entrá a <a href="{{ url_for('constancias_inicio') }}" style="font-weight:700">Constancias</a> en el menú.
     </div>
   </div>
 
-  <!-- Desplegables compactos arriba -->
+  <!-- BLOQUE 1: Modelos disponibles y cuál está activo por defecto -->
+  <div class="surface-card stack-md">
+    <div class="row-bar" style="justify-content:space-between">
+      <div>
+        <h2 class="sec-title">Modelos de constancias</h2>
+        <p class="sec-sub">Tocá <strong>Personalizar texto</strong> para modificar un modelo oficial o <strong>Editar</strong> en cualquiera que hayas creado. El que marques como predeterminado se elige solo al emitir.</p>
+      </div>
+      <a class="btn btn-primary btn-sm" id="btn-abrir-nuevo-modelo" href="{{ url_for('plantillas', nuevo='1') }}#editor-constancias">+ Nuevo modelo</a>
+    </div>
+
+    <div class="split-2" style="gap:10px">
+      <!-- Base oficial: Constancia de jornada -->
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_jornada else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_jornada else 'transparent' }}">
+        <div class="row-bar" style="justify-content:space-between;gap:8px">
+          <div style="font-weight:600;font-size:13.5px">Constancia de jornada (PNFP oficial)</div>
+          {% if not pred_jornada %}
+            <span class="badge badge-activo">En uso en De jornadas</span>
+          {% else %}
+            <span class="badge badge-neutro">Base original</span>
+          {% endif %}
+        </div>
+        <div class="text-xs text-muted">Modelo oficial de Provincia de Buenos Aires para la pestaña <strong>De jornadas (masivas)</strong>.</div>
+        <div class="row-bar" style="gap:6px">
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='jornada') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_jornada.docx') }}">Bajar (.docx)</a>
+          {% if pred_jornada %}
+          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="jornada">
+            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Base oficial: Constancia laboral -->
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_laboral else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_laboral else 'transparent' }}">
+        <div class="row-bar" style="justify-content:space-between;gap:8px">
+          <div style="font-weight:600;font-size:13.5px">Constancia laboral oficial (Hölters)</div>
+          {% if not pred_laboral %}
+            <span class="badge badge-activo">En uso en De un docente</span>
+          {% else %}
+            <span class="badge badge-neutro">Base original</span>
+          {% endif %}
+        </div>
+        <div class="text-xs text-muted">Membrete y pie institucionales con fecha en letras, para la pestaña <strong>De un docente (laboral)</strong>.</div>
+        <div class="row-bar" style="gap:6px">
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='laboral') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_laboral.docx') }}">Bajar (.docx)</a>
+          {% if pred_laboral %}
+          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="laboral">
+            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Base oficial: Constancia general -->
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_general else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_general else 'transparent' }}">
+        <div class="row-bar" style="justify-content:space-between;gap:8px">
+          <div style="font-weight:600;font-size:13.5px">Constancia general oficial (Hölters)</div>
+          {% if not pred_general %}
+            <span class="badge badge-activo">En uso en Constancias generales</span>
+          {% else %}
+            <span class="badge badge-neutro">Base original</span>
+          {% endif %}
+        </div>
+        <div class="text-xs text-muted">Para familias, padres, visitas o reuniones en la pestaña <strong>Generales / Familias</strong>.</div>
+        <div class="row-bar" style="gap:6px">
+          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='general') }}#editor-constancias">Personalizar texto</a>
+          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_general.docx') }}">Bajar (.docx)</a>
+          {% if pred_general %}
+          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="general">
+            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Modelos propios guardados -->
+      {% for f in filas %}
+      {% set es_ed = editando and editando['id'] == f['id'] %}
+      {% set en_j = 'jornada' in f['usos_pred'] %}
+      {% set en_l = 'laboral' in f['usos_pred'] %}
+      {% set en_g = 'general' in f['usos_pred'] %}
+      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--primary)' if es_ed else ('var(--success)' if (en_j or en_l or en_g) else 'var(--border)') }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--primary) 6%, var(--card))' if es_ed else ('color-mix(in srgb, var(--success) 5%, var(--card))' if (en_j or en_l or en_g) else 'transparent') }}">
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <div style="font-weight:600;font-size:13.5px">{{ f['nombre'] }}</div>
+          <div class="row-bar" style="gap:4px">
+            {% if en_j %}<span class="badge badge-activo">En uso en Jornadas</span>{% endif %}
+            {% if en_l %}<span class="badge badge-activo">En uso en De un docente</span>{% endif %}
+            {% if en_g %}<span class="badge badge-activo">En uso en Generales</span>{% endif %}
+            {% if not en_j and not en_l and not en_g %}<span class="badge badge-neutro">Disponible al emitir</span>{% endif %}
+          </div>
+        </div>
+        <div class="text-xs text-muted">{{ 'Modelo creado desde el editor' if f['editable'] else 'Archivo Word (.docx) subido' }}</div>
+        <div class="row-bar" style="gap:6px">
+          {% if f['editable'] %}
+          <a class="btn btn-sm" href="{{ url_for('plantillas', editar=f['id']) }}#editor-constancias">Editar</a>
+          {% endif %}
+          {% if not en_j %}
+          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="jornada">
+            <button class="btn btn-sm" type="submit">Usar en Jornadas</button>
+          </form>
+          {% endif %}
+          {% if not en_l %}
+          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="laboral">
+            <button class="btn btn-sm" type="submit">Usar en Docente</button>
+          </form>
+          {% endif %}
+          {% if not en_g %}
+          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="uso" value="general">
+            <button class="btn btn-sm" type="submit">Usar en Generales</button>
+          </form>
+          {% endif %}
+          <a class="btn btn-sm" href="{{ url_for('plantilla_bajar', id=f['id']) }}">Bajar</a>
+          <form method="post" action="{{ url_for('plantilla_eliminar', id=f['id']) }}" style="margin:0"
+                onsubmit="return confirm('¿Eliminar el modelo «{{ f['nombre'] | replace("'", "") }}»?');">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="btn btn-danger btn-sm" type="submit">Quitar</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- BLOQUE 2: Firmas y carga de Word -->
   <div class="split-2">
     <details class="collapsible-card">
       <summary>
@@ -70,151 +214,14 @@
     </details>
   </div>
 
-  <!-- BLOQUE 1: Modelos disponibles y cuál está activo por defecto -->
-  <div class="surface-card stack-md">
-    <div class="row-bar" style="justify-content:space-between">
-      <div>
-        <h2 class="sec-title">Modelos de constancias</h2>
-        <p class="sec-sub">Tocá <strong>Personalizar texto</strong> para modificar el modelo oficial o <strong>Editar</strong> en cualquiera que hayas creado. El que marques como predeterminado se elige solo al emitir.</p>
-      </div>
-      <a class="btn btn-sm" href="{{ url_for('plantillas') }}#editor-constancias">+ Crear modelo nuevo</a>
-    </div>
-
-    <div class="split-2" style="gap:10px">
-      <!-- Base oficial: Constancia de jornada -->
-      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_jornada else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_jornada else 'transparent' }}">
-        <div class="row-bar" style="justify-content:space-between;gap:8px">
-          <div style="font-weight:600;font-size:13.5px">Constancia de jornada (PNFP oficial)</div>
-          {% if not pred_jornada %}
-            <span class="badge badge-activo">En uso en Jornadas</span>
-          {% else %}
-            <span class="badge badge-neutro">Base original</span>
-          {% endif %}
-        </div>
-        <div class="text-xs text-muted">Modelo oficial de Provincia de Buenos Aires para jornadas institucionales.</div>
-        <div class="row-bar" style="gap:6px">
-          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='jornada') }}#editor-constancias">Personalizar texto</a>
-          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_jornada.docx') }}">Bajar (.docx)</a>
-          {% if pred_jornada %}
-          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="uso" value="jornada">
-            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
-          </form>
-          {% endif %}
-        </div>
-      </div>
-
-      <!-- Base oficial: Constancia laboral -->
-      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_laboral else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_laboral else 'transparent' }}">
-        <div class="row-bar" style="justify-content:space-between;gap:8px">
-          <div style="font-weight:600;font-size:13.5px">Constancia laboral oficial (Hölters)</div>
-          {% if not pred_laboral %}
-            <span class="badge badge-activo">En uso en Ficha docente</span>
-          {% else %}
-            <span class="badge badge-neutro">Base original</span>
-          {% endif %}
-        </div>
-        <div class="text-xs text-muted">Membrete y pie institucionales con fecha en letras, para emitir desde cada docente.</div>
-        <div class="row-bar" style="gap:6px">
-          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='laboral') }}#editor-constancias">Personalizar texto</a>
-          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_laboral.docx') }}">Bajar (.docx)</a>
-          {% if pred_laboral %}
-          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="uso" value="laboral">
-            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
-          </form>
-          {% endif %}
-        </div>
-      </div>
-
-      <!-- Base oficial: Constancia general -->
-      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--success)' if not pred_general else 'var(--border)' }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--success) 5%, var(--card))' if not pred_general else 'transparent' }}">
-        <div class="row-bar" style="justify-content:space-between;gap:8px">
-          <div style="font-weight:600;font-size:13.5px">Constancia general oficial (Hölters)</div>
-          {% if not pred_general %}
-            <span class="badge badge-activo">En uso en Constancias generales</span>
-          {% else %}
-            <span class="badge badge-neutro">Base original</span>
-          {% endif %}
-        </div>
-        <div class="text-xs text-muted">Para familias, padres, visitas o reuniones con membrete oficial y fecha en letras.</div>
-        <div class="row-bar" style="gap:6px">
-          <a class="btn btn-primary btn-sm" href="{{ url_for('plantillas', base='general') }}#editor-constancias">Personalizar texto</a>
-          <a class="btn btn-sm" href="{{ url_for('plantilla_base', nombre='constancia_general.docx') }}">Bajar (.docx)</a>
-          {% if pred_general %}
-          <form method="post" action="{{ url_for('plantilla_base_predeterminar') }}" style="margin:0">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="uso" value="general">
-            <button class="btn btn-sm" type="submit">Volver a usar esta</button>
-          </form>
-          {% endif %}
-        </div>
-      </div>
-
-      <!-- Modelos propios guardados -->
-      {% for f in filas %}
-      {% set es_ed = editando and editando['id'] == f['id'] %}
-      {% set en_j = 'jornada' in f['usos_pred'] %}
-      {% set en_l = 'laboral' in f['usos_pred'] %}
-      {% set en_g = 'general' in f['usos_pred'] %}
-      <div class="stack-sm" style="padding:12px 14px;border:1px solid {{ 'var(--primary)' if es_ed else ('var(--success)' if (en_j or en_l or en_g) else 'var(--border)') }};border-radius:10px;background:{{ 'color-mix(in srgb, var(--primary) 6%, var(--card))' if es_ed else ('color-mix(in srgb, var(--success) 5%, var(--card))' if (en_j or en_l or en_g) else 'transparent') }}">
-        <div class="row-bar" style="justify-content:space-between;gap:6px">
-          <div style="font-weight:600;font-size:13.5px">{{ f['nombre'] }}</div>
-          <div class="row-bar" style="gap:4px">
-            {% if en_j %}<span class="badge badge-activo">En uso en Jornadas</span>{% endif %}
-            {% if en_l %}<span class="badge badge-activo">En uso en Ficha</span>{% endif %}
-            {% if en_g %}<span class="badge badge-activo">En uso en Generales</span>{% endif %}
-            {% if not en_j and not en_l and not en_g %}<span class="badge badge-neutro">Disponible al emitir</span>{% endif %}
-          </div>
-        </div>
-        <div class="text-xs text-muted">{{ 'Modelo creado desde el editor' if f['editable'] else 'Archivo Word (.docx) subido' }}</div>
-        <div class="row-bar" style="gap:6px">
-          {% if f['editable'] %}
-          <a class="btn btn-sm" href="{{ url_for('plantillas', editar=f['id']) }}#editor-constancias">Editar</a>
-          {% endif %}
-          {% if not en_j %}
-          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="uso" value="jornada">
-            <button class="btn btn-sm" type="submit">Usar en Jornadas</button>
-          </form>
-          {% endif %}
-          {% if not en_l %}
-          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="uso" value="laboral">
-            <button class="btn btn-sm" type="submit">Usar en Ficha</button>
-          </form>
-          {% endif %}
-          {% if not en_g %}
-          <form method="post" action="{{ url_for('plantilla_predeterminar', id=f['id']) }}" style="margin:0">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="uso" value="general">
-            <button class="btn btn-sm" type="submit">Usar en Generales</button>
-          </form>
-          {% endif %}
-          <a class="btn btn-sm" href="{{ url_for('plantilla_bajar', id=f['id']) }}">Bajar</a>
-          <form method="post" action="{{ url_for('plantilla_eliminar', id=f['id']) }}" style="margin:0"
-                onsubmit="return confirm('¿Eliminar el modelo «{{ f['nombre'] | replace("'", "") }}»?');">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <button class="btn btn-danger btn-sm" type="submit">Quitar</button>
-          </form>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
-
-  <!-- BLOQUE 2: Editor de modelo + Vista previa en vivo -->
-  <div id="editor-constancias" class="split-2">
+  <!-- BLOQUE 3: Editor de modelo + Vista previa en vivo (plegado por defecto) -->
+  <div id="editor-constancias" class="split-2" {{ 'hidden' if not editor_abierto }}>
     <form method="post" action="{{ url_for('plantillas_editor_guardar') }}" class="surface-card stack-md" id="form-editor-tpl">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       {% if editando %}<input type="hidden" name="id" value="{{ editando['id'] }}">{% endif %}
 
-      <div class="row-bar" style="justify-content:space-between;align-items:flex-start">
-        <div>
+      <div class="row-bar" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+        <div style="flex:1;min-width:0">
           {% if modo_editor == 'editar' %}
             <span class="badge badge-jubilado" style="margin-bottom:4px">Editando modelo guardado</span>
             <h2 class="sec-title">Editando: {{ editando['nombre'] }}</h2>
@@ -223,21 +230,19 @@
             <h2 class="sec-title">Ajustar constancia traída de Word</h2>
           {% elif modo_editor == 'personalizar_jornada' %}
             <span class="badge badge-jubilado" style="margin-bottom:4px">Personalizando Constancia de jornada</span>
-            <h2 class="sec-title">Constancia para Jornadas y constancias</h2>
+            <h2 class="sec-title">Modelo para Constancias → De jornadas</h2>
           {% elif modo_editor == 'personalizar_laboral' %}
             <span class="badge badge-jubilado" style="margin-bottom:4px">Personalizando Constancia laboral</span>
-            <h2 class="sec-title">Constancia para la Ficha docente</h2>
+            <h2 class="sec-title">Modelo para Constancias → De un docente</h2>
           {% elif modo_editor == 'personalizar_general' %}
             <span class="badge badge-jubilado" style="margin-bottom:4px">Personalizando Constancia general</span>
-            <h2 class="sec-title">Constancia para Constancias generales</h2>
+            <h2 class="sec-title">Modelo para Constancias → Generales / Familias</h2>
           {% else %}
             <h2 class="sec-title">Crear nuevo modelo de constancia</h2>
           {% endif %}
-          <p class="sec-sub">Escribí el texto en español normal. Al guardar, queda disponible como archivo Word (.docx) real para emitir.</p>
+          <p class="sec-sub">Escribí el texto en español normal. Al guardar, queda disponible como archivo Word (.docx) base para usar al emitir.</p>
         </div>
-        {% if modo_editor != 'nuevo' %}
-        <a class="btn btn-sm" href="{{ url_for('plantillas') }}#editor-constancias">Cancelar</a>
-        {% endif %}
+        <a class="btn btn-sm" id="btn-cerrar-editor" href="{{ url_for('plantillas') }}">Cerrar editor</a>
       </div>
 
       <div class="form-grid-2">
@@ -248,10 +253,10 @@
         <div>
           <label for="ed-uso">¿Dónde se usa?</label>
           <select id="ed-uso" name="uso">
-            <option value="jornada" {{ 'selected' if uso_inicial == 'jornada' }}>Jornadas y constancias</option>
-            <option value="laboral" {{ 'selected' if uso_inicial == 'laboral' }}>Constancia laboral (Ficha docente)</option>
-            <option value="general" {{ 'selected' if uso_inicial == 'general' }}>Constancias generales (familias / visitas)</option>
-            <option value="ambos" {{ 'selected' if uso_inicial == 'ambos' }}>Jornadas y Ficha docente</option>
+            <option value="jornada" {{ 'selected' if uso_inicial == 'jornada' }}>De jornadas (masivas)</option>
+            <option value="laboral" {{ 'selected' if uso_inicial == 'laboral' }}>De un docente (laboral)</option>
+            <option value="general" {{ 'selected' if uso_inicial == 'general' }}>Generales / Familias</option>
+            <option value="ambos" {{ 'selected' if uso_inicial == 'ambos' }}>De jornadas y De un docente</option>
           </select>
         </div>
         <div>
@@ -325,17 +330,18 @@
 
       <div class="row-bar">
         <button class="btn btn-primary" type="submit">{{ 'Guardar cambios' if editando else 'Guardar modelo' }}</button>
-        {% if modo_editor != 'nuevo' %}
-        <a class="btn" href="{{ url_for('plantillas') }}#editor-constancias">Cancelar</a>
-        {% endif %}
+        <a class="btn" id="btn-cerrar-editor-pie" href="{{ url_for('plantillas') }}">Cerrar editor</a>
       </div>
     </form>
 
     <!-- VISTA PREVIA EN VIVO -->
     <div class="surface-card sticky-side stack-sm">
-      <div class="row-bar" style="justify-content:space-between;align-items:flex-start">
-        <div>
-          <h2 class="sec-title">Vista previa en vivo</h2>
+      <div class="banner banner-aviso text-xs" style="padding:9px 12px">
+        <strong>Vista previa de prueba</strong> — esta pantalla guarda el modelo base, no emite constancias finales.
+      </div>
+      <div class="row-bar" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+        <div style="flex:1;min-width:0">
+          <h2 class="sec-title">Vista previa del modelo</h2>
           <p class="sec-sub">Pasá el mouse o hacé clic en un campo para ver dónde aparece y cómo se completa.</p>
         </div>
         <label class="check-inline" style="font-size:12px">
@@ -558,10 +564,10 @@
 
   function actualizarEtiquetaPred() {
     var u = selUso.value;
-    if (u === 'laboral') lblPred.textContent = 'Usar este modelo por defecto en Constancia laboral (Ficha docente)';
-    else if (u === 'general') lblPred.textContent = 'Usar este modelo por defecto en Constancias generales';
-    else if (u === 'ambos') lblPred.textContent = 'Usar este modelo por defecto en Jornadas y en Ficha docente';
-    else lblPred.textContent = 'Usar este modelo por defecto en Jornadas y constancias';
+    if (u === 'laboral') lblPred.textContent = 'Usar este modelo por defecto en Constancias → De un docente';
+    else if (u === 'general') lblPred.textContent = 'Usar este modelo por defecto en Constancias → Generales / Familias';
+    else if (u === 'ambos') lblPred.textContent = 'Usar este modelo por defecto en De jornadas y De un docente';
+    else lblPred.textContent = 'Usar este modelo por defecto en Constancias → De jornadas';
   }
 
   function aplicarFocoVisual(clave, hacerScroll) {
@@ -734,6 +740,33 @@
     var ok0 = ESCUELAS.some(function (e) { return String(e.id) === String(DOCENTES[0].institucion_id); });
     if (ok0) selEsc.value = String(DOCENTES[0].institucion_id);
   }
+
+  // Abrir / cerrar editor plegado sin recargar cuando es modo nuevo
+  var wrapEditor = document.getElementById('editor-constancias');
+  var btnAbrirNuevo = document.getElementById('btn-abrir-nuevo-modelo');
+  var modoInicial = {{ modo_editor | tojson }};
+  if (btnAbrirNuevo && wrapEditor && modoInicial === 'nuevo') {
+    btnAbrirNuevo.addEventListener('click', function (e) {
+      e.preventDefault();
+      wrapEditor.hidden = false;
+      renderPreview();
+      wrapEditor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var inpNom = document.getElementById('ed-nombre');
+      if (inpNom) setTimeout(function () { inpNom.focus(); }, 200);
+    });
+  }
+  ['btn-cerrar-editor', 'btn-cerrar-editor-pie'].forEach(function (cid) {
+    var b = document.getElementById(cid);
+    if (b && wrapEditor && modoInicial === 'nuevo') {
+      b.addEventListener('click', function (e) {
+        if (!window.location.search) {
+          e.preventDefault();
+          wrapEditor.hidden = true;
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+    }
+  });
 
   actualizarEtiquetaPred();
   renderPreview();

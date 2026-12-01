@@ -91,9 +91,11 @@ def _jornada(titulo: str) -> str:
 def contexto(docente, institucion, evento, fecha: datetime.date,
              turno: str | None = None, texto_laboral: str = "",
              destinatario: str = "quien corresponda",
-             pie_firma: str = "Dirección de Educación Secundaria") -> dict:
+             pie_firma: str | None = "Dirección de Educación Secundaria",
+             localidad: str = "Villa Ballester") -> dict:
     """Valores para los marcadores. `evento` puede ser None (libro, listas, constancia laboral)."""
     trat = (docente["tratamiento"] or "").strip() if "tratamiento" in docente.keys() else ""
+    pie_limpio = "Dirección de Educación Secundaria" if pie_firma is None else pie_firma.strip()
     return {
         "nombre_completo": f"{docente['apellido']}, {docente['nombre']}".upper(),
         "apellido": docente["apellido"], "nombre": docente["nombre"],
@@ -111,8 +113,9 @@ def contexto(docente, institucion, evento, fecha: datetime.date,
         "jornada": _jornada(evento["titulo"]) if evento else "",
         "horas": str(evento["horas"]) if evento else "",
         "texto_laboral": texto_laboral,
+        "localidad": (localidad or "").strip() or "Villa Ballester",
         "destinatario": destinatario or "quien corresponda",
-        "pie_firma": pie_firma or "Dirección de Educación Secundaria",
+        "pie_firma": pie_limpio,
     }
 
 
