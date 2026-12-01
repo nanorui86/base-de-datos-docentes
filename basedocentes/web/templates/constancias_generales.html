@@ -36,7 +36,10 @@
 
       <div class="row-bar" style="justify-content:space-between">
         <h2 class="sec-title">Datos de la constancia</h2>
-        <button type="button" class="btn btn-sm" id="btn-limpiar-cg">Limpiar</button>
+        <div class="row-bar" style="gap:6px">
+          <button type="button" class="btn btn-sm" id="btn-deshacer-cg" disabled title="No hay cambios para deshacer">↶ Deshacer</button>
+          <button type="button" class="btn btn-sm" id="btn-limpiar-cg">Limpiar</button>
+        </div>
       </div>
 
       <!-- 1. Persona destinataria -->
@@ -297,12 +300,15 @@
   var fLoc = document.getElementById('cg-localidad');
   var fDest = document.getElementById('cg-destinatario');
   var fPlant = document.getElementById('cg-plantilla');
+  var fFormato = document.getElementById('cg-formato');
   var fFirma = document.getElementById('cg-firma');
   var fPie = document.getElementById('cg-pie-firma');
   var detFam = document.getElementById('det-familia');
   var badgeFam = document.getElementById('badge-familia');
   var avisoCustom = document.getElementById('aviso-modelo-custom');
   var avisoReus = document.getElementById('aviso-reutilizado');
+  var btnDeshacer = document.getElementById('btn-deshacer-cg');
+  var chipsMotivo = Array.prototype.slice.call(document.querySelectorAll('#chips-motivos [data-motivo]'));
   var prev = document.getElementById('cg-preview');
 
   var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -486,12 +492,169 @@
       html += '<div style="margin-top:24px;padding-top:8px"><img src="' + mod.footer_url + '" alt="Pie de página" style="max-height:48px"></div>';
     }
     prev.innerHTML = html;
+    sincronizarChips();
   }
 
+  // Historial de Deshacer para todo el formulario de Constancias generales
+  var MAX_HISTORIAL = 50;
+  var pilaDeshacer = [];
+  var campoEscribiendo = null;
+  var timerSnap = null;
+
+  function sincronizarChips() {
+    var val = fMotivo ? fMotivo.value.trim() : '';
+    chipsMotivo.forEach(function (b) {
+      b.classList.toggle('on', (b.getAttribute('data-motivo') || '').trim() === val);
+    });
+  }
+
+  function capturarEstado() {
+    return {
+      tratamiento: fTrat ? fTrat.value : '',
+      nombre: fNombre ? fNombre.value : '',
+      dni: fDni ? fDni.value : '',
+      vinculo: fVinc ? fVinc.value : '',
+      alumno: fAlum ? fAlum.value : '',
+      curso: fCurso ? fCurso.value : '',
+      motivo: fMotivo ? fMotivo.value : '',
+      fecha: fFecha ? fFecha.value : '',
+      localidad: fLoc ? fLoc.value : '',
+      destinatario: fDest ? fDest.value : '',
+      plantilla: fPlant ? fPlant.value : '',
+      formato: fFormato ? fFormato.value : '',
+      firma: fFirma ? fFirma.value : '',
+      pie: fPie ? fPie.value : '',
+      detFamOpen: detFam ? !!detFam.open : false,
+      avisoReusVisible: avisoReus ? !avisoReus.hidden : false
+    };
+  }
+
+  function claveEstado(est) {
+    return JSON.stringify([
+      est.tratamiento, est.nombre, est.dni, est.vinculo, est.alumno, est.curso,
+      est.motivo, est.fecha, est.localidad, est.destinatario, est.plantilla,
+      est.formato, est.firma, est.pie
+    ]);
+  }
+
+  var estadoPrevio = capturarEstado();
+  var clavePrevia = claveEstado(estadoPrevio);
+
+  function actualizarBtnDeshacer() {
+    if (!btnDeshacer) return;
+    var n = pilaDeshacer.length;
+    btnDeshacer.disabled = n === 0;
+    btnDeshacer.title = n === 0
+      ? 'No hay cambios para deshacer'
+      : 'Deshacer el último cambio en la constancia (' + n + (n === 1 ? ' paso)' : ' pasos)');
+  }
+
+  function apilarSiDistinto(snap) {
+    var clave = claveEstado(snap);
+    if (pilaDeshacer.length && claveEstado(pilaDeshacer[pilaDeshacer.length - 1]) === clave) {
+      return;
+    }
+    pilaDeshacer.push(snap);
+    if (pilaDeshacer.length > MAX_HISTORIAL) pilaDeshacer.shift();
+    actualizarBtnDeshacer();
+  }
+
+  function cancelarDebounce() {
+    if (timerSnap) {
+      clearTimeout(timerSnap);
+      timerSnap = null;
+    }
+    campoEscribiendo = null;
+  }
+
+  function registrarCambioTexto(el) {
+    var nuevo = capturarEstado();
+    var claveNueva = claveEstado(nuevo);
+    if (claveNueva === clavePrevia) return;
+    if (campoEscribiendo !== el) {
+      apilarSiDistinto(estadoPrevio);
+      campoEscribiendo = el;
+    }
+    if (timerSnap) clearTimeout(timerSnap);
+    timerSnap = setTimeout(function () {
+      campoEscribiendo = null;
+      timerSnap = null;
+    }, 650);
+    estadoPrevio = nuevo;
+    clavePrevia = claveNueva;
+  }
+
+  function registrarCambioInmediato() {
+    cancelarDebounce();
+    var nuevo = capturarEstado();
+    var claveNueva = claveEstado(nuevo);
+    if (claveNueva === clavePrevia) return;
+    apilarSiDistinto(estadoPrevio);
+    estadoPrevio = nuevo;
+    clavePrevia = claveNueva;
+  }
+
+  function ejecutarConHistorial(fn) {
+    cancelarDebounce();
+    var antes = capturarEstado();
+    var claveAntes = claveEstado(antes);
+    fn();
+    var despues = capturarEstado();
+    var claveDespues = claveEstado(despues);
+    if (claveDespues !== claveAntes) {
+      apilarSiDistinto(antes);
+      estadoPrevio = despues;
+      clavePrevia = claveDespues;
+    }
+  }
+
+  function restaurarEstado(snap) {
+    if (fTrat) fTrat.value = snap.tratamiento != null ? snap.tratamiento : '';
+    if (fNombre) fNombre.value = snap.nombre || '';
+    if (fDni) fDni.value = snap.dni || '';
+    if (fVinc) fVinc.value = snap.vinculo || '';
+    if (fAlum) fAlum.value = snap.alumno || '';
+    if (fCurso) fCurso.value = snap.curso || '';
+    if (fMotivo) fMotivo.value = snap.motivo || '';
+    if (fFecha) fFecha.value = snap.fecha || '';
+    if (fLoc) fLoc.value = snap.localidad || '';
+    if (fDest) fDest.value = snap.destinatario || '';
+    if (fPlant) fPlant.value = snap.plantilla || '';
+    if (fFormato) fFormato.value = snap.formato || '';
+    if (fFirma) fFirma.value = snap.firma || '';
+    if (fPie) fPie.value = snap.pie || '';
+    if (detFam) detFam.open = !!snap.detFamOpen;
+    if (avisoReus) avisoReus.hidden = !snap.avisoReusVisible;
+  }
+
+  function deshacer() {
+    if (!pilaDeshacer.length) return;
+    cancelarDebounce();
+    var claveActual = claveEstado(capturarEstado());
+    var snap = null;
+    while (pilaDeshacer.length) {
+      var cand = pilaDeshacer.pop();
+      if (claveEstado(cand) !== claveActual) {
+        snap = cand;
+        break;
+      }
+    }
+    actualizarBtnDeshacer();
+    if (!snap) return;
+    restaurarEstado(snap);
+    estadoPrevio = capturarEstado();
+    clavePrevia = claveEstado(estadoPrevio);
+    renderPreview();
+  }
+
+  if (btnDeshacer) btnDeshacer.addEventListener('click', deshacer);
+
   // Chips de motivos rápidos
-  document.querySelectorAll('#chips-motivos [data-motivo]').forEach(function (btn) {
+  chipsMotivo.forEach(function (btn) {
     btn.addEventListener('click', function () {
-      fMotivo.value = btn.getAttribute('data-motivo');
+      ejecutarConHistorial(function () {
+        fMotivo.value = btn.getAttribute('data-motivo');
+      });
       fMotivo.focus();
       renderPreview();
     });
@@ -501,20 +664,22 @@
   var btnLimpiar = document.getElementById('btn-limpiar-cg');
   if (btnLimpiar) {
     btnLimpiar.addEventListener('click', function () {
-      fTrat.value = 'Sra.';
-      fNombre.value = '';
-      fDni.value = '';
-      fVinc.value = '';
-      fAlum.value = '';
-      fCurso.value = '';
-      fMotivo.value = MOTIVO_DEFECTO;
-      fFecha.value = HOY;
-      fLoc.value = 'Villa Ballester';
-      fDest.value = 'quien corresponda';
-      fFirma.value = '';
-      fPie.value = '';
-      if (detFam) detFam.open = false;
-      if (avisoReus) avisoReus.hidden = true;
+      ejecutarConHistorial(function () {
+        fTrat.value = 'Sra.';
+        fNombre.value = '';
+        fDni.value = '';
+        fVinc.value = '';
+        fAlum.value = '';
+        fCurso.value = '';
+        fMotivo.value = MOTIVO_DEFECTO;
+        fFecha.value = HOY;
+        fLoc.value = 'Villa Ballester';
+        fDest.value = 'quien corresponda';
+        fFirma.value = '';
+        fPie.value = '';
+        if (detFam) detFam.open = false;
+        if (avisoReus) avisoReus.hidden = true;
+      });
       renderPreview();
       fNombre.focus();
     });
@@ -524,25 +689,27 @@
   document.querySelectorAll('.btn-reusar').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var d = btn.dataset;
-      var tratVal = d.tratamiento || '';
-      var existeOpt = Array.prototype.some.call(fTrat.options, function (o) { return o.value === tratVal; });
-      fTrat.value = existeOpt ? tratVal : '';
-      fNombre.value = d.nombre || '';
-      fDni.value = d.dni || '';
-      fVinc.value = d.vinculo || '';
-      fAlum.value = d.alumno || '';
-      fCurso.value = d.curso || '';
-      fLoc.value = d.localidad || 'Villa Ballester';
-      fDest.value = d.destinatario || 'quien corresponda';
-      if (d.firma && Array.prototype.some.call(fFirma.options, function (o) { return o.value === d.firma; })) {
-        fFirma.value = d.firma;
-      } else {
-        fFirma.value = '';
-      }
-      fPie.value = d.pieFirma || '';
-      fFecha.value = HOY;
-      if (detFam) detFam.open = !!(fVinc.value || fAlum.value || fCurso.value);
-      if (avisoReus) avisoReus.hidden = false;
+      ejecutarConHistorial(function () {
+        var tratVal = d.tratamiento || '';
+        var existeOpt = Array.prototype.some.call(fTrat.options, function (o) { return o.value === tratVal; });
+        fTrat.value = existeOpt ? tratVal : '';
+        fNombre.value = d.nombre || '';
+        fDni.value = d.dni || '';
+        fVinc.value = d.vinculo || '';
+        fAlum.value = d.alumno || '';
+        fCurso.value = d.curso || '';
+        fLoc.value = d.localidad || 'Villa Ballester';
+        fDest.value = d.destinatario || 'quien corresponda';
+        if (d.firma && Array.prototype.some.call(fFirma.options, function (o) { return o.value === d.firma; })) {
+          fFirma.value = d.firma;
+        } else {
+          fFirma.value = '';
+        }
+        fPie.value = d.pieFirma || '';
+        fFecha.value = HOY;
+        if (detFam) detFam.open = !!(fVinc.value || fAlum.value || fCurso.value);
+        if (avisoReus) avisoReus.hidden = false;
+      });
       renderPreview();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       setTimeout(function () { fMotivo.focus(); }, 250);
@@ -570,12 +737,34 @@
     });
   }
 
-  [fTrat, fNombre, fDni, fVinc, fAlum, fCurso, fMotivo, fFecha, fLoc, fDest, fPlant, fFirma, fPie].forEach(function (el) {
+  [fNombre, fDni, fVinc, fAlum, fCurso, fMotivo, fLoc, fDest, fPie].forEach(function (el) {
     if (!el) return;
-    el.addEventListener('input', renderPreview);
-    el.addEventListener('change', renderPreview);
+    el.addEventListener('input', function () {
+      registrarCambioTexto(el);
+      renderPreview();
+    });
+    el.addEventListener('change', function () {
+      registrarCambioInmediato();
+      renderPreview();
+    });
+    el.addEventListener('blur', function () {
+      if (campoEscribiendo === el) cancelarDebounce();
+    });
   });
 
+  [fTrat, fFecha, fPlant, fFormato, fFirma].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('input', function () {
+      registrarCambioInmediato();
+      renderPreview();
+    });
+    el.addEventListener('change', function () {
+      registrarCambioInmediato();
+      renderPreview();
+    });
+  });
+
+  actualizarBtnDeshacer();
   renderPreview();
 })();
 </script>

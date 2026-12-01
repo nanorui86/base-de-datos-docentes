@@ -247,3 +247,35 @@ def test_plantillas_solo_configuracion_y_editor_plegado(entorno):
         assert not re.search(r'<div id="editor-constancias" class="split-2"\s+hidden>', html_abierto), ruta
         assert "Vista previa de prueba" in html_abierto
         assert "Cerrar editor" in html_abierto
+
+
+def test_boton_deshacer_en_constancias_docente_y_plantillas(entorno):
+    app, _, ids = entorno
+    cli = app.test_client()
+
+    html_cd = cli.get(f"/constancias/docente?docente_id={ids['d1']}").get_data(as_text=True)
+    # Botón Deshacer presente, deshabilitado al inicio y coherente con Plantillas
+    assert re.search(
+        r'<button[^>]+type="button"[^>]+id="btn-deshacer-cd"[^>]+disabled[^>]*>↶ Deshacer</button>',
+        html_cd,
+    )
+    # Historial conectado a todos los campos, motivos rápidos y vista previa A4
+    for fragmento in (
+        "var btnDeshacer = document.getElementById('btn-deshacer-cd');",
+        "var fFormato = document.getElementById('cd-formato');",
+        "function capturarEstado()",
+        "function restaurarEstado(snap)",
+        "function deshacer()",
+        "ejecutarConHistorial(",
+        "poblarOpcionesDocentes(",
+        "btnDeshacer.addEventListener('click', deshacer)",
+    ):
+        assert fragmento in html_cd, f"Falta integración de Deshacer: {fragmento}"
+
+    # Sin regresiones en el editor de plantillas
+    html_pl = cli.get("/plantillas?base=laboral").get_data(as_text=True)
+    assert re.search(
+        r'<button[^>]+type="button"[^>]+id="btn-deshacer-cuerpo"[^>]+disabled[^>]*>↶ Deshacer</button>',
+        html_pl,
+    )
+    assert "btnDeshacer.addEventListener('click', deshacerTexto)" in html_pl

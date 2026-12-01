@@ -32,7 +32,10 @@
 
       <div class="row-bar" style="justify-content:space-between">
         <h2 class="sec-title">Constancia individual / laboral</h2>
-        <a class="text-xs" id="cd-link-ficha" href="#" hidden>Ver ficha docente →</a>
+        <div class="row-bar" style="gap:8px">
+          <button type="button" class="btn btn-sm" id="btn-deshacer-cd" disabled title="No hay cambios para deshacer">↶ Deshacer</button>
+          <a class="text-xs" id="cd-link-ficha" href="#" hidden>Ver ficha docente →</a>
+        </div>
       </div>
 
       <!-- 1. Selección y búsqueda rápida de docente -->
@@ -182,9 +185,12 @@
   var fLoc = document.getElementById('cd-localidad');
   var fDest = document.getElementById('cd-destinatario');
   var fPlant = document.getElementById('cd-plantilla');
+  var fFormato = document.getElementById('cd-formato');
   var fFirma = document.getElementById('cd-firma');
   var fPie = document.getElementById('cd-pie-firma');
   var fInst = document.getElementById('cd-institucion');
+  var btnDeshacer = document.getElementById('btn-deshacer-cd');
+  var chipsMotivo = Array.prototype.slice.call(document.querySelectorAll('#cd-chips-motivos [data-preset]'));
   var avisoCustom = document.getElementById('aviso-modelo-custom-doc');
   var prev = document.getElementById('cd-preview');
 
@@ -377,61 +383,251 @@
     };
   });
 
+  function poblarOpcionesDocentes(filtroTexto, valorDeseado, autoElegirUnico) {
+    var q = norm(filtroTexto).trim();
+    var partes = q ? q.split(/\s+/) : [];
+    var filtradas = opcionesBase.filter(function (o) {
+      return !partes.length || partes.every(function (p) { return o.busq.indexOf(p) >= 0; });
+    });
+    selDoc.innerHTML = '';
+    var opt0 = document.createElement('option');
+    opt0.value = '';
+    opt0.textContent = filtradas.length ? '— Elegí un docente —' : 'No hay docentes que coincidan';
+    selDoc.appendChild(opt0);
+    filtradas.forEach(function (o) {
+      var opt = document.createElement('option');
+      opt.value = o.id;
+      opt.textContent = o.texto;
+      selDoc.appendChild(opt);
+    });
+    if (valorDeseado && filtradas.some(function (o) { return o.id === valorDeseado; })) {
+      selDoc.value = valorDeseado;
+    } else if (autoElegirUnico && partes.length && filtradas.length === 1) {
+      selDoc.value = filtradas[0].id;
+    } else {
+      selDoc.value = '';
+    }
+  }
+
+  // Historial de Deshacer para todo el formulario de la constancia
+  var MAX_HISTORIAL = 50;
+  var pilaDeshacer = [];
+  var campoEscribiendo = null;
+  var timerSnap = null;
+  var chipActivo = '';
+
+  function sincronizarChips() {
+    chipsMotivo.forEach(function (b) {
+      b.classList.toggle('on', !!chipActivo && b.getAttribute('data-preset') === chipActivo);
+    });
+  }
+
+  function capturarEstado() {
+    return {
+      buscar: inpBuscar ? inpBuscar.value : '',
+      docente: selDoc ? selDoc.value : '',
+      texto: fTexto ? fTexto.value : '',
+      fecha: fFecha ? fFecha.value : '',
+      localidad: fLoc ? fLoc.value : '',
+      destinatario: fDest ? fDest.value : '',
+      plantilla: fPlant ? fPlant.value : '',
+      formato: fFormato ? fFormato.value : '',
+      firma: fFirma ? fFirma.value : '',
+      pie: fPie ? fPie.value : '',
+      institucion: fInst ? fInst.value : '',
+      chipActivo: chipActivo
+    };
+  }
+
+  function claveEstado(est) {
+    return JSON.stringify([
+      est.buscar, est.docente, est.texto, est.fecha, est.localidad,
+      est.destinatario, est.plantilla, est.formato, est.firma, est.pie,
+      est.institucion
+    ]);
+  }
+
+  var estadoPrevio = capturarEstado();
+  var clavePrevia = claveEstado(estadoPrevio);
+
+  function actualizarBtnDeshacer() {
+    if (!btnDeshacer) return;
+    var n = pilaDeshacer.length;
+    btnDeshacer.disabled = n === 0;
+    btnDeshacer.title = n === 0
+      ? 'No hay cambios para deshacer'
+      : 'Deshacer el último cambio en la constancia (' + n + (n === 1 ? ' paso)' : ' pasos)');
+  }
+
+  function apilarSiDistinto(snap) {
+    var clave = claveEstado(snap);
+    if (pilaDeshacer.length && claveEstado(pilaDeshacer[pilaDeshacer.length - 1]) === clave) {
+      return;
+    }
+    pilaDeshacer.push(snap);
+    if (pilaDeshacer.length > MAX_HISTORIAL) pilaDeshacer.shift();
+    actualizarBtnDeshacer();
+  }
+
+  function cancelarDebounce() {
+    if (timerSnap) {
+      clearTimeout(timerSnap);
+      timerSnap = null;
+    }
+    campoEscribiendo = null;
+  }
+
+  function registrarCambioTexto(el) {
+    var nuevo = capturarEstado();
+    var claveNueva = claveEstado(nuevo);
+    if (claveNueva === clavePrevia) return;
+    if (campoEscribiendo !== el) {
+      apilarSiDistinto(estadoPrevio);
+      campoEscribiendo = el;
+    }
+    if (timerSnap) clearTimeout(timerSnap);
+    timerSnap = setTimeout(function () {
+      campoEscribiendo = null;
+      timerSnap = null;
+    }, 650);
+    estadoPrevio = nuevo;
+    clavePrevia = claveNueva;
+  }
+
+  function registrarCambioInmediato() {
+    cancelarDebounce();
+    var nuevo = capturarEstado();
+    var claveNueva = claveEstado(nuevo);
+    if (claveNueva === clavePrevia) return;
+    apilarSiDistinto(estadoPrevio);
+    estadoPrevio = nuevo;
+    clavePrevia = claveNueva;
+  }
+
+  function ejecutarConHistorial(fn) {
+    cancelarDebounce();
+    var antes = capturarEstado();
+    var claveAntes = claveEstado(antes);
+    fn();
+    var despues = capturarEstado();
+    var claveDespues = claveEstado(despues);
+    if (claveDespues !== claveAntes) {
+      apilarSiDistinto(antes);
+      estadoPrevio = despues;
+      clavePrevia = claveDespues;
+    }
+  }
+
+  function restaurarEstado(snap) {
+    if (inpBuscar) inpBuscar.value = snap.buscar || '';
+    poblarOpcionesDocentes(snap.buscar || '', snap.docente || '', false);
+    if (fTexto) fTexto.value = snap.texto || '';
+    if (fFecha) fFecha.value = snap.fecha || '';
+    if (fLoc) fLoc.value = snap.localidad || '';
+    if (fDest) fDest.value = snap.destinatario || '';
+    if (fPlant) fPlant.value = snap.plantilla || '';
+    if (fFormato) fFormato.value = snap.formato || '';
+    if (fFirma) fFirma.value = snap.firma || '';
+    if (fPie) fPie.value = snap.pie || '';
+    if (fInst) fInst.value = snap.institucion || '';
+    chipActivo = snap.chipActivo || '';
+    sincronizarChips();
+  }
+
+  function deshacer() {
+    if (!pilaDeshacer.length) return;
+    cancelarDebounce();
+    var claveActual = claveEstado(capturarEstado());
+    var snap = null;
+    while (pilaDeshacer.length) {
+      var cand = pilaDeshacer.pop();
+      if (claveEstado(cand) !== claveActual) {
+        snap = cand;
+        break;
+      }
+    }
+    actualizarBtnDeshacer();
+    if (!snap) return;
+    restaurarEstado(snap);
+    estadoPrevio = capturarEstado();
+    clavePrevia = claveEstado(estadoPrevio);
+    renderPreview();
+  }
+
+  if (btnDeshacer) btnDeshacer.addEventListener('click', deshacer);
+
   if (inpBuscar) {
     inpBuscar.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     inpBuscar.addEventListener('input', function () {
-      var q = norm(inpBuscar.value).trim();
-      var partes = q ? q.split(/\s+/) : [];
-      var actual = selDoc.value;
-      var filtradas = opcionesBase.filter(function (o) {
-        return !partes.length || partes.every(function (p) { return o.busq.indexOf(p) >= 0; });
-      });
-      selDoc.innerHTML = '';
-      var opt0 = document.createElement('option');
-      opt0.value = '';
-      opt0.textContent = filtradas.length ? '— Elegí un docente —' : 'No hay docentes que coincidan';
-      selDoc.appendChild(opt0);
-      filtradas.forEach(function (o) {
-        var opt = document.createElement('option');
-        opt.value = o.id;
-        opt.textContent = o.texto;
-        selDoc.appendChild(opt);
-      });
-      if (actual && filtradas.some(function (o) { return o.id === actual; })) {
-        selDoc.value = actual;
-      } else if (partes.length && filtradas.length === 1) {
-        selDoc.value = filtradas[0].id;
-      }
+      poblarOpcionesDocentes(inpBuscar.value, selDoc.value, true);
+      registrarCambioTexto(inpBuscar);
       renderPreview();
+    });
+    inpBuscar.addEventListener('blur', function () {
+      if (campoEscribiendo === inpBuscar) cancelarDebounce();
     });
   }
 
   // Botones rápidos de motivo
-  document.querySelectorAll('#cd-chips-motivos [data-preset]').forEach(function (btn) {
+  chipsMotivo.forEach(function (btn) {
     btn.addEventListener('click', function () {
       var tipo = btn.getAttribute('data-preset');
-      var doc = docActual();
-      var ing = (doc && doc.fecha_ingreso_fmt) ? doc.fecha_ingreso_fmt : '...';
-      if (tipo === 'trabajo') {
-        fTexto.value = 'trabaja en nuestra institución desde el ' + ing + ' y continúa';
-      } else if (tipo === 'horarios') {
-        fTexto.value = 'trabaja en este establecimiento concurriendo los días ... en el horario de ... a ... hs';
-      } else if (tipo === 'servicios') {
-        fTexto.value = 'se desempeñó como docente en nuestra institución desde ' + ing + ' hasta ...';
-      } else if (tipo === 'reunion') {
-        fTexto.value = 'participó de la Reunión de Personal en nuestra institución el día ... de ... a ... hs';
-      }
+      ejecutarConHistorial(function () {
+        var doc = docActual();
+        var ing = (doc && doc.fecha_ingreso_fmt) ? doc.fecha_ingreso_fmt : '...';
+        if (tipo === 'trabajo') {
+          fTexto.value = 'trabaja en nuestra institución desde el ' + ing + ' y continúa';
+        } else if (tipo === 'horarios') {
+          fTexto.value = 'trabaja en este establecimiento concurriendo los días ... en el horario de ... a ... hs';
+        } else if (tipo === 'servicios') {
+          fTexto.value = 'se desempeñó como docente en nuestra institución desde ' + ing + ' hasta ...';
+        } else if (tipo === 'reunion') {
+          fTexto.value = 'participó de la Reunión de Personal en nuestra institución el día ... de ... a ... hs';
+        }
+        chipActivo = tipo;
+        sincronizarChips();
+      });
       fTexto.focus();
       renderPreview();
     });
   });
 
-  [selDoc, fTexto, fFecha, fLoc, fDest, fPlant, fFirma, fPie, fInst].forEach(function (el) {
+  [fTexto, fLoc, fDest, fPie].forEach(function (el) {
     if (!el) return;
-    el.addEventListener('input', renderPreview);
-    el.addEventListener('change', renderPreview);
+    el.addEventListener('input', function () {
+      if (el === fTexto) {
+        chipActivo = '';
+        sincronizarChips();
+      }
+      registrarCambioTexto(el);
+      renderPreview();
+    });
+    el.addEventListener('change', function () {
+      if (el === fTexto) {
+        chipActivo = '';
+        sincronizarChips();
+      }
+      registrarCambioInmediato();
+      renderPreview();
+    });
+    el.addEventListener('blur', function () {
+      if (campoEscribiendo === el) cancelarDebounce();
+    });
   });
 
+  [selDoc, fFecha, fPlant, fFormato, fFirma, fInst].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('input', function () {
+      registrarCambioInmediato();
+      renderPreview();
+    });
+    el.addEventListener('change', function () {
+      registrarCambioInmediato();
+      renderPreview();
+    });
+  });
+
+  actualizarBtnDeshacer();
   renderPreview();
 })();
 </script>

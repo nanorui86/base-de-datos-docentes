@@ -121,5 +121,15 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
   - En *Constancias → De jornadas* (`/evento/<id>`) se agregó una miniatura compacta del membrete del modelo seleccionado con enlace directo para cambiarlo.
 - **Pruebas y compilación:** nueva suite `tests/test_membretes.py` (con datos ficticios e imágenes PNG sintéticas), verificación visual en Edge headless, suite completa `pytest` sin fallos y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
 
+## 2026-12-01 — Botón «Deshacer» en emisión de Constancias (De un docente y Generales / Familias)
+- **Botón `↶ Deshacer` integrado en los dos formularios de emisión con vista previa A4:**
+  - **Constancias → De un docente (laboral)** (`basedocentes/web/templates/constancias_docente.html`, `#btn-deshacer-cd`): deshace paso a paso ediciones en el texto/detalle laboral, clics en botones de *motivos rápidos* (recuperando el texto anterior y el estado activo de los chips), filtro/selección de docente, fecha, localidad, ante quién, modelo, formato, firma/sello, pie de firma y escuela.
+  - **Constancias → Generales / Familias** (`basedocentes/web/templates/constancias_generales.html`, `#btn-deshacer-cg`, junto a *Limpiar*): deshace paso a paso ediciones en el motivo, clics en *motivos rápidos*, tratamiento, nombre y apellido, DNI, referencia a alumno/a (vínculo, alumno, curso y estado del desplegable), fecha, localidad, ante quién, modelo, formato, firma/sello, pie de firma, así como las acciones **«Reutilizar datos»** y **«Limpiar»**.
+- **Comportamiento y estética coherente con Plantillas:**
+  - Misma estética `.btn .btn-sm` (`↶ Deshacer`) compatible con los temas *Cálido*, *Sistema* y *Oscuro*; permanece deshabilitado cuando no hay cambios para deshacer y muestra la cantidad de pasos disponibles en el tooltip.
+  - Pila de historial limpia (hasta 50 pasos) con agrupamiento suave al escribir (*debounce* de 650 ms) y guardado inmediato antes de botones rápidos, desplegables, *Limpiar* y *Reutilizar datos*, actualizando en el acto la **vista previa A4 en vivo** y los estados visuales.
+  - Sin cambios en `docentes.db` y sin regresiones en el botón `↶ Deshacer` de `plantillas.html`.
+- **Pruebas y compilación:** pruebas automatizadas en `tests/test_centro_constancias.py` y `tests/test_constancias_generales.py`, verificación funcional completa en navegador headless Edge (0 errores JS), suite completa `pytest` sin fallos y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
+
 ## Directiva operativa para agentes (Gugel / Orca / Antigravity)
 - Ver [`AGENTS.md`](AGENTS.md): **siempre** correr las pruebas con `.venv\Scripts\python -m pytest` y **recompilar `dist\BaseDocentes.exe`** con `.venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec` tras cada cambio de código, HTML o CSS, para que el usuario pueda probar inmediatamente el ejecutable actualizado.

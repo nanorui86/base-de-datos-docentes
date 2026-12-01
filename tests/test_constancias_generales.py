@@ -369,3 +369,26 @@ def test_integracion_plantillas_general_sin_afectar_jornada_ni_laboral(app_y_rut
     )
     assert r_reset.status_code == 200
     assert "En uso en Constancias generales" in r_reset.get_data(as_text=True)
+
+
+def test_boton_deshacer_en_constancias_generales(app_y_rutas):
+    app, _, _ = app_y_rutas
+    cliente = app.test_client()
+
+    html = cliente.get("/constancias-generales").get_data(as_text=True)
+    assert re.search(
+        r'<button[^>]+type="button"[^>]+id="btn-deshacer-cg"[^>]+disabled[^>]*>↶ Deshacer</button>',
+        html,
+    )
+    for fragmento in (
+        "var btnDeshacer = document.getElementById('btn-deshacer-cg');",
+        "var fFormato = document.getElementById('cg-formato');",
+        "function capturarEstado()",
+        "function restaurarEstado(snap)",
+        "function deshacer()",
+        "ejecutarConHistorial(",
+        "detFamOpen",
+        "avisoReusVisible",
+        "btnDeshacer.addEventListener('click', deshacer)",
+    ):
+        assert fragmento in html, f"Falta integración de Deshacer en Generales: {fragmento}"
