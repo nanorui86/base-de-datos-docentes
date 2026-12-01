@@ -310,6 +310,7 @@
   <div id="editor-constancias" class="split-2" {{ 'hidden' if not editor_abierto }}>
     <form method="post" action="{{ url_for('plantillas_editor_guardar') }}" class="surface-card stack-md" id="form-editor-tpl">
       <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="formato_enviado" value="1">
       {% if editando %}<input type="hidden" name="id" value="{{ editando['id'] }}">{% endif %}
 
       <div class="row-bar" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
@@ -386,9 +387,103 @@
         <input type="text" id="ed-m3" name="membrete_l3" value="{{ modelo['membrete_l3'] }}" placeholder="Línea 3 (opcional)">
       </div>
 
+      <!-- Formato del texto y posición en la hoja -->
+      <div class="fmt-box stack-sm" id="panel-formato-modelo">
+        <div class="row-bar" style="justify-content:space-between;gap:8px">
+          <div style="font-weight:600;font-size:12.5px;color:var(--foreground)">Formato del texto y posición en la hoja</div>
+          <div class="row-bar" style="gap:6px">
+            <span class="text-11 text-muted">Título:</span>
+            <label class="fmt-toggle-pill" title="Título en negrita">
+              <input type="checkbox" id="ed-tit-b" name="titulo_negrita" value="1" {{ 'checked' if modelo.get('titulo_negrita', true) }}>
+              <strong>N</strong>
+            </label>
+            <label class="fmt-toggle-pill" title="Título en cursiva">
+              <input type="checkbox" id="ed-tit-i" name="titulo_cursiva" value="1" {{ 'checked' if modelo.get('titulo_cursiva', false) }}>
+              <em>K</em>
+            </label>
+            <label class="fmt-toggle-pill" title="Título subrayado">
+              <input type="checkbox" id="ed-tit-u" name="titulo_subrayado" value="1" {{ 'checked' if modelo.get('titulo_subrayado', true) }}>
+              <u>S</u>
+            </label>
+          </div>
+        </div>
+        <div class="form-grid-3" style="gap:10px">
+          <div>
+            <label for="ed-fuente">Tipografía</label>
+            {% set f_sel = modelo.get('fuente', 'Calibri') %}
+            <select id="ed-fuente" name="fuente">
+              {% for clave, etq in formato_opciones.fuentes %}
+              <option value="{{ clave }}" {{ 'selected' if f_sel == clave }}>{{ etq }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="ed-tam-cuerpo">Tamaño del cuerpo</label>
+            {% set tc_sel = modelo.get('tamano_cuerpo', 12) | int %}
+            <select id="ed-tam-cuerpo" name="tamano_cuerpo">
+              {% for tam in formato_opciones.tamanos_cuerpo %}
+              <option value="{{ tam }}" {{ 'selected' if tc_sel == tam }}>{{ tam }} pt</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="ed-tam-titulo">Tamaño del título</label>
+            {% set tt_sel = modelo.get('tamano_titulo', 16) | int %}
+            <select id="ed-tam-titulo" name="tamano_titulo">
+              {% for tam in formato_opciones.tamanos_titulo %}
+              <option value="{{ tam }}" {{ 'selected' if tt_sel == tam }}>{{ tam }} pt</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="ed-interlineado">Interlineado</label>
+            {% set il_sel = (modelo.get('interlineado', 1.35) | float) %}
+            <select id="ed-interlineado" name="interlineado">
+              {% for val, etq in formato_opciones.interlineados %}
+              <option value="{{ val }}" {{ 'selected' if (val | float) == il_sel }}>{{ etq }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="ed-alineacion">Alineación del texto</label>
+            {% set al_sel = modelo.get('alineacion', 'justificado') %}
+            <select id="ed-alineacion" name="alineacion">
+              {% for clave, etq in formato_opciones.alineaciones %}
+              <option value="{{ clave }}" {{ 'selected' if al_sel == clave }}>{{ etq }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="ed-esp-firma">Espacio antes de la firma</label>
+            {% set ef_sel = modelo.get('espacio_firma', 'normal') %}
+            <select id="ed-esp-firma" name="espacio_firma">
+              {% for clave, etq, _, _ in formato_opciones.espacios_firma %}
+              <option value="{{ clave }}" {{ 'selected' if ef_sel == clave }}>{{ etq }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="span-all">
+            <label for="ed-pos-vertical">Bajar texto debajo del membrete</label>
+            {% set pv_sel = modelo.get('posicion_vertical', 'normal') %}
+            <select id="ed-pos-vertical" name="posicion_vertical">
+              {% for clave, etq, _, _ in formato_opciones.posiciones %}
+              <option value="{{ clave }}" {{ 'selected' if pv_sel == clave }}>{{ etq }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+
       <div class="stack-sm">
         <div class="row-bar" style="justify-content:space-between">
-          <label for="ed-cuerpo" style="margin:0">Texto de la constancia *</label>
+          <div class="row-bar" style="gap:8px">
+            <label for="ed-cuerpo" style="margin:0">Texto de la constancia *</label>
+            <div class="fmt-toolbar" id="toolbar-cuerpo" role="toolbar" aria-label="Formato del texto seleccionado">
+              <button type="button" class="fmt-btn" data-wrap="**" title="Negrita en el texto seleccionado (**texto**)"><strong>N</strong></button>
+              <button type="button" class="fmt-btn" data-wrap="*" title="Cursiva en el texto seleccionado (*texto*)"><em>K</em></button>
+              <button type="button" class="fmt-btn" data-wrap="__" title="Subrayado en el texto seleccionado (__texto__)"><u>S</u></button>
+            </div>
+          </div>
           <div class="row-bar" style="gap:10px">
             <button type="button" class="btn btn-sm" id="btn-deshacer-cuerpo" disabled title="Deshacer el último cambio o etiqueta insertada">↶ Deshacer</button>
             <button type="button" id="btn-texto-sugerido" style="background:none;border:none;padding:0;font:inherit;font-size:11.5px;color:var(--primary);cursor:pointer;text-decoration:underline">Cargar texto sugerido</button>
@@ -420,7 +515,7 @@
           </div>
         </div>
         <textarea id="ed-cuerpo" name="cuerpo" rows="7" required style="line-height:1.55">{{ modelo['cuerpo'] }}</textarea>
-        <div class="text-11 text-muted">Dejá un renglón vacío para separar párrafos.</div>
+        <div class="text-11 text-muted">Dejá un renglón vacío para separar párrafos. Seleccioná una frase o dato automático y tocá <strong>N</strong>, <em>K</em> o <u>S</u> para darle formato.</div>
       </div>
 
       <div>
@@ -509,6 +604,17 @@
   var inpM3 = document.getElementById('ed-m3');
   var txtCuerpo = document.getElementById('ed-cuerpo');
   var inpPie = document.getElementById('ed-pie');
+  var selFuente = document.getElementById('ed-fuente');
+  var selTamCuerpo = document.getElementById('ed-tam-cuerpo');
+  var selTamTitulo = document.getElementById('ed-tam-titulo');
+  var selInterlineado = document.getElementById('ed-interlineado');
+  var selAlineacion = document.getElementById('ed-alineacion');
+  var selPosVertical = document.getElementById('ed-pos-vertical');
+  var selEspFirma = document.getElementById('ed-esp-firma');
+  var chkTitB = document.getElementById('ed-tit-b');
+  var chkTitI = document.getElementById('ed-tit-i');
+  var chkTitU = document.getElementById('ed-tit-u');
+  var btnsFormato = Array.prototype.slice.call(document.querySelectorAll('#toolbar-cuerpo [data-wrap]'));
   var prev = document.getElementById('live-preview');
   var chkRes = document.getElementById('chk-resaltar-vars');
   var leyRes = document.getElementById('leyenda-resaltado');
@@ -654,8 +760,30 @@
     });
   }
 
-  function sustituir(texto, demo) {
-    return esc(texto).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+  function fuenteCss(nombre) {
+    if (nombre === 'Calibri') return 'Calibri, "Segoe UI", Arial, sans-serif';
+    if (nombre === 'Arial') return 'Arial, Helvetica, sans-serif';
+    if (nombre === 'Georgia') return 'Georgia, "Times New Roman", serif';
+    return '"Times New Roman", Times, Georgia, serif';
+  }
+
+  function aplicarInlineHtml(htmlEscapado) {
+    // Protege los {{ marcadores }} antes de aplicar **negrita**, __subrayado__ y *cursiva*
+    var vars = [];
+    var s = htmlEscapado.replace(/\{\{\s*[a-zA-Z0-9_]+\s*\}\}/g, function (m) {
+      var idx = vars.length;
+      vars.push(m);
+      return '\u0000V' + idx + '\u0000';
+    });
+    s = s.replace(/\*\*([^*\n][^\n]*?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/__([^_\n][^\n]*?)__/g, '<u>$1</u>');
+    s = s.replace(/(^|[^*])\*([^*\n][^\n]*?)\*(?!\*)/g, '$1<em>$2</em>');
+    return s.replace(/\u0000V(\d+)\u0000/g, function (_, idx) { return vars[parseInt(idx, 10)] || ''; });
+  }
+
+  function sustituir(texto, demo, conFormatoInline) {
+    var base = conFormatoInline ? aplicarInlineHtml(esc(texto)) : esc(texto);
+    return base.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
       if (!Object.prototype.hasOwnProperty.call(demo, k)) return m;
       var val = String(demo[k] || '').trim();
       var etq = ETIQUETAS[k] || k;
@@ -717,13 +845,32 @@
     prev.classList.toggle('con-resaltado', chkRes.checked);
     leyRes.hidden = !chkRes.checked;
 
+    var fuente = selFuente ? selFuente.value : 'Calibri';
+    var tamCuerpo = parseInt(selTamCuerpo ? selTamCuerpo.value : '12', 10) || 12;
+    var tamTitulo = parseInt(selTamTitulo ? selTamTitulo.value : '16', 10) || 16;
+    var interlineado = parseFloat(selInterlineado ? selInterlineado.value : '1.35') || 1.35;
+    var alignKey = selAlineacion ? selAlineacion.value : 'justificado';
+    var alignCss = alignKey === 'izquierda' ? 'left' : (alignKey === 'centrado' ? 'center' : 'justify');
+    var indentCss = alignKey === 'centrado' ? '0' : '24px';
+    var posKey = selPosVertical ? selPosVertical.value : 'normal';
+    var topPx = { pegado: 6, normal: 24, medio: 50, centrado: 84 }[posKey] || 24;
+    var espFirmaKey = selEspFirma ? selEspFirma.value : 'normal';
+    var firmaPx = { compacto: 16, normal: 36, amplio: 68 }[espFirmaKey] || 36;
+    var titB = chkTitB ? chkTitB.checked : true;
+    var titI = chkTitI ? chkTitI.checked : false;
+    var titU = chkTitU ? chkTitU.checked : true;
+
+    prev.style.fontFamily = fuenteCss(fuente);
+    prev.style.fontSize = (tamCuerpo + 0.5) + 'px';
+    prev.style.lineHeight = String(interlineado);
+
     var html = '';
     var infoMem = MEMBRETES_INFO[modo] || null;
     if (infoMem && infoMem.tipo === 'imagen' && infoMem.header_url) {
-      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + infoMem.header_url + '" alt="' + esc(infoMem.nombre || 'Membrete') + '" style="max-height:76px"></div>';
+      html += '<div style="text-align:center;margin-bottom:8px"><img src="' + infoMem.header_url + '" alt="' + esc(infoMem.nombre || 'Membrete') + '" style="max-height:76px"></div>';
     } else if (modo === 'texto') {
       var l1 = sustituir(inpM1.value.trim(), demo), l2 = sustituir(inpM2.value.trim(), demo), l3 = sustituir(inpM3.value.trim(), demo);
-      html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:18px">'
+      html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:8px">'
         + (l1 ? '<div style="font-size:14px;font-weight:700;color:#1e3a8a;text-transform:uppercase">' + l1 + '</div>' : '')
         + (l2 ? '<div style="font-size:11px;color:#4b5563;margin-top:2px">' + l2 + '</div>' : '')
         + (l3 ? '<div style="font-size:10.5px;color:#6b7280">' + l3 + '</div>' : '')
@@ -732,20 +879,24 @@
 
     var tit = inpTit.value.trim();
     if (tit) {
-      html += '<div style="text-align:center;font-size:16px;font-weight:700;text-decoration:underline;margin:10px 0 18px;letter-spacing:0.5px">'
+      html += '<div style="text-align:center;font-size:' + (tamTitulo + 1) + 'px;'
+        + 'font-weight:' + (titB ? '700' : '400') + ';'
+        + 'font-style:' + (titI ? 'italic' : 'normal') + ';'
+        + 'text-decoration:' + (titU ? 'underline' : 'none') + ';'
+        + 'margin:' + topPx + 'px 0 18px;letter-spacing:0.5px">'
         + sustituir(tit, demo) + '</div>';
     }
 
     var bloques = txtCuerpo.value.replace(/\r\n/g, '\n').split(/\n\s*\n/).filter(function (b) { return b.trim(); });
-    html += '<div style="flex:1">';
+    html += '<div style="flex:1' + (!tit ? ';margin-top:' + topPx + 'px' : '') + '">';
     bloques.forEach(function (b) {
-      html += '<p style="text-align:justify;text-indent:24px;margin:0 0 12px">'
-        + sustituir(b.trim(), demo).replace(/\n/g, '<br>') + '</p>';
+      html += '<p style="text-align:' + alignCss + ';text-indent:' + indentCss + ';line-height:' + interlineado + ';margin:0 0 12px">'
+        + sustituir(b.trim(), demo, true).replace(/\n/g, '<br>') + '</p>';
     });
     html += '</div>';
 
     var pie = inpPie.value.trim();
-    html += '<div style="text-align:right;margin-top:34px;padding-right:10px">'
+    html += '<div style="text-align:right;margin-top:' + firmaPx + 'px;padding-right:10px">'
       + '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:4px">[Firma y sello opcional]</div>'
       + (pie ? '<div style="display:inline-block;border-top:1px solid #111827;padding-top:4px;min-width:190px;text-align:center;font-style:italic;font-size:11.5px">' + sustituir(pie, demo) + '</div>' : '')
       + '</div>';
@@ -756,6 +907,44 @@
 
     prev.innerHTML = html;
   }
+
+  // Mini-barra de formato en el cuerpo (**negrita**, *cursiva*, __subrayado__) integrada con Deshacer
+  btnsFormato.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var wrap = btn.getAttribute('data-wrap') || '**';
+      var ini = txtCuerpo.selectionStart || 0;
+      var fin = txtCuerpo.selectionEnd || 0;
+      var val = txtCuerpo.value;
+      var sel = val.slice(ini, fin);
+      guardarEstadoTexto();
+      if (sel) {
+        var antes = val.slice(Math.max(0, ini - wrap.length), ini);
+        var despues = val.slice(fin, fin + wrap.length);
+        if (antes === wrap && despues === wrap) {
+          txtCuerpo.value = val.slice(0, ini - wrap.length) + sel + val.slice(fin + wrap.length);
+          txtCuerpo.selectionStart = ini - wrap.length;
+          txtCuerpo.selectionEnd = fin - wrap.length;
+        } else if (sel.length > wrap.length * 2 && sel.slice(0, wrap.length) === wrap && sel.slice(-wrap.length) === wrap) {
+          var interno = sel.slice(wrap.length, sel.length - wrap.length);
+          txtCuerpo.value = val.slice(0, ini) + interno + val.slice(fin);
+          txtCuerpo.selectionStart = ini;
+          txtCuerpo.selectionEnd = ini + interno.length;
+        } else {
+          txtCuerpo.value = val.slice(0, ini) + wrap + sel + wrap + val.slice(fin);
+          txtCuerpo.selectionStart = ini + wrap.length;
+          txtCuerpo.selectionEnd = fin + wrap.length;
+        }
+      } else {
+        var ejemplo = wrap === '**' ? 'texto en negrita' : (wrap === '__' ? 'texto subrayado' : 'texto en cursiva');
+        txtCuerpo.value = val.slice(0, ini) + wrap + ejemplo + wrap + val.slice(fin);
+        txtCuerpo.selectionStart = ini + wrap.length;
+        txtCuerpo.selectionEnd = ini + wrap.length + ejemplo.length;
+      }
+      ultimoTexto = txtCuerpo.value;
+      txtCuerpo.focus();
+      renderPreview();
+    });
+  });
 
   chips.forEach(function (b) {
     b.addEventListener('mouseenter', function () {
@@ -830,11 +1019,26 @@
     txtCuerpo.value = p.cuerpo || '';
     ultimoTexto = txtCuerpo.value;
     inpPie.value = p.pie_firma || '';
+    if (selFuente && p.fuente) selFuente.value = p.fuente;
+    if (selTamCuerpo && p.tamano_cuerpo) selTamCuerpo.value = String(p.tamano_cuerpo);
+    if (selTamTitulo && p.tamano_titulo) selTamTitulo.value = String(p.tamano_titulo);
+    if (selInterlineado && p.interlineado) selInterlineado.value = String(p.interlineado);
+    if (selAlineacion && p.alineacion) selAlineacion.value = p.alineacion;
+    if (selPosVertical && p.posicion_vertical) selPosVertical.value = p.posicion_vertical;
+    if (selEspFirma && p.espacio_firma) selEspFirma.value = p.espacio_firma;
+    if (chkTitB) chkTitB.checked = p.titulo_negrita !== false;
+    if (chkTitI) chkTitI.checked = !!p.titulo_cursiva;
+    if (chkTitU) chkTitU.checked = p.titulo_subrayado !== false;
     renderPreview();
   });
 
   selUso.addEventListener('change', actualizarEtiquetaPred);
-  [inpTit, selMem, inpM1, inpM2, inpM3, txtCuerpo, inpPie].forEach(function (el) {
+  [
+    inpTit, selMem, inpM1, inpM2, inpM3, txtCuerpo, inpPie,
+    selFuente, selTamCuerpo, selTamTitulo, selInterlineado, selAlineacion,
+    selPosVertical, selEspFirma, chkTitB, chkTitI, chkTitU
+  ].forEach(function (el) {
+    if (!el) return;
     el.addEventListener('input', renderPreview);
     el.addEventListener('change', renderPreview);
   });

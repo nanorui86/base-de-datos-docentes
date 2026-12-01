@@ -239,6 +239,7 @@ def emitir(
     firma_nombre: str = "",
     pie_firma: str = "",
     institucion=None,
+    ajustes_formato: dict | None = None,
 ) -> ResultadoGeneral:
     """Genera el Word y/o PDF sin pisar archivos previos y registra la emisión en el historial."""
     nombre_limpio = (nombre_completo or "").strip()
@@ -272,8 +273,15 @@ def emitir(
     generados: list[str] = []
     fallidos: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
-        local_docx = documentos.generar(
-            plantilla, ctx, os.path.join(tmp, base + ".docx"), firma=firma
+        local_docx = (
+            documentos.generar(
+                plantilla, ctx, os.path.join(tmp, base + ".docx"),
+                firma=firma, ajustes_formato=ajustes_formato,
+            )
+            if ajustes_formato
+            else documentos.generar(
+                plantilla, ctx, os.path.join(tmp, base + ".docx"), firma=firma
+            )
         )
         finales = [local_docx]
         if formato != "docx":

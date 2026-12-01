@@ -654,6 +654,70 @@ details.collapsible-card .collapsible-body { padding: 16px 18px; }
   display: inline !important;
 }
 
+/* ==================== CONTROLES DE FORMATO DE CONSTANCIAS ==================== */
+.fmt-box {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+.fmt-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+.fmt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.fmt-btn:hover {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  color: var(--primary);
+}
+.fmt-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  margin: 0;
+  user-select: none;
+  transition: border-color 0.12s, background 0.12s;
+}
+.fmt-toggle-pill:has(input:checked) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  color: var(--primary);
+}
+.fmt-toggle-pill input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
 /* ==================== HORAS PLANTA (STICKY HEADER & FOOTER) ==================== */
 .surface-card.p-0.horas-scroll-wrap,
 .horas-scroll-wrap {

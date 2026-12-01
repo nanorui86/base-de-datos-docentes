@@ -200,6 +200,8 @@
           </label>
         </div>
         {% endif %}
+        {% set fmt_prefijo = 'ev' %}
+        {% include "_ajuste_formato_constancia.html" %}
       </div>
     </form>
   </div>
@@ -383,6 +385,18 @@
     selPl.addEventListener('change', renderMembreteJornada);
     renderMembreteJornada();
   }
+
+  // Badge "Personalizado" en ajuste de formato opcional de jornadas
+  var evFmts = ['ev-fmt-fuente', 'ev-fmt-tamano', 'ev-fmt-interlineado', 'ev-fmt-alineacion', 'ev-fmt-posicion', 'ev-fmt-espacio-firma']
+    .map(function (id) { return document.getElementById(id); })
+    .filter(Boolean);
+  var badgeEvFmt = document.getElementById('badge-formato-ev');
+  function actualizarBadgeEvFmt() {
+    if (!badgeEvFmt) return;
+    badgeEvFmt.hidden = !evFmts.some(function (el) { return !!el.value; });
+  }
+  evFmts.forEach(function (el) { el.addEventListener('change', actualizarBadgeEvFmt); });
+  actualizarBadgeEvFmt();
 })();
 </script>
 {% endblock %}

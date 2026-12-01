@@ -1,0 +1,77 @@
+{% set _pfx = fmt_prefijo | default('cd') %}
+{% set _fv = form_prev or {} %}
+{% set _hay_fmt = _fv.get('fmt_fuente') or _fv.get('fmt_tamano') or _fv.get('fmt_interlineado') or _fv.get('fmt_alineacion') or _fv.get('fmt_posicion') or _fv.get('fmt_espacio_firma') %}
+<details class="collapsible-card" id="det-formato-{{ _pfx }}" {{ 'open' if _hay_fmt }}>
+  <summary style="padding:10px 14px">
+    <div class="row-bar" style="gap:8px">
+      <span style="font-weight:600;font-size:13px">Ajustar formato del texto y posición (opcional)</span>
+      <span id="badge-formato-{{ _pfx }}" class="badge badge-activo" {{ '' if _hay_fmt else 'hidden' }}>Personalizado</span>
+    </div>
+    <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+  </summary>
+  <div class="collapsible-body stack-sm" style="padding:12px 14px">
+    <div class="text-11 text-muted">Solo se aplica a esta emisión; el modelo base no se modifica. Dejá «Según el modelo» en lo que no quieras cambiar.</div>
+    <div class="form-grid-2" style="gap:10px">
+      <div>
+        <label for="{{ _pfx }}-fmt-fuente">Tipografía</label>
+        {% set _f_sel = _fv.get('fmt_fuente', '') %}
+        <select id="{{ _pfx }}-fmt-fuente" name="fmt_fuente">
+          <option value="">Según el modelo</option>
+          {% for clave, etq in formato_opciones.fuentes %}
+          <option value="{{ clave }}" {{ 'selected' if _f_sel == clave }}>{{ etq }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="{{ _pfx }}-fmt-tamano">Tamaño de letra</label>
+        {% set _t_sel = _fv.get('fmt_tamano', '') | string %}
+        <select id="{{ _pfx }}-fmt-tamano" name="fmt_tamano">
+          <option value="">Según el modelo</option>
+          {% for tam in formato_opciones.tamanos_cuerpo %}
+          <option value="{{ tam }}" {{ 'selected' if _t_sel == (tam | string) }}>{{ tam }} pt</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="{{ _pfx }}-fmt-interlineado">Interlineado</label>
+        {% set _i_sel = _fv.get('fmt_interlineado', '') | string %}
+        <select id="{{ _pfx }}-fmt-interlineado" name="fmt_interlineado">
+          <option value="">Según el modelo</option>
+          {% for val, etq in formato_opciones.interlineados %}
+          <option value="{{ val }}" {{ 'selected' if _i_sel == val }}>{{ etq }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="{{ _pfx }}-fmt-alineacion">Alineación del texto</label>
+        {% set _a_sel = _fv.get('fmt_alineacion', '') %}
+        <select id="{{ _pfx }}-fmt-alineacion" name="fmt_alineacion">
+          <option value="">Según el modelo</option>
+          {% for clave, etq in formato_opciones.alineaciones %}
+          <option value="{{ clave }}" {{ 'selected' if _a_sel == clave }}>{{ etq }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="{{ _pfx }}-fmt-posicion">Bajar texto debajo del membrete</label>
+        {% set _p_sel = _fv.get('fmt_posicion', '') %}
+        <select id="{{ _pfx }}-fmt-posicion" name="fmt_posicion">
+          <option value="">Según el modelo</option>
+          {% for clave, etq, _, _ in formato_opciones.posiciones %}
+          <option value="{{ clave }}" {{ 'selected' if _p_sel == clave }}>{{ etq }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="{{ _pfx }}-fmt-espacio-firma">Espacio antes de la firma</label>
+        {% set _e_sel = _fv.get('fmt_espacio_firma', '') %}
+        <select id="{{ _pfx }}-fmt-espacio-firma" name="fmt_espacio_firma">
+          <option value="">Según el modelo</option>
+          {% for clave, etq, _, _ in formato_opciones.espacios_firma %}
+          <option value="{{ clave }}" {{ 'selected' if _e_sel == clave }}>{{ etq }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+  </div>
+</details>

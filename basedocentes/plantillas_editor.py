@@ -26,6 +26,80 @@ MEMBRETES = (
     ("ninguno", "Sin membrete (hoja preimpresa)"),
 )
 
+FUENTES = (
+    ("Calibri", "Calibri (recomendada)"),
+    ("Arial", "Arial"),
+    ("Times New Roman", "Times New Roman (clásica)"),
+    ("Georgia", "Georgia"),
+)
+FUENTES_VALIDAS = {k for k, _ in FUENTES}
+
+TAMANOS_CUERPO = (11, 12, 13, 14)
+TAMANOS_TITULO = (14, 16, 18)
+
+INTERLINEADOS = (
+    ("1.15", "Compacto (1,15)"),
+    ("1.35", "Normal (1,35)"),
+    ("1.5", "Amplio (1,5)"),
+    ("2.0", "Doble (2,0)"),
+)
+INTERLINEADOS_VALIDOS = {1.15, 1.35, 1.5, 2.0}
+
+ALINEACIONES = (
+    ("justificado", "Justificado"),
+    ("izquierda", "Izquierda"),
+    ("centrado", "Centrado"),
+)
+ALINEACION_WD = {
+    "justificado": WD_ALIGN_PARAGRAPH.JUSTIFY,
+    "izquierda": WD_ALIGN_PARAGRAPH.LEFT,
+    "centrado": WD_ALIGN_PARAGRAPH.CENTER,
+}
+
+# (clave, etiqueta, cm_extra_bajo_membrete, pt_space_before_sin_margen)
+POSICIONES_VERTICALES = (
+    ("pegado", "Pegado al membrete (~0,5 cm)", 0.5, 14),
+    ("normal", "Normal (~1,5 cm — recomendado)", 1.5, 42),
+    ("medio", "Medio (~2,8 cm)", 2.8, 80),
+    ("centrado", "Centrado en la hoja (~4,5 cm)", 4.5, 128),
+)
+POSICION_POR_CLAVE = {k: (cm_extra, pt_sb) for k, _, cm_extra, pt_sb in POSICIONES_VERTICALES}
+
+# (clave, etiqueta, pt_antes_firma, pt_after_ultimo_parrafo)
+ESPACIOS_FIRMA = (
+    ("compacto", "Compacto", 18, 12),
+    ("normal", "Normal", 36, 18),
+    ("amplio", "Amplio", 64, 28),
+)
+ESPACIO_FIRMA_POR_CLAVE = {k: (pt_f, pt_a) for k, _, pt_f, pt_a in ESPACIOS_FIRMA}
+
+FORMATO_DEFECTO = {
+    "fuente": "Calibri",
+    "tamano_cuerpo": 12,
+    "tamano_titulo": 16,
+    "interlineado": 1.35,
+    "alineacion": "justificado",
+    "posicion_vertical": "normal",
+    "espacio_firma": "normal",
+    "titulo_negrita": True,
+    "titulo_cursiva": False,
+    "titulo_subrayado": True,
+}
+
+# Modelos creados antes del editor de formato se guardaban sin estos campos y usaban Times New Roman 12pt
+FORMATO_LEGADO = {
+    "fuente": "Times New Roman",
+    "tamano_cuerpo": 12,
+    "tamano_titulo": 16,
+    "interlineado": 1.35,
+    "alineacion": "justificado",
+    "posicion_vertical": "pegado",
+    "espacio_firma": "normal",
+    "titulo_negrita": True,
+    "titulo_cursiva": False,
+    "titulo_subrayado": True,
+}
+
 MEMBRETE_ID_RE = re.compile(r"^propio_[0-9a-f]{8}$")
 MEMBRETE_IMG_RE = re.compile(r"^(propio_[0-9a-f]{8})_(header|footer)$")
 MIME_POR_EXT = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
@@ -45,6 +119,9 @@ PRESET_LABORAL = {
         "para ser presentada ante {{ destinatario }}."
     ),
     "pie_firma": "{{ pie_firma }}",
+    **FORMATO_DEFECTO,
+    "tamano_cuerpo": 14,
+    "tamano_titulo": 18,
 }
 
 PRESET_JORNADA = {
@@ -62,6 +139,7 @@ PRESET_JORNADA = {
         "Se extiende la presente constancia el día {{ dia }} de {{ mes }} de {{ anio }}."
     ),
     "pie_firma": "Dirección de Educación Secundaria",
+    **FORMATO_DEFECTO,
 }
 
 PRESET_GENERAL = {
@@ -79,6 +157,9 @@ PRESET_GENERAL = {
         "---------------------------------------------------------------------"
     ),
     "pie_firma": "{{ pie_firma }}",
+    **FORMATO_DEFECTO,
+    "tamano_cuerpo": 14,
+    "tamano_titulo": 18,
 }
 
 MEMBRETE_IMAGENES = {
@@ -450,6 +531,260 @@ def extraer_desde_docx(ruta_docx: str) -> dict:
     }
 
 
+def _parsear_bool(valor, defecto: bool) -> bool:
+    if isinstance(valor, bool):
+        return valor
+    if valor is None:
+        return defecto
+    s = str(valor).strip().lower()
+    if s in ("1", "true", "si", "sí", "on", "yes"):
+        return True
+    if s in ("0", "false", "no", "off", ""):
+        return False
+    return defecto
+
+
+def normalizar_formato(datos: dict | None, *, legado: bool = False) -> dict:
+    """Devuelve un diccionario completo y validado con las opciones de formato del modelo."""
+    base = dict(FORMATO_LEGADO if legado else FORMATO_DEFECTO)
+    src = datos or {}
+
+    fuente = str(src.get("fuente") or "").strip()
+    if fuente in FUENTES_VALIDAS:
+        base["fuente"] = fuente
+
+    try:
+        tc = int(src.get("tamano_cuerpo"))
+    except (TypeError, ValueError):
+        tc = None
+    if tc in TAMANOS_CUERPO:
+        base["tamano_cuerpo"] = tc
+
+    try:
+        tt = int(src.get("tamano_titulo"))
+    except (TypeError, ValueError):
+        tt = None
+    if tt in TAMANOS_TITULO:
+        base["tamano_titulo"] = tt
+    elif tc in TAMANOS_CUERPO and "tamano_titulo" not in src:
+        base["tamano_titulo"] = min(18, max(14, tc + 4))
+
+    try:
+        il = round(float(str(src.get("interlineado", "")).replace(",", ".")), 2)
+    except (TypeError, ValueError):
+        il = None
+    if il in INTERLINEADOS_VALIDOS:
+        base["interlineado"] = il
+
+    al = str(src.get("alineacion") or "").strip().lower()
+    if al in ALINEACION_WD:
+        base["alineacion"] = al
+
+    pv = str(src.get("posicion_vertical") or "").strip().lower()
+    if pv in POSICION_POR_CLAVE:
+        base["posicion_vertical"] = pv
+
+    ef = str(src.get("espacio_firma") or "").strip().lower()
+    if ef in ESPACIO_FIRMA_POR_CLAVE:
+        base["espacio_firma"] = ef
+
+    if "titulo_negrita" in src:
+        base["titulo_negrita"] = _parsear_bool(src.get("titulo_negrita"), base["titulo_negrita"])
+    if "titulo_cursiva" in src:
+        base["titulo_cursiva"] = _parsear_bool(src.get("titulo_cursiva"), base["titulo_cursiva"])
+    if "titulo_subrayado" in src:
+        base["titulo_subrayado"] = _parsear_bool(src.get("titulo_subrayado"), base["titulo_subrayado"])
+
+    return base
+
+
+def normalizar_ajustes_formato(datos: dict | None) -> dict:
+    """Normaliza las sobrescrituras puntuales de formato al emitir (vacío = según el modelo)."""
+    if not datos:
+        return {}
+    out: dict = {}
+
+    fuente = str(datos.get("fuente") or "").strip()
+    if fuente in FUENTES_VALIDAS:
+        out["fuente"] = fuente
+
+    try:
+        tc = int(str(datos.get("tamano_cuerpo") or "").strip())
+    except ValueError:
+        tc = None
+    if tc in TAMANOS_CUERPO:
+        out["tamano_cuerpo"] = tc
+
+    raw_il = str(datos.get("interlineado") or "").strip().replace(",", ".")
+    if raw_il:
+        try:
+            il = round(float(raw_il), 2)
+            if il in INTERLINEADOS_VALIDOS:
+                out["interlineado"] = il
+        except ValueError:
+            pass
+
+    al = str(datos.get("alineacion") or "").strip().lower()
+    if al in ALINEACION_WD:
+        out["alineacion"] = al
+
+    pv = str(datos.get("posicion_vertical") or "").strip().lower()
+    if pv in POSICION_POR_CLAVE:
+        out["posicion_vertical"] = pv
+
+    ef = str(datos.get("espacio_firma") or "").strip().lower()
+    if ef in ESPACIO_FIRMA_POR_CLAVE:
+        out["espacio_firma"] = ef
+
+    return out
+
+
+_MARCADOR_JINJA_RE = re.compile(r"(\{\{.*?\}\}|\{%.*?%\})")
+_INLINE_FORMATO_RE = re.compile(r"(\*\*|__|\*)")
+
+
+def _parsear_inline_rec(texto: str, bold: bool = False, italic: bool = False,
+                        underline: bool = False) -> list[tuple[str, bool, bool, bool]]:
+    """Parser liviano y seguro para **negrita**, *cursiva* y __subrayado__ (con anidamiento)."""
+    resultado: list[tuple[str, bool, bool, bool]] = []
+    i = 0
+    n = len(texto)
+    buf: list[str] = []
+
+    def volcar():
+        if buf:
+            resultado.append(("".join(buf), bold, italic, underline))
+            buf.clear()
+
+    while i < n:
+        tok = None
+        if texto.startswith("**", i) and not bold:
+            tok = "**"
+        elif texto.startswith("__", i) and not underline:
+            tok = "__"
+        elif texto[i] == "*" and not texto.startswith("**", i) and not italic:
+            tok = "*"
+
+        if tok is not None:
+            # Buscar cierre correspondiente en la misma línea sin cruzar un delimitador vacío
+            pos_busq = i + len(tok)
+            cierre = -1
+            while pos_busq < n:
+                idx = texto.find(tok, pos_busq)
+                if idx == -1:
+                    break
+                if tok == "*" and texto.startswith("**", idx):
+                    # Saltar '**' salvo si hay '***' (cierre de '*' dentro de '**')
+                    if texto.startswith("***", idx):
+                        cierre = idx
+                        break
+                    pos_busq = idx + 2
+                    continue
+                if idx > i + len(tok):
+                    cierre = idx
+                    break
+                pos_busq = idx + len(tok)
+
+            if cierre != -1:
+                volcar()
+                interno = texto[i + len(tok):cierre]
+                resultado.extend(
+                    _parsear_inline_rec(
+                        interno,
+                        bold=bold or (tok == "**"),
+                        italic=italic or (tok == "*"),
+                        underline=underline or (tok == "__"),
+                    )
+                )
+                i = cierre + len(tok)
+                continue
+
+        buf.append(texto[i])
+        i += 1
+
+    volcar()
+    return resultado
+
+
+def parsear_formato_inline(texto: str) -> list[tuple[str, bool, bool, bool]]:
+    """Convierte **negrita**, *cursiva* y __subrayado__ en segmentos (texto, b, i, u)
+    preservando íntegros los marcadores {{ ... }} y {% ... %} de docxtpl."""
+    if not texto:
+        return []
+    marcadores: list[str] = []
+
+    def _ocultar(m):
+        idx = len(marcadores)
+        marcadores.append(m.group(0))
+        return f"\x00J{idx}\x00"
+
+    protegido = _MARCADOR_JINJA_RE.sub(_ocultar, texto)
+    segmentos = _parsear_inline_rec(protegido)
+
+    def _restaurar(s: str) -> str:
+        if not marcadores or "\x00J" not in s:
+            return s
+        return re.sub(r"\x00J(\d+)\x00", lambda m: marcadores[int(m.group(1))], s)
+
+    finales: list[tuple[str, bool, bool, bool]] = []
+    for txt, b, it, u in segmentos:
+        rest = _restaurar(txt)
+        if not rest:
+            continue
+        if finales and finales[-1][1:] == (b, it, u):
+            finales[-1] = (finales[-1][0] + rest, b, it, u)
+        else:
+            finales.append((rest, b, it, u))
+    return finales
+
+
+def _aplicar_fuente_rpr(r_pr, fuente: str) -> None:
+    r_fonts = r_pr.find(qn("w:rFonts"))
+    if r_fonts is None:
+        r_fonts = OxmlElement("w:rFonts")
+        r_pr.insert(0, r_fonts)
+    for attr in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+        key = qn(f"w:{attr}")
+        if key in r_fonts.attrib:
+            del r_fonts.attrib[key]
+    for attr in ("ascii", "hAnsi", "cs", "eastAsia"):
+        r_fonts.set(qn(f"w:{attr}"), fuente)
+
+
+def _aplicar_fuente_run(run, fuente: str) -> None:
+    run.font.name = fuente
+    r_pr = run._r.get_or_add_rPr()
+    _aplicar_fuente_rpr(r_pr, fuente)
+
+
+def _aplicar_fuente_normal(doc: Document, fuente: str) -> None:
+    try:
+        estilo = doc.styles["Normal"]
+        estilo.font.name = fuente
+        r_pr = estilo.element.get_or_add_rPr()
+        _aplicar_fuente_rpr(r_pr, fuente)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _altura_encabezado_cm(sec) -> tuple[bool, float]:
+    """Devuelve (tiene_imagen_header, borde_inferior_header_en_cm)."""
+    wp_extent = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent"
+    max_h = 0.0
+    for hdr in (sec.header, sec.first_page_header):
+        try:
+            for ext in hdr._element.findall(f".//{wp_extent}"):
+                cy = int(ext.attrib.get("cy", "0"))
+                if cy > 0:
+                    max_h = max(max_h, cy / 360000.0)
+        except Exception:  # noqa: BLE001
+            continue
+    if max_h <= 0:
+        return False, 0.0
+    dist = sec.header_distance.cm if sec.header_distance else 1.0
+    return True, dist + max_h
+
+
 def leer_meta(ruta_docx: str) -> dict | None:
     """Si la plantilla fue creada con el editor visual, devuelve sus campos editables."""
     meta = ruta_meta(ruta_docx)
@@ -459,7 +794,9 @@ def leer_meta(ruta_docx: str) -> dict | None:
         with open(meta, encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
-            return {**PRESET_LABORAL, **data}
+            es_legado = "fuente" not in data
+            fmt = normalizar_formato(data, legado=es_legado)
+            return {**PRESET_LABORAL, **data, **fmt}
     except (OSError, ValueError):
         return None
     return None
@@ -508,7 +845,13 @@ def _insertar_imagen_en_parte(parte, ruta_img: str, max_w_cm: float, max_h_cm: f
 
 def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = None) -> str:
     """Genera un archivo .docx válido para docxtpl a partir de la definición del editor visual."""
-    m = {**PRESET_LABORAL, **(modelo or {})}
+    src = modelo or {}
+    uso_in = (src.get("uso") or "laboral").strip()
+    preset_base = PRESET_JORNADA if uso_in == "jornada" else (
+        PRESET_GENERAL if uso_in == "general" else PRESET_LABORAL
+    )
+    m = {**preset_base, **src}
+    fmt = normalizar_formato(m, legado=False)
     membrete = (m.get("membrete") or "holters").strip()
     mem_propio = obtener_membrete_propio(carpeta_plantillas, membrete)
     claves_fijas = {k for k, _ in MEMBRETES}
@@ -517,6 +860,9 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
 
     base_holters = DIR_BASE / "constancia_laboral.docx"
     base_pnfp = DIR_BASE / "constancia_jornada.docx"
+
+    cm_extra_pos, pt_sb_pos = POSICION_POR_CLAVE[fmt["posicion_vertical"]]
+    pt_antes_firma, pt_after_ult = ESPACIO_FIRMA_POR_CLAVE[fmt["espacio_firma"]]
 
     if mem_propio is not None:
         doc = Document()
@@ -528,10 +874,10 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
         sec.header_distance = Cm(1.0)
         sec.footer_distance = Cm(1.0)
         ancho_util = 16.2
-        top_cm = 2.5
+        top_cm = 2.0 + cm_extra_pos
         if mem_propio["header_path"]:
             h_hdr = _insertar_imagen_en_parte(sec.header, mem_propio["header_path"], ancho_util, 3.6)
-            top_cm = max(2.5, 1.0 + h_hdr + 0.4)
+            top_cm = max(2.5, 1.0 + h_hdr + cm_extra_pos)
         bot_cm = 2.3
         if mem_propio["footer_path"]:
             h_ftr = _insertar_imagen_en_parte(sec.footer, mem_propio["footer_path"], ancho_util, 2.2)
@@ -541,11 +887,17 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
     elif membrete == "holters" and base_holters.exists():
         doc = Document(str(base_holters))
         _limpiar_cuerpo(doc)
+        sec = doc.sections[0]
+        tiene_hdr, hdr_bot = _altura_encabezado_cm(sec)
+        base_hdr = hdr_bot if tiene_hdr else 2.75
+        sec.top_margin = Cm(max(2.5, base_hdr + cm_extra_pos))
     elif membrete == "pnfp" and base_pnfp.exists():
         doc = Document(str(base_pnfp))
         _limpiar_cuerpo(doc)
         sec = doc.sections[0]
-        sec.top_margin = Cm(3.2)
+        tiene_hdr, hdr_bot = _altura_encabezado_cm(sec)
+        base_hdr = hdr_bot if tiene_hdr else 3.0
+        sec.top_margin = Cm(max(3.0, base_hdr + cm_extra_pos))
         sec.bottom_margin = Cm(2.0)
         sec.left_margin = Cm(2.5)
         sec.right_margin = Cm(2.5)
@@ -554,12 +906,20 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
         sec = doc.sections[0]
         sec.page_width = Cm(21.0)
         sec.page_height = Cm(29.7)
-        sec.top_margin = Cm(2.4)
+        if membrete == "texto":
+            sec.top_margin = Cm(2.4)
+        else:
+            sec.top_margin = Cm(max(2.4, 2.0 + cm_extra_pos))
         sec.bottom_margin = Cm(2.2)
         sec.left_margin = Cm(2.5)
         sec.right_margin = Cm(2.5)
 
-    fuente = "Times New Roman"
+    fuente = fmt["fuente"]
+    tam_cuerpo = fmt["tamano_cuerpo"]
+    tam_titulo = fmt["tamano_titulo"]
+    interlineado = fmt["interlineado"]
+    alineacion_wd = ALINEACION_WD[fmt["alineacion"]]
+    _aplicar_fuente_normal(doc, fuente)
 
     # Encabezado de texto (3 líneas)
     if membrete == "texto":
@@ -576,7 +936,7 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(2 if idx < len(activas) - 1 else 14)
             r = p.add_run(texto)
-            r.font.name = fuente
+            _aplicar_fuente_run(r, fuente)
             r.font.size = Pt(sz)
             r.bold = negrita
             r.font.color.rgb = color
@@ -588,41 +948,52 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
     if titulo:
         pt = doc.add_paragraph()
         pt.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        pt.paragraph_format.space_before = Pt(14 if (membrete in ("holters", "pnfp") or mem_propio is not None) else 8)
+        pt.paragraph_format.space_before = Pt(pt_sb_pos if membrete == "texto" else 12)
         pt.paragraph_format.space_after = Pt(18)
         rt = pt.add_run(titulo)
-        rt.font.name = fuente
-        rt.font.size = Pt(15)
-        rt.bold = True
-        rt.underline = True
+        _aplicar_fuente_run(rt, fuente)
+        rt.font.size = Pt(tam_titulo)
+        rt.bold = fmt["titulo_negrita"]
+        rt.italic = fmt["titulo_cursiva"]
+        rt.underline = fmt["titulo_subrayado"]
 
-    # Párrafos del cuerpo (separados por renglón vacío)
+    # Párrafos del cuerpo (separados por renglón vacío, con soporte **negrita**, *cursiva*, __subrayado__)
     cuerpo = (m.get("cuerpo") or "").replace("\r\n", "\n").strip()
     bloques = [b.strip() for b in cuerpo.split("\n\n") if b.strip()]
-    for bloque in bloques:
+    for idx_b, bloque in enumerate(bloques):
         p = doc.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p.alignment = alineacion_wd
         p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(11)
-        p.paragraph_format.line_spacing = 1.45
-        p.paragraph_format.first_line_indent = Cm(1.0)
+        p.paragraph_format.space_after = Pt(pt_after_ult if idx_b == len(bloques) - 1 else 12)
+        p.paragraph_format.line_spacing = interlineado
+        p.paragraph_format.first_line_indent = Cm(0.0 if fmt["alineacion"] == "centrado" else 1.0)
         lineas_b = [ln.strip() for ln in bloque.split("\n")]
         for idx_l, ln in enumerate(lineas_b):
             if idx_l > 0:
                 p.add_run().add_break()
-            r = p.add_run(ln)
-            r.font.name = fuente
-            r.font.size = Pt(12)
+            segmentos = parsear_formato_inline(ln)
+            if not segmentos:
+                continue
+            for seg_txt, seg_b, seg_i, seg_u in segmentos:
+                r = p.add_run(seg_txt)
+                _aplicar_fuente_run(r, fuente)
+                r.font.size = Pt(tam_cuerpo)
+                if seg_b:
+                    r.bold = True
+                if seg_i:
+                    r.italic = True
+                if seg_u:
+                    r.underline = True
 
     # Espacio + Firma (imagen opcional {{ firma }}) + Pie de firma
     p_firma = doc.add_paragraph()
     p_firma.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p_firma.paragraph_format.space_before = Pt(28)
+    p_firma.paragraph_format.space_before = Pt(pt_antes_firma)
     p_firma.paragraph_format.space_after = Pt(4)
     p_firma.paragraph_format.right_indent = Cm(0.8)
     rf = p_firma.add_run("{{ firma }}")
-    rf.font.name = fuente
-    rf.font.size = Pt(11)
+    _aplicar_fuente_run(rf, fuente)
+    rf.font.size = Pt(max(10, tam_cuerpo - 1))
 
     pie = (m.get("pie_firma") or "").strip()
     if pie:
@@ -633,7 +1004,7 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
             p_lin.paragraph_format.space_after = Pt(2)
             p_lin.paragraph_format.right_indent = Cm(0.6)
             rl = p_lin.add_run("_______________________________")
-            rl.font.name = fuente
+            _aplicar_fuente_run(rl, fuente)
             rl.font.size = Pt(10.5)
 
         p_pie = doc.add_paragraph()
@@ -642,8 +1013,8 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
         p_pie.paragraph_format.space_after = Pt(0)
         p_pie.paragraph_format.right_indent = Cm(0.6)
         rp = p_pie.add_run(pie)
-        rp.font.name = fuente
-        rp.font.size = Pt(10.5 if pie != "{{ pie_firma }}" else 12)
+        _aplicar_fuente_run(rp, fuente)
+        rp.font.size = Pt(max(10.5, tam_cuerpo - 1) if pie == "{{ pie_firma }}" else 10.5)
         if pie == "{{ pie_firma }}":
             rp.bold = True
         else:
@@ -662,7 +1033,156 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
         "membrete_l3": m.get("membrete_l3", ""),
         "cuerpo": cuerpo,
         "pie_firma": pie,
+        **fmt,
     }
     with open(ruta_meta(salida), "w", encoding="utf-8") as f:
         json.dump(meta_limpia, f, ensure_ascii=False, indent=2)
     return salida
+
+
+def _tiene_borde_inferior(parrafo) -> bool:
+    p_pr = parrafo._p.find(qn("w:pPr"))
+    if p_pr is None:
+        return False
+    pbdr = p_pr.find(qn("w:pBdr"))
+    return pbdr is not None and pbdr.find(qn("w:bottom")) is not None
+
+
+def _tiene_imagen(parrafo) -> bool:
+    el = parrafo._p
+    return any(el.iter(qn("w:drawing"))) or any(el.iter(qn("w:pict")))
+
+
+def aplicar_formato_docx(ruta_docx: str, ajustes: dict | None) -> str:
+    """Aplica sobrescrituras puntuales de formato sobre un .docx ya generado sin alterar plantillas base."""
+    cfg = normalizar_ajustes_formato(ajustes)
+    if not cfg:
+        return ruta_docx
+
+    doc = Document(ruta_docx)
+    parrafos = list(doc.paragraphs)
+
+    # Clasificar encabezados de texto, título, cuerpo y bloque de firma al pie
+    idx_enc_fin = -1
+    for i, p in enumerate(parrafos[:5]):
+        if _tiene_borde_inferior(p):
+            idx_enc_fin = i
+            break
+
+    inicio_contenido = idx_enc_fin + 1
+    idx_titulo = None
+    for i in range(inicio_contenido, len(parrafos)):
+        txt = parrafos[i].text.strip()
+        if not txt and not _tiene_imagen(parrafos[i]):
+            continue
+        if len(txt) <= 80 and (
+            parrafos[i].alignment == WD_ALIGN_PARAGRAPH.CENTER or txt.isupper()
+        ):
+            idx_titulo = i
+        break
+
+    # Bloque de firma: párrafos finales alineados a la derecha (firma, línea y/o pie)
+    firma_indices: set[int] = set()
+    for i in range(len(parrafos) - 1, inicio_contenido - 1, -1):
+        p = parrafos[i]
+        txt = p.text.strip()
+        if i == idx_titulo:
+            break
+        if p.alignment == WD_ALIGN_PARAGRAPH.RIGHT:
+            firma_indices.add(i)
+        elif not txt and not _tiene_imagen(p) and firma_indices:
+            # Párrafo vacío intermedio dentro del bloque de firma
+            continue
+        elif not txt and not _tiene_imagen(p):
+            # Párrafos vacíos al final del archivo
+            continue
+        else:
+            break
+
+    cuerpo_indices: list[int] = []
+    for i in range(inicio_contenido, len(parrafos)):
+        if i == idx_titulo or i in firma_indices:
+            continue
+        if parrafos[i].text.strip():
+            cuerpo_indices.append(i)
+
+    # 1. Tipografía
+    if "fuente" in cfg:
+        fuente = cfg["fuente"]
+        _aplicar_fuente_normal(doc, fuente)
+        for p in parrafos:
+            for r in p.runs:
+                _aplicar_fuente_run(r, fuente)
+        for tbl in doc.tables:
+            for row in tbl.rows:
+                for cel in row.cells:
+                    for p in cel.paragraphs:
+                        for r in p.runs:
+                            _aplicar_fuente_run(r, fuente)
+
+    # 2. Tamaño de texto (cuerpo + título y pie proporcionales)
+    if "tamano_cuerpo" in cfg:
+        tc = cfg["tamano_cuerpo"]
+        tt = min(18, max(14, tc + 4))
+        tp = max(10, tc - 1)
+        if idx_titulo is not None:
+            for r in parrafos[idx_titulo].runs:
+                r.font.size = Pt(tt)
+        for i in cuerpo_indices:
+            for r in parrafos[i].runs:
+                r.font.size = Pt(tc)
+        for i in sorted(firma_indices):
+            for r in parrafos[i].runs:
+                if not _tiene_imagen(parrafos[i]) and r.text.strip():
+                    r.font.size = Pt(tp)
+
+    # 3. Interlineado del cuerpo
+    if "interlineado" in cfg:
+        il = cfg["interlineado"]
+        for i in cuerpo_indices:
+            parrafos[i].paragraph_format.line_spacing = il
+
+    # 4. Alineación del cuerpo
+    if "alineacion" in cfg:
+        al_clave = cfg["alineacion"]
+        al_wd = ALINEACION_WD[al_clave]
+        for i in cuerpo_indices:
+            parrafos[i].alignment = al_wd
+            if al_clave == "centrado":
+                parrafos[i].paragraph_format.first_line_indent = Cm(0.0)
+
+    # 5. Posición vertical («Bajar texto debajo del membrete»)
+    if "posicion_vertical" in cfg:
+        cm_extra, pt_sb = POSICION_POR_CLAVE[cfg["posicion_vertical"]]
+        sec = doc.sections[0]
+        if idx_enc_fin >= 0:
+            # Encabezado de texto en el cuerpo: ajustar espacio antes del título/primer bloque
+            objetivo = idx_titulo if idx_titulo is not None else (cuerpo_indices[0] if cuerpo_indices else None)
+            if objetivo is not None:
+                parrafos[objetivo].paragraph_format.space_before = Pt(pt_sb)
+        else:
+            tiene_hdr, hdr_bot = _altura_encabezado_cm(sec)
+            if tiene_hdr:
+                sec.top_margin = Cm(max(2.5, hdr_bot + cm_extra))
+            else:
+                sec.top_margin = Cm(max(2.4, 2.0 + cm_extra))
+            if idx_titulo is not None:
+                parrafos[idx_titulo].paragraph_format.space_before = Pt(12)
+
+    # 6. Espacio antes de la firma
+    if "espacio_firma" in cfg and firma_indices:
+        pt_f, pt_a = ESPACIO_FIRMA_POR_CLAVE[cfg["espacio_firma"]]
+        # Primer párrafo visible del bloque de firma
+        prim_firma = None
+        for i in sorted(firma_indices):
+            if parrafos[i].text.strip() or _tiene_imagen(parrafos[i]):
+                prim_firma = i
+                break
+        if prim_firma is None:
+            prim_firma = min(firma_indices)
+        parrafos[prim_firma].paragraph_format.space_before = Pt(pt_f)
+        if cuerpo_indices:
+            parrafos[cuerpo_indices[-1]].paragraph_format.space_after = Pt(pt_a)
+
+    doc.save(ruta_docx)
+    return ruta_docx

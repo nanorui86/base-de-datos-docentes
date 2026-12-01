@@ -91,7 +91,8 @@ def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
                        institucion_id: int | None = None,
                        turno: str | None = None, formato: str = "docx",
                        progreso=None, cancelado=None, reemitir: bool = False,
-                       combinado: bool = False) -> ResultadoLote:
+                       combinado: bool = False,
+                       ajustes_formato: dict | None = None) -> ResultadoLote:
     """Una constancia por cada presente al que todavía no se le emitió (con `reemitir`, por
     todos). Con `combinado=True`, genera un único archivo combinado (un docente por página).
     Cada docente incluido queda marcado como emitido."""
@@ -120,4 +121,5 @@ def emitir_constancias(con, evento_id: int, carpeta: str, firma: str | None,
         lambda d: documentos.contexto(
             d, instituciones.para_docente(con, d, institucion_id), evento, fecha, turno),
         firma, formato=formato, progreso=progreso, cancelado=cancelado, al_generar=marcar,
-        combinado=combinado, nombre_combinado=nombre_comb)
+        combinado=combinado, nombre_combinado=nombre_comb,
+        ajustes_formato=ajustes_formato)

@@ -120,7 +120,8 @@ def contexto(docente, institucion, evento, fecha: datetime.date,
 
 
 def generar(plantilla: str, contexto: dict, salida: str,
-            firma: str | None = None) -> str:
+            firma: str | None = None,
+            ajustes_formato: dict | None = None) -> str:
     doc = DocxTemplate(plantilla)
     datos = dict(contexto)
     datos["firma"] = (InlineImage(doc, firma, width=Mm(ANCHO_FIRMA_MM))
@@ -129,6 +130,9 @@ def generar(plantilla: str, contexto: dict, salida: str,
     doc.render(datos, jinja_env=SandboxedEnvironment(), autoescape=True)
     os.makedirs(os.path.dirname(os.path.abspath(salida)), exist_ok=True)
     doc.save(salida)
+    if ajustes_formato:
+        from . import plantillas_editor
+        plantillas_editor.aplicar_formato_docx(salida, ajustes_formato)
     return salida
 
 
@@ -291,7 +295,8 @@ def nombre_archivo(apellido: str, nombre: str) -> str:
 def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = None,
          formato: str = "docx", progreso=None, cancelado=None,
          al_generar=None, combinado: bool = False,
-         nombre_combinado: str | None = None) -> ResultadoLote:
+         nombre_combinado: str | None = None,
+         ajustes_formato: dict | None = None) -> ResultadoLote:
     """Genera documentos para cada docente de `filas`.
     - Con `combinado=False`: un archivo por docente en `carpeta`.
     - Con `combinado=True`: une todos los docentes en un solo archivo (un docente por página),
@@ -310,9 +315,18 @@ def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = N
                     break
                 base = nombre_archivo(d["apellido"], d["nombre"])
                 try:
-                    local = generar(
-                        plantilla, contexto_de(d),
-                        os.path.join(tmp, f"{n:04d}_{base}.docx"), firma)
+                    local = (
+                        generar(
+                            plantilla, contexto_de(d),
+                            os.path.join(tmp, f"{n:04d}_{base}.docx"), firma,
+                            ajustes_formato=ajustes_formato,
+                        )
+                        if ajustes_formato
+                        else generar(
+                            plantilla, contexto_de(d),
+                            os.path.join(tmp, f"{n:04d}_{base}.docx"), firma,
+                        )
+                    )
                     parciales.append((d, local))
                 except Exception as e:  # noqa: BLE001
                     fallidos.append(f"{base}: {e}")
@@ -358,8 +372,18 @@ def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = N
                     nombre = f"{base} ({d['id']})"
                 usados.add(nombre.lower())
                 try:
-                    local = generar(plantilla, contexto_de(d),
-                                    os.path.join(tmp, nombre + ".docx"), firma)
+                    local = (
+                        generar(
+                            plantilla, contexto_de(d),
+                            os.path.join(tmp, nombre + ".docx"), firma,
+                            ajustes_formato=ajustes_formato,
+                        )
+                        if ajustes_formato
+                        else generar(
+                            plantilla, contexto_de(d),
+                            os.path.join(tmp, nombre + ".docx"), firma,
+                        )
+                    )
                     finales = [local]
                     if usa_pdf:
                         try:

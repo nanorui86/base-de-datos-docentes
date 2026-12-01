@@ -798,6 +798,27 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             mapa[mp["id"]] = _membrete_preview_info(mp["id"])
         return mapa
 
+    def _formato_opciones() -> dict:
+        return {
+            "fuentes": plantillas_editor.FUENTES,
+            "tamanos_cuerpo": plantillas_editor.TAMANOS_CUERPO,
+            "tamanos_titulo": plantillas_editor.TAMANOS_TITULO,
+            "interlineados": plantillas_editor.INTERLINEADOS,
+            "alineaciones": plantillas_editor.ALINEACIONES,
+            "posiciones": plantillas_editor.POSICIONES_VERTICALES,
+            "espacios_firma": plantillas_editor.ESPACIOS_FIRMA,
+        }
+
+    def _ajustes_formato_form() -> dict:
+        return plantillas_editor.normalizar_ajustes_formato({
+            "fuente": request.form.get("fmt_fuente", ""),
+            "tamano_cuerpo": request.form.get("fmt_tamano", ""),
+            "interlineado": request.form.get("fmt_interlineado", ""),
+            "alineacion": request.form.get("fmt_alineacion", ""),
+            "posicion_vertical": request.form.get("fmt_posicion", ""),
+            "espacio_firma": request.form.get("fmt_espacio_firma", ""),
+        })
+
     def _modelos_preview_mapa(uso: str, filas_plantillas) -> dict:
         """Mapa de vista previa para el modelo oficial ('') y cada plantilla propia del uso dado."""
         if uso == "laboral":
@@ -813,6 +834,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             base_nombre = "Constancia de jornada (PNFP oficial)"
             base_mem = _membrete_preview_info("pnfp")
 
+        base_fmt = plantillas_editor.normalizar_formato(base_preset)
         mapa = {
             "": {
                 "nombre": base_nombre,
@@ -829,6 +851,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 "membrete_l1": base_preset.get("membrete_l1", ""),
                 "membrete_l2": base_preset.get("membrete_l2", ""),
                 "membrete_l3": base_preset.get("membrete_l3", ""),
+                **base_fmt,
             }
         }
         for p in filas_plantillas:
@@ -854,6 +877,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     }
                 if info_m is None:
                     info_m = _membrete_preview_info("ninguno")
+                fmt_m = plantillas_editor.normalizar_formato(meta)
                 mapa[str(p["id"])] = {
                     "nombre": p["nombre"],
                     "es_oficial": False,
@@ -869,6 +893,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     "membrete_l1": meta.get("membrete_l1", ""),
                     "membrete_l2": meta.get("membrete_l2", ""),
                     "membrete_l3": meta.get("membrete_l3", ""),
+                    **fmt_m,
                 }
             else:
                 hdr_b = ftr_b = None
@@ -899,6 +924,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     "membrete_l1": "",
                     "membrete_l2": "",
                     "membrete_l3": "",
+                    **plantillas_editor.normalizar_formato({}),
                 }
         return mapa
 
@@ -960,6 +986,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                                firmas=_firmas(), plantillas=plantillas_jor,
                                plantilla_predeterminada=_predeterminada_para("jornada"),
                                modelos_preview=_modelos_preview_mapa("jornada", plantillas_jor),
+                               formato_opciones=_formato_opciones(),
                                resultado=None)
 
     @app.post("/evento/<int:id>/presentes")
@@ -1004,6 +1031,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         turno = request.form.get("turno", "").strip()[:30] or None
         escuela = _escuela_elegida()
         reemitir = bool(request.form.get("reemitir"))
+        ajustes_fmt = _ajustes_formato_form()
         if not eventos.presentes(con(), id):
             flash("Marcá y guardá los presentes antes de emitir.", "error")
             return redirect(url_for("evento", id=id))
@@ -1018,6 +1046,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             lambda c, t: eventos.emitir_constancias(
                 c, id, carpeta, ruta_firma, plantilla, institucion_id=escuela, turno=turno,
                 formato=formato, reemitir=reemitir, combinado=combinado,
+                ajustes_formato=ajustes_fmt,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado), url_for("evento", id=id))
 
@@ -1036,6 +1065,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             plantilla_id = request.form.get("plantilla", "").strip()
             inst_raw = request.form.get("institucion", "").strip()
             fecha_raw = request.form.get("fecha", "").strip() or datetime.date.today().isoformat()
+            ajustes_fmt = _ajustes_formato_form()
 
             form_prev = {
                 "docente_id": doc_raw,
@@ -1048,6 +1078,12 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 "plantilla": plantilla_id,
                 "institucion": inst_raw,
                 "fecha": fecha_raw,
+                "fmt_fuente": request.form.get("fmt_fuente", "").strip(),
+                "fmt_tamano": request.form.get("fmt_tamano", "").strip(),
+                "fmt_interlineado": request.form.get("fmt_interlineado", "").strip(),
+                "fmt_alineacion": request.form.get("fmt_alineacion", "").strip(),
+                "fmt_posicion": request.form.get("fmt_posicion", "").strip(),
+                "fmt_espacio_firma": request.form.get("fmt_espacio_firma", "").strip(),
             }
 
             if formato not in ("docx", "pdf", "ambos"):
@@ -1100,6 +1136,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                         texto_laboral=texto_lab, destinatario=destinatario,
                         pie_firma=pie_firma, localidad=localidad),
                     ruta_firma, formato=formato, combinado=True, nombre_combinado=nombre_unico,
+                    ajustes_formato=ajustes_fmt,
                 )
                 session["cd_resultado"] = {
                     "generados": [os.path.basename(r) for r in res.generados],
@@ -1160,6 +1197,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             plantillas=plantillas_lab,
             plantilla_predeterminada=_predeterminada_para("laboral"),
             modelos_preview=_modelos_preview_mapa("laboral", plantillas_lab),
+            formato_opciones=_formato_opciones(),
             escuelas_info=escuelas_info,
             esc_def_info=esc_def_info,
             firmas=_firmas(),
@@ -1186,12 +1224,19 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             firma = request.form.get("firma", "").strip()
             plantilla_id = request.form.get("plantilla", "").strip()
             fecha_raw = request.form.get("fecha", "").strip() or datetime.date.today().isoformat()
+            ajustes_fmt = _ajustes_formato_form()
 
             form_prev = {
                 "tratamiento": tratamiento, "nombre_completo": nombre_completo, "dni": dni,
                 "vinculo": vinculo, "alumno": alumno, "curso": curso, "motivo": motivo,
                 "localidad": localidad, "destinatario": destinatario, "pie_firma": pie_firma,
                 "formato": formato, "firma": firma, "plantilla": plantilla_id, "fecha": fecha_raw,
+                "fmt_fuente": request.form.get("fmt_fuente", "").strip(),
+                "fmt_tamano": request.form.get("fmt_tamano", "").strip(),
+                "fmt_interlineado": request.form.get("fmt_interlineado", "").strip(),
+                "fmt_alineacion": request.form.get("fmt_alineacion", "").strip(),
+                "fmt_posicion": request.form.get("fmt_posicion", "").strip(),
+                "fmt_espacio_firma": request.form.get("fmt_espacio_firma", "").strip(),
             }
 
             if formato not in ("docx", "pdf", "ambos"):
@@ -1240,6 +1285,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                         firma_nombre=firma,
                         pie_firma=pie_firma,
                         institucion=inst,
+                        ajustes_formato=ajustes_fmt,
                     )
                 except ValueError as e:
                     flash(str(e), "error")
@@ -1268,6 +1314,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             plantillas=plantillas_gen,
             plantilla_predeterminada=_predeterminada_para("general"),
             modelos_preview=_modelos_preview_mapa("general", plantillas_gen),
+            formato_opciones=_formato_opciones(),
             esc_def_info=esc_def_info,
             firmas=_firmas(),
             historial=historial_filas,
@@ -1641,6 +1688,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             preset_laboral=plantillas_editor.PRESET_LABORAL,
             preset_jornada=plantillas_editor.PRESET_JORNADA,
             preset_general=plantillas_editor.PRESET_GENERAL,
+            formato_opciones=_formato_opciones(),
             esc_demo=esc_demo, escuelas_demo=escuelas_demo,
             docentes_demo=docentes_demo)
 
@@ -1655,6 +1703,21 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         if uso not in ("jornada", "laboral", "general", "ambos"):
             uso = "jornada"
         usar_defecto = bool(request.form.get("usar_por_defecto"))
+        fmt_enviado = bool(request.form.get("formato_enviado"))
+        fmt_raw = {
+            "fuente": request.form.get("fuente", ""),
+            "tamano_cuerpo": request.form.get("tamano_cuerpo", ""),
+            "tamano_titulo": request.form.get("tamano_titulo", ""),
+            "interlineado": request.form.get("interlineado", ""),
+            "alineacion": request.form.get("alineacion", ""),
+            "posicion_vertical": request.form.get("posicion_vertical", ""),
+            "espacio_firma": request.form.get("espacio_firma", ""),
+        }
+        if fmt_enviado:
+            fmt_raw["titulo_negrita"] = bool(request.form.get("titulo_negrita"))
+            fmt_raw["titulo_cursiva"] = bool(request.form.get("titulo_cursiva"))
+            fmt_raw["titulo_subrayado"] = bool(request.form.get("titulo_subrayado"))
+        fmt_norm = plantillas_editor.normalizar_formato(fmt_raw)
         modelo = {
             "uso": uso,
             "titulo": request.form.get("titulo", "").strip(),
@@ -1664,6 +1727,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             "membrete_l3": request.form.get("membrete_l3", "").strip(),
             "cuerpo": cuerpo,
             "pie_firma": request.form.get("pie_firma", "").strip(),
+            **fmt_norm,
         }
         edit_id = request.form.get("id", "").strip()
         if edit_id.isdigit():

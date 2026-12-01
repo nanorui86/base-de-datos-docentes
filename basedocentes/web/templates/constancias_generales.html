@@ -168,6 +168,9 @@
         </div>
       </div>
 
+      {% set fmt_prefijo = 'cg' %}
+      {% include "_ajuste_formato_constancia.html" %}
+
       <div class="row-bar" style="padding-top:6px">
         <button class="btn btn-primary w-full" type="submit" style="padding:10px 16px;font-size:13.5px">
           Emitir constancia
@@ -303,6 +306,14 @@
   var fFormato = document.getElementById('cg-formato');
   var fFirma = document.getElementById('cg-firma');
   var fPie = document.getElementById('cg-pie-firma');
+  var fFmtFuente = document.getElementById('cg-fmt-fuente');
+  var fFmtTam = document.getElementById('cg-fmt-tamano');
+  var fFmtInter = document.getElementById('cg-fmt-interlineado');
+  var fFmtAlign = document.getElementById('cg-fmt-alineacion');
+  var fFmtPos = document.getElementById('cg-fmt-posicion');
+  var fFmtEsp = document.getElementById('cg-fmt-espacio-firma');
+  var detFormato = document.getElementById('det-formato-cg');
+  var badgeFormato = document.getElementById('badge-formato-cg');
   var detFam = document.getElementById('det-familia');
   var badgeFam = document.getElementById('badge-familia');
   var avisoCustom = document.getElementById('aviso-modelo-custom');
@@ -323,8 +334,27 @@
   function warnChip(txt) {
     return '<span style="background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px">' + esc(txt) + '</span>';
   }
-  function sustituirHtml(texto, mapaHtml) {
-    return esc(texto).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+  function fuenteCss(nombre) {
+    if (nombre === 'Calibri') return 'Calibri, "Segoe UI", Arial, sans-serif';
+    if (nombre === 'Arial') return 'Arial, Helvetica, sans-serif';
+    if (nombre === 'Georgia') return 'Georgia, "Times New Roman", serif';
+    return '"Times New Roman", Times, Georgia, serif';
+  }
+  function aplicarInlineHtml(htmlEscapado) {
+    var vars = [];
+    var s = htmlEscapado.replace(/\{\{\s*[a-zA-Z0-9_]+\s*\}\}/g, function (m) {
+      var idx = vars.length;
+      vars.push(m);
+      return '\u0000V' + idx + '\u0000';
+    });
+    s = s.replace(/\*\*([^*\n][^\n]*?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/__([^_\n][^\n]*?)__/g, '<u>$1</u>');
+    s = s.replace(/(^|[^*])\*([^*\n][^\n]*?)\*(?!\*)/g, '$1<em>$2</em>');
+    return s.replace(/\u0000V(\d+)\u0000/g, function (_, idx) { return vars[parseInt(idx, 10)] || ''; });
+  }
+  function sustituirHtml(texto, mapaHtml, conInline) {
+    var base = conInline ? aplicarInlineHtml(esc(texto)) : esc(texto);
+    return base.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
       return Object.prototype.hasOwnProperty.call(mapaHtml, k) ? mapaHtml[k] : m;
     });
   }
@@ -441,14 +471,42 @@
       nivel: esc((ESC_DEF && ESC_DEF.nivel) || '')
     };
 
+    var hayFmtCustom = !!(
+      (fFmtFuente && fFmtFuente.value) || (fFmtTam && fFmtTam.value) ||
+      (fFmtInter && fFmtInter.value) || (fFmtAlign && fFmtAlign.value) ||
+      (fFmtPos && fFmtPos.value) || (fFmtEsp && fFmtEsp.value)
+    );
+    if (badgeFormato) badgeFormato.hidden = !hayFmtCustom;
+
+    var fuente = (fFmtFuente && fFmtFuente.value) || (mod && mod.fuente) || 'Calibri';
+    var tamCuerpo = parseInt((fFmtTam && fFmtTam.value) || (mod && mod.tamano_cuerpo) || '14', 10) || 14;
+    var tamTitulo = (fFmtTam && fFmtTam.value)
+      ? Math.min(18, Math.max(14, tamCuerpo + 4))
+      : (parseInt((mod && mod.tamano_titulo) || '18', 10) || 18);
+    var interlineado = parseFloat((fFmtInter && fFmtInter.value) || (mod && mod.interlineado) || '1.35') || 1.35;
+    var alignKey = (fFmtAlign && fFmtAlign.value) || (mod && mod.alineacion) || 'justificado';
+    var alignCss = alignKey === 'izquierda' ? 'left' : (alignKey === 'centrado' ? 'center' : 'justify');
+    var indentCss = alignKey === 'centrado' ? '0' : '28px';
+    var posKey = (fFmtPos && fFmtPos.value) || (mod && mod.posicion_vertical) || 'normal';
+    var topPx = { pegado: 6, normal: 24, medio: 50, centrado: 84 }[posKey] || 24;
+    var espKey = (fFmtEsp && fFmtEsp.value) || (mod && mod.espacio_firma) || 'normal';
+    var firmaPx = { compacto: 16, normal: 36, amplio: 68 }[espKey] || 36;
+    var titB = mod && mod.titulo_negrita === false ? false : true;
+    var titI = !!(mod && mod.titulo_cursiva);
+    var titU = mod && mod.titulo_subrayado === false ? false : true;
+
+    prev.style.fontFamily = fuenteCss(fuente);
+    prev.style.fontSize = (tamCuerpo + 0.5) + 'px';
+    prev.style.lineHeight = String(interlineado);
+
     var html = '';
     if (mod && mod.membrete_tipo === 'imagen' && mod.header_url) {
-      html += '<div style="text-align:center;margin-bottom:14px"><img src="' + mod.header_url + '" alt="' + esc(mod.membrete_nombre || 'Membrete') + '" style="max-height:74px"></div>';
+      html += '<div style="text-align:center;margin-bottom:8px"><img src="' + mod.header_url + '" alt="' + esc(mod.membrete_nombre || 'Membrete') + '" style="max-height:74px"></div>';
     } else if (mod && mod.membrete_tipo === 'texto') {
       var l1 = sustituirHtml(mod.membrete_l1 || '', mapa);
       var l2 = sustituirHtml(mod.membrete_l2 || '', mapa);
       var l3 = sustituirHtml(mod.membrete_l3 || '', mapa);
-      html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:18px">'
+      html += '<div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:8px">'
         + (l1 ? '<div style="font-size:14px;font-weight:700;color:#1e3a8a;text-transform:uppercase">' + l1 + '</div>' : '')
         + (l2 ? '<div style="font-size:11px;color:#4b5563;margin-top:2px">' + l2 + '</div>' : '')
         + (l3 ? '<div style="font-size:10.5px;color:#6b7280">' + l3 + '</div>' : '')
@@ -457,27 +515,31 @@
 
     var tit = (mod && mod.titulo != null) ? mod.titulo.trim() : 'CONSTANCIA';
     if (tit) {
-      html += '<div style="text-align:center;font-size:17px;font-weight:700;text-decoration:underline;margin:10px 0 20px;letter-spacing:0.5px">'
+      html += '<div style="text-align:center;font-size:' + (tamTitulo + 1) + 'px;'
+        + 'font-weight:' + (titB ? '700' : '400') + ';'
+        + 'font-style:' + (titI ? 'italic' : 'normal') + ';'
+        + 'text-decoration:' + (titU ? 'underline' : 'none') + ';'
+        + 'margin:' + topPx + 'px 0 20px;letter-spacing:0.5px">'
         + sustituirHtml(tit, mapa) + '</div>';
     }
 
     var cuerpoBase = (mod && mod.cuerpo) ? mod.cuerpo : '';
     var bloques = cuerpoBase.replace(/\r\n/g, '\n').split(/\n\s*\n/).filter(function (b) { return b.trim(); });
-    html += '<div style="flex:1">';
+    html += '<div style="flex:1' + (!tit ? ';margin-top:' + topPx + 'px' : '') + '">';
     if (bloques.length) {
       bloques.forEach(function (b) {
-        html += '<p style="text-align:justify;text-indent:28px;margin:0 0 14px">'
-          + sustituirHtml(b.trim(), mapa).replace(/\n/g, '<br>') + '</p>';
+        html += '<p style="text-align:' + alignCss + ';text-indent:' + indentCss + ';line-height:' + interlineado + ';margin:0 0 14px">'
+          + sustituirHtml(b.trim(), mapa, true).replace(/\n/g, '<br>') + '</p>';
       });
     } else {
-      html += '<p style="text-align:justify;text-indent:28px;margin:0 0 14px">Se hace constar que ' + personaHtml + ' ' + motHtml + '.</p>';
-      html += '<p style="text-align:justify;text-indent:28px;margin:0 0 28px">Se extiende la presente en ' + esc(loc) + ' ' + esc(fechaEnLetras(fFecha.value)) + ' para ser presentada ante ' + esc(dest) + '.</p>';
+      html += '<p style="text-align:' + alignCss + ';text-indent:' + indentCss + ';line-height:' + interlineado + ';margin:0 0 14px">Se hace constar que ' + personaHtml + ' ' + motHtml + '.</p>';
+      html += '<p style="text-align:' + alignCss + ';text-indent:' + indentCss + ';line-height:' + interlineado + ';margin:0 0 20px">Se extiende la presente en ' + esc(loc) + ' ' + esc(fechaEnLetras(fFecha.value)) + ' para ser presentada ante ' + esc(dest) + '.</p>';
     }
     html += '</div>';
 
     var pieModelo = (mod && mod.pie_firma != null) ? mod.pie_firma.trim() : '{{ "{{ pie_firma }}" }}';
     var pieFinal = pieModelo ? sustituirHtml(pieModelo, mapa) : '';
-    html += '<div style="text-align:right;margin-top:24px;padding-right:8px">';
+    html += '<div style="text-align:right;margin-top:' + firmaPx + 'px;padding-right:8px">';
     if (firma) {
       var urlF = URL_FIRMA_BASE.replace('__FIRMA__', encodeURIComponent(firma));
       html += '<div style="margin-bottom:4px"><img src="' + urlF + '" alt="Firma" style="max-height:56px;margin-left:auto;margin-right:0"></div>';
@@ -524,6 +586,12 @@
       formato: fFormato ? fFormato.value : '',
       firma: fFirma ? fFirma.value : '',
       pie: fPie ? fPie.value : '',
+      fmtFuente: fFmtFuente ? fFmtFuente.value : '',
+      fmtTam: fFmtTam ? fFmtTam.value : '',
+      fmtInter: fFmtInter ? fFmtInter.value : '',
+      fmtAlign: fFmtAlign ? fFmtAlign.value : '',
+      fmtPos: fFmtPos ? fFmtPos.value : '',
+      fmtEsp: fFmtEsp ? fFmtEsp.value : '',
       detFamOpen: detFam ? !!detFam.open : false,
       avisoReusVisible: avisoReus ? !avisoReus.hidden : false
     };
@@ -533,7 +601,8 @@
     return JSON.stringify([
       est.tratamiento, est.nombre, est.dni, est.vinculo, est.alumno, est.curso,
       est.motivo, est.fecha, est.localidad, est.destinatario, est.plantilla,
-      est.formato, est.firma, est.pie
+      est.formato, est.firma, est.pie, est.fmtFuente, est.fmtTam, est.fmtInter,
+      est.fmtAlign, est.fmtPos, est.fmtEsp
     ]);
   }
 
@@ -623,6 +692,12 @@
     if (fFormato) fFormato.value = snap.formato || '';
     if (fFirma) fFirma.value = snap.firma || '';
     if (fPie) fPie.value = snap.pie || '';
+    if (fFmtFuente) fFmtFuente.value = snap.fmtFuente || '';
+    if (fFmtTam) fFmtTam.value = snap.fmtTam || '';
+    if (fFmtInter) fFmtInter.value = snap.fmtInter || '';
+    if (fFmtAlign) fFmtAlign.value = snap.fmtAlign || '';
+    if (fFmtPos) fFmtPos.value = snap.fmtPos || '';
+    if (fFmtEsp) fFmtEsp.value = snap.fmtEsp || '';
     if (detFam) detFam.open = !!snap.detFamOpen;
     if (avisoReus) avisoReus.hidden = !snap.avisoReusVisible;
   }
@@ -677,6 +752,13 @@
         fDest.value = 'quien corresponda';
         fFirma.value = '';
         fPie.value = '';
+        if (fFmtFuente) fFmtFuente.value = '';
+        if (fFmtTam) fFmtTam.value = '';
+        if (fFmtInter) fFmtInter.value = '';
+        if (fFmtAlign) fFmtAlign.value = '';
+        if (fFmtPos) fFmtPos.value = '';
+        if (fFmtEsp) fFmtEsp.value = '';
+        if (detFormato) detFormato.open = false;
         if (detFam) detFam.open = false;
         if (avisoReus) avisoReus.hidden = true;
       });
@@ -752,7 +834,7 @@
     });
   });
 
-  [fTrat, fFecha, fPlant, fFormato, fFirma].forEach(function (el) {
+  [fTrat, fFecha, fPlant, fFormato, fFirma, fFmtFuente, fFmtTam, fFmtInter, fFmtAlign, fFmtPos, fFmtEsp].forEach(function (el) {
     if (!el) return;
     el.addEventListener('input', function () {
       registrarCambioInmediato();
