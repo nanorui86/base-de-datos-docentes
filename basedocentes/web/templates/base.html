@@ -16,7 +16,7 @@
 })();
 </script>
 </head>
-<body>
+<body data-remoto="{{ '1' if es_cliente_remoto else '0' }}">
 <aside class="sidebar">
   <div class="sidebar-brand">
     <div class="brand-badge" aria-hidden="true">
@@ -96,12 +96,17 @@
         <button type="button" data-tema="oscuro">Oscuro</button>
       </div>
     </div>
-    <button type="submit" class="btn btn-sm w-full" title="Cierra la app en el acto (también se cierra sola al cerrar la pestaña o el navegador)">Cerrar la app</button>
+    <button type="submit" class="btn btn-sm w-full" title="{{ 'Cierra solo esta pestaña sin apagar la app para el resto de Secretaría' if es_cliente_remoto else 'Cierra la app (avisa si hay otras PCs trabajando)' }}">Cerrar la app</button>
     <div class="sidebar-status">
       <span><span class="dot-ok"></span>Guardado automático</span>
       <span class="tabular" style="font-weight:600">{{ total_fichas() }} fichas</span>
     </div>
-    <div class="sidebar-meta">Se cierra sola al cerrar el navegador</div>
+    {% if es_cliente_remoto %}
+    <div class="sidebar-net" title="Conectado por red local a {{ pc_anfitriona }}">Conectado a <strong>{{ pc_anfitriona }}</strong></div>
+    {% elif url_red %}
+    <button type="button" class="sidebar-net" data-copiar="{{ url_red }}" title="Clic para copiar el enlace de red local (podés guardarlo en favoritos en las otras PCs)">En red: <code>{{ url_red | replace('http://', '') | trim('/') }}</code></button>
+    {% endif %}
+    <div class="sidebar-meta">{{ 'La app sigue abierta en ' ~ pc_anfitriona if es_cliente_remoto else 'Se cierra sola al cerrar todas las PCs' }}</div>
     <a href="{{ url_for('ayuda') }}#versiones" class="sidebar-version" title="Ver novedades y registro de cambios (actualizado el {{ app_fecha_version }})">
       <span class="tabular">Versión {{ app_version }}</span>
       <span class="sidebar-version-link">Novedades →</span>
@@ -144,13 +149,62 @@
     capa.hidden = true;
     document.querySelectorAll('form[data-enviando]').forEach(function (f) { delete f.dataset.enviando; });
   });
+  var esRemoto = document.body && document.body.dataset.remoto === '1';
+  function copiarTexto(txt, el) {
+    function avisarCopiado() {
+      if (!el) return;
+      var orig = el.dataset.textoOrig || el.textContent;
+      el.dataset.textoOrig = orig;
+      el.textContent = '¡Ruta copiada!';
+      setTimeout(function () { el.textContent = orig; }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(avisarCopiado).catch(function () {
+        copiarFallback(txt, avisarCopiado);
+      });
+    } else {
+      copiarFallback(txt, avisarCopiado);
+    }
+  }
+  function copiarFallback(txt, cb) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (cb) cb();
+    } catch (_e) {
+      window.prompt('Copiá esta ruta:', txt);
+    }
+  }
   document.addEventListener('click', function (e) {
+    var btnCopiar = e.target.closest('[data-copiar]');
+    if (btnCopiar) {
+      e.preventDefault();
+      copiarTexto(btnCopiar.dataset.copiar, btnCopiar);
+      return;
+    }
     var a = e.target.closest('[data-abrir]');
     if (!a) return;
     e.preventDefault();
+    if (esRemoto) {
+      copiarTexto(a.dataset.abrir, a);
+      return;
+    }
     var datos = new URLSearchParams({csrf: token, ruta: a.dataset.abrir});
     fetch('{{ url_for("abrir") }}', {method: 'POST', body: datos}).then(function (r) {
-      if (!r.ok) alert('No se pudo abrir la carpeta. Si es una carpeta de red, revisá que esté conectada.');
+      if (r.status === 204) return;
+      if (r.ok) {
+        return r.json().then(function (d) {
+          if (d && d.remoto) copiarTexto(d.ruta || a.dataset.abrir, a);
+        }).catch(function () {});
+      }
+      alert('No se pudo abrir la carpeta. Si es una carpeta de red, revisá que esté conectada.');
     });
   });
 

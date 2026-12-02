@@ -10,11 +10,22 @@
   <div class="banner banner-ok stack-sm" id="banner-resultado-doc">
     <div style="font-weight:600">Constancia lista para {{ resultado.docente }} ({{ resultado.generados | length }} archivo{{ 's' if (resultado.generados | length) != 1 }})</div>
     <div>
-      Guardada en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta en el Explorador"><code>{{ resultado.carpeta }}</code></a>
+      Guardada en
+      {% if es_cliente_remoto %}
+      <code>{{ resultado.carpeta }}</code>
+      <button type="button" class="btn btn-sm" data-copiar="{{ resultado.carpeta }}" style="margin-left:6px">Copiar ruta</button>
+      {% else %}
+      <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta en el Explorador"><code>{{ resultado.carpeta }}</code></a>
       <span class="text-muted">(clic para abrir)</span>
+      {% endif %}
     </div>
-    <ul style="margin:4px 0 0;padding-left:18px" class="text-xs">
-      {% for arch in resultado.generados %}<li>{{ arch }}</li>{% endfor %}
+    <ul class="text-xs descargas-lista">
+      {% for arch in resultado.generados %}
+      <li>
+        <span>{{ arch }}</span>
+        <a class="btn btn-sm" href="{{ url_for('descargar_documento', carpeta=resultado.carpeta, archivo=arch) }}">{{ etiqueta_descarga(arch) }}</a>
+      </li>
+      {% endfor %}
     </ul>
     {% if resultado.fallidos %}
     <div class="banner banner-error">

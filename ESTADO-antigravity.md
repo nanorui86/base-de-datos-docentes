@@ -195,5 +195,22 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
   - Vistas previas A4 en vivo con bloque inferior `flex` (sello a la izquierda, firma + pie a la derecha), integración con `↶ Deshacer` y persistencia/reutilización del sello en el historial de *Constancias generales*.
 - **Versión, pruebas y compilación:** subida a **`v2.4.0`** (`basedocentes/version.py` y `BaseDocentes.iss`), nueva suite `tests/test_sello_constancias.py` (datos ficticios e imágenes PNG sintéticas), validación JS con `node --check`, `pytest` en verde y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
 
+## 2026-12-02 — Uso simultáneo en las 3 PCs de Secretaría en red local (`v2.5.0`)
+- **Servidor único en red local (LAN) con descubrimiento automático (`basedocentes/lanzador.py`):**
+  - La app escucha en `0.0.0.0:<puerto>` con `threaded=True`, leyendo `"puerto"` opcional de `config.json` (`5842` por defecto, con fallback automático a un puerto libre si estuviera ocupado) y registrando su estado vivo en `.servidor.json` en la carpeta compartida (`url`, `url_host`, `ip`, `host`, `pc`, `puerto`, `pid`, `ts`, `version`), renovado cada 30 s.
+  - Al ejecutar `BaseDocentes.exe` en otra PC (`SECRETARIA2`, `SECRETARIA3`), primero consulta `GET /salud` (ignorando proxies de Windows): si responde `{"ok": true}`, abre Google Chrome directo en esa URL sin abrir conexiones SQLite ni bloquear nada.
+  - Si el latido en otra PC es reciente (< 2 min) pero `/salud` no responde, muestra un aviso claro sobre el Firewall de Windows («Permitir acceso» en redes privadas) con opciones para Reintentar, Abrir igualmente (solo si la otra PC ya se cerró) o Cancelar.
+  - `MonitorActividad` registra pestañas locales y remotas (con IP por pestaña), manteniendo vivo el servidor mientras cualquier PC siga trabajando.
+- **Seguridad LAN, SQLite seguro y concurrencia de Word COM (`basedocentes/web/app.py`, `basedocentes/db.py`, `basedocentes/respaldo.py`, `basedocentes/word.py`):**
+  - Nuevo endpoint `GET /salud` (sin datos personales) y validación de `Host` en `proteger()` que permite `127.0.0.1`, `localhost`, el hostname local y las IPs LAN del servidor mientras rechaza hosts ajenos (anti DNS rebinding intacto).
+  - SQLite configurado con `timeout=15.0` y `PRAGMA busy_timeout = 15000`; `PRAGMA journal_mode = WAL` únicamente en disco local y `PRAGMA journal_mode = DELETE` en rutas UNC (`\\...`) o unidades de red mapeadas (`db.es_ruta_red()`). `respaldo.diagnostico()` y `_copiar()` con timeouts seguros.
+  - `threading.Lock()` global (`_LOCK_WORD`) en `basedocentes/word.py` serializando `con_documento()` y `SesionWord` para evitar colisiones COM cuando dos PCs emiten PDFs simultáneamente.
+- **Experiencia completa para PCs remotas (`basedocentes/web/app.py`, `base.html`, `error.html`, `trabajo.html`, `constancias_docente.html`, `constancias_generales.html`, `evento.html`, `anio.html`, `carpetas.html`, `estilo.css`):**
+  - Nuevo endpoint `GET /descargar-documento` validado estrictamente con `os.path.realpath` dentro de `salida` y `listas` (bloqueando *path traversal* y archivos ajenos) con botones «Descargar Word» / «Descargar PDF» / «Descargar Excel» al emitir constancias, libros y listas.
+  - `POST /abrir` nunca ejecuta `explorer.exe` en la PC anfitriona si el pedido viene de un cliente remoto; en su lugar permite copiar la ruta de red al portapapeles.
+  - `POST /salir` no apaga el servidor cuando lo pulsa una PC remota, y solicita confirmación explícita en la PC anfitriona si hay otras PCs activas en los últimos 2 minutos.
+  - Barra lateral con indicador discreto de red (`En red: <PC>:<puerto>` clicable para copiar o `Conectado a <PC>`).
+- **Versión, pruebas y compilación:** subida a **`v2.5.0`** (`basedocentes/version.py` y `BaseDocentes.iss`), nueva suite `tests/test_multi_pc.py` (datos ficticios), validación JS con `node --check`, `pytest` en verde y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
+
 ## Directiva operativa para agentes (Gugel / Orca / Antigravity)
 - Ver [`AGENTS.md`](AGENTS.md): **siempre** correr las pruebas con `.venv\Scripts\python -m pytest` y **recompilar `dist\BaseDocentes.exe`** con `.venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec` tras cada cambio de código, HTML o CSS, para que el usuario pueda probar inmediatamente el ejecutable actualizado.

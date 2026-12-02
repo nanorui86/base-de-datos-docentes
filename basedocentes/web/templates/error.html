@@ -5,7 +5,16 @@
   <div class="surface-card stack-md">
     <h1 class="page-title">{{ titulo or 'No se pudo completar' }}</h1>
     <p style="margin:0">{{ mensaje }}</p>
-    <div><a class="btn btn-primary" href="{{ url_for('lista') }}">Volver a Docentes</a></div>
+    <div class="row-bar">
+      <a class="btn btn-primary" href="{{ url_for('lista') }}">Volver a Docentes</a>
+      {% if confirmar_cierre %}
+      <form method="post" action="{{ url_for('salir') }}" style="margin:0">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="confirmar_remotos" value="1">
+        <button type="submit" class="btn btn-danger">Cerrar igualmente</button>
+      </form>
+      {% endif %}
+    </div>
   </div>
 </div>
 {% endblock %}

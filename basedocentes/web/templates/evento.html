@@ -21,8 +21,25 @@
   {% if resultado %}
   <div class="banner banner-ok stack-sm">
     <div style="font-weight:600">{{ resultado.generados | length }} archivo(s) listos</div>
-    <div>Guardados en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta"><code>{{ resultado.carpeta }}</code></a> <span class="text-muted">(clic para abrir)</span></div>
-    <ul style="margin:4px 0 0;padding-left:18px" class="text-xs">{% for r in resultado.generados %}<li>{{ r.replace('\\', '/').rsplit('/', 1)[-1] }}</li>{% endfor %}</ul>
+    <div>
+      Guardados en
+      {% if es_cliente_remoto %}
+      <code>{{ resultado.carpeta }}</code>
+      <button type="button" class="btn btn-sm" data-copiar="{{ resultado.carpeta }}" style="margin-left:6px">Copiar ruta</button>
+      {% else %}
+      <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta"><code>{{ resultado.carpeta }}</code></a>
+      <span class="text-muted">(clic para abrir)</span>
+      {% endif %}
+    </div>
+    <ul class="text-xs descargas-lista">
+      {% for r in resultado.generados %}
+      {% set nom = r.replace('\\', '/').rsplit('/', 1)[-1] %}
+      <li>
+        <span>{{ nom }}</span>
+        <a class="btn btn-sm" href="{{ url_for('descargar_documento', ruta=r) }}">{{ etiqueta_descarga(nom) }}</a>
+      </li>
+      {% endfor %}
+    </ul>
     {% if resultado.fallidos %}<div class="banner banner-error"><strong>No se pudieron generar:</strong><ul>{% for r in resultado.fallidos %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endif %}
   </div>
   {% endif %}

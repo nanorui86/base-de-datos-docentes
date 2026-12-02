@@ -1,9 +1,20 @@
 """Versión actual de la aplicación y registro de cambios (fuente única de verdad)."""
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 FECHA_VERSION = "02/12/2026"
 
 HISTORIAL_VERSIONES = [
+    {
+        "version": "2.5.0",
+        "fecha": "02/12/2026",
+        "titulo": "Uso simultáneo en las 3 PCs de Secretaría en red local",
+        "cambios": [
+            "Varias PCs de Secretaría pueden tener Base de Docentes abierta y trabajar al mismo tiempo sin bloqueos: la primera PC que abre aloja el servidor en red local (puerto 5842 por defecto, configurable en config.json) y las demás se conectan solas en Google Chrome sin tocar docentes.db por red.",
+            "Descarga directa «Descargar Word» / «Descargar PDF» / «Descargar Excel» desde el navegador al emitir constancias, libros y listas (además de seguir guardando en la carpeta compartida), con copiado de ruta en 1 clic desde PCs remotas.",
+            "Cierre inteligente y protección de datos: si una PC remota toca «Cerrar la app» solo cierra su pestaña sin apagar el servidor de los demás; si la PC anfitriona intenta cerrar mientras otras PCs trabajan, avisa antes de apagar.",
+            "Concurrencia reforzada: SQLite con timeout extendido y WAL automático en disco local (nunca WAL sobre red compartida) más cola automática en Word para emitir PDFs desde varias PCs al mismo tiempo sin errores.",
+        ],
+    },
     {
         "version": "2.4.0",
         "fecha": "02/12/2026",

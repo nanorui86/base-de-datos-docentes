@@ -10,13 +10,13 @@
   </div>
 
   <div class="banner banner-info stack-sm">
-    <div style="font-weight:600">Uso desde varias PCs · Esta PC: {{ pc }}</div>
-    <div class="text-xs">Carpeta del programa y la base: <code>{{ base or 'carpeta de desarrollo' }}</code></div>
+    <div style="font-weight:600">Uso simultáneo desde varias PCs · Esta PC: {{ pc }}</div>
+    <div class="text-xs">Carpeta del programa y la base: <code>{{ base or 'carpeta de desarrollo' }}</code>{% if url_red %} · En red local: <code>{{ url_red }}</code>{% endif %}</div>
     {% if base_local %}<div class="banner banner-aviso text-xs" style="margin-top:4px">Está en un disco local de esta PC: las demás no verán esta base hasta que la carpeta esté compartida en red.</div>{% endif %}
     <ul class="text-xs text-muted" style="margin:2px 0 0;padding-left:18px;line-height:1.55">
       <li>Usá rutas de red (<code>\\SECRETARIA\...</code>) o nombres relativos para que funcionen desde todas las PCs.</li>
       <li>Conviene que los <strong>respaldos</strong> estén en una carpeta sincronizada con Drive o en otro disco.</li>
-      <li>Solo una persona a la vez puede tener la app abierta; la segunda recibe un aviso automático.</li>
+      <li>Varias PCs de Secretaría pueden trabajar al mismo tiempo: la primera que abre aloja el servidor en red local y las demás se conectan solas en Chrome sin bloquear la base.</li>
     </ul>
   </div>
 

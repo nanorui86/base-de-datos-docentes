@@ -1,4 +1,4 @@
-"""Interfaz web local de la base de docentes (Flask). Solo escucha en 127.0.0.1."""
+"""Interfaz web local y en red LAN de la base de docentes (Flask)."""
 import datetime
 import io
 import json
@@ -24,7 +24,7 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, r
 from openpyxl import Workbook
 
 from .. import (constancias_generales as cg, db, docentes, documentos, eventos, feriados,
-                historial, importar_listas, instituciones, planilla_horas as ph,
+                historial, importar_listas, instituciones, lanzador, planilla_horas as ph,
                 planillas as libros, plantillas_editor, respaldo, trabajos, ventanas,
                 version as app_version, word)
 
@@ -122,13 +122,37 @@ def _etiqueta_volver(volver: str) -> str:
     return " · ".join(partes)
 
 
+def _host_sin_puerto(host_header: str) -> str:
+    h = (host_header or "").strip().lower()
+    if h.startswith("["):
+        fin = h.find("]")
+        return h[1:fin] if fin != -1 else h
+    return h.split(":")[0]
+
+
+def _etiqueta_descarga(nombre: str) -> str:
+    ext = os.path.splitext((nombre or "").strip())[1].lower()
+    if ext == ".pdf":
+        return "Descargar PDF"
+    if ext in (".docx", ".doc"):
+        return "Descargar Word"
+    if ext in (".xlsx", ".xls"):
+        return "Descargar Excel"
+    return "Descargar archivo"
+
+
 def crear_app(ruta_db: str, config: dict) -> Flask:
     app = Flask(__name__)
     app.secret_key = secrets.token_hex(32)
     app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
     app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
     app.config["TRABAJOS"] = trabajos.Registro()
-    LOCALES = {"127.0.0.1", "localhost"}
+    mi_host = socket.gethostname().lower()
+    mi_fqdn = socket.getfqdn().lower()
+    HOSTS_BASE = (
+        {"127.0.0.1", "localhost", "::1", mi_host, mi_host.split(".")[0], mi_fqdn}
+        | {ip.lower() for ip in lanzador.obtener_ips_locales()}
+    )
     config.setdefault("listas", os.path.join(os.path.dirname(config["salida"]),
                                              "Listas guardadas"))
     # La carpeta se abre en segundo plano (esperar su ventana tarda) y se trae al frente.
@@ -146,6 +170,30 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             except OSError:
                 pass
 
+    def _hosts_permitidos() -> set[str]:
+        extras = {str(h).strip().lower() for h in (app.config.get("HOSTS_PERMITIDOS") or ()) if h}
+        return HOSTS_BASE | extras
+
+    def _es_cliente_remoto() -> bool:
+        addr = (request.remote_addr or "").strip().lower()
+        return bool(addr) and addr not in ("127.0.0.1", "::1", "localhost")
+
+    def _pc_anfitriona() -> str:
+        return str(app.config.get("PC_ANFITRIONA") or socket.gethostname())
+
+    def _esta_dentro(ruta_real: str, bases: tuple[str, ...]) -> bool:
+        for clave in bases:
+            raiz_cfg = config.get(clave)
+            if not raiz_cfg:
+                continue
+            raiz_real = os.path.realpath(raiz_cfg)
+            try:
+                if os.path.commonpath([raiz_real, ruta_real]) == raiz_real:
+                    return True
+            except ValueError:
+                continue
+        return False
+
     def con() -> sqlite3.Connection:
         if "con" not in g:
             g.con = db.conectar(ruta_db, inicializar=False)
@@ -159,10 +207,12 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.before_request
     def proteger():
-        # Solo se atiende a quien entra por 127.0.0.1 o localhost: una página ajena que
-        # apunte su dominio a esta PC (DNS rebinding) llega con otro nombre de host.
-        if request.host.split(":")[0].lower() not in LOCALES:
-            abort(400, "Esta app solo se abre desde la misma PC.")
+        # Solo se atiende a quien entra por 127.0.0.1, localhost o el hostname/IP LAN propio:
+        # una página ajena que apunte su dominio a esta PC (DNS rebinding) llega con otro Host.
+        if _host_sin_puerto(request.host) not in _hosts_permitidos():
+            abort(400, "Esta app solo se abre desde la red local de Secretaría.")
+        if request.path == "/salud" and request.method == "GET":
+            return None
         mon = app.config.get("MONITOR")
         if mon is not None and request.path != "/pulso-salida":
             mon.entrar_peticion()
@@ -187,7 +237,46 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 "total_fichas": lambda: con().execute("SELECT COUNT(*) FROM docente").fetchone()[0],
                 "anio_actual": datetime.date.today().year, "endpoint": request.endpoint,
                 "app_version": app_version.VERSION,
-                "app_fecha_version": app_version.FECHA_VERSION}
+                "app_fecha_version": app_version.FECHA_VERSION,
+                "es_cliente_remoto": _es_cliente_remoto(),
+                "pc_anfitriona": _pc_anfitriona(),
+                "url_red": app.config.get("URL_RED", ""),
+                "url_red_ip": app.config.get("URL_RED_IP", ""),
+                "etiqueta_descarga": _etiqueta_descarga}
+
+    @app.get("/salud")
+    def salud():
+        return jsonify({
+            "ok": True,
+            "version": app_version.VERSION,
+            "pc": _pc_anfitriona(),
+            "puerto": int(app.config.get("PUERTO") or 0),
+        })
+
+    @app.get("/descargar-documento")
+    def descargar_documento():
+        ruta_raw = request.args.get("ruta", "").strip()
+        if not ruta_raw:
+            carpeta_raw = request.args.get("carpeta", "").strip()
+            archivo_raw = request.args.get("archivo", "").strip()
+            if not carpeta_raw or not archivo_raw:
+                abort(400, "Indicá qué archivo querés descargar.")
+            if (archivo_raw != os.path.basename(archivo_raw)
+                    or "/" in archivo_raw or "\\" in archivo_raw
+                    or archivo_raw in (".", "..")):
+                abort(403, "Ese archivo no se puede descargar desde acá.")
+            ruta_raw = os.path.join(carpeta_raw, archivo_raw)
+        real = os.path.realpath(ruta_raw)
+        bases_permitidas = ("salida", "listas")
+        es_raiz = any(
+            config.get(k) and real == os.path.realpath(config[k])
+            for k in bases_permitidas
+        )
+        if es_raiz or not _esta_dentro(real, bases_permitidas):
+            abort(403, "Ese archivo no se puede descargar desde acá.")
+        if not os.path.isfile(real):
+            abort(404, "Ese archivo ya no está disponible en la carpeta.")
+        return send_file(real, as_attachment=True, download_name=os.path.basename(real))
 
     @app.template_filter("fecha")
     def fecha_es(valor):
@@ -2403,10 +2492,17 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     @app.post("/abrir")
     def abrir():
         ruta = os.path.realpath(request.form.get("ruta", ""))
-        dentro = any(
-            ruta == os.path.realpath(config[k])
-            or ruta.startswith(os.path.realpath(config[k]) + os.sep) for k in CARPETAS)
-        if not dentro or not os.path.isdir(ruta) or not app.config.get("ABRIR"):
+        dentro = _esta_dentro(ruta, CARPETAS)
+        if not dentro or not os.path.isdir(ruta):
+            abort(400, "Esa carpeta no se puede abrir desde acá.")
+        if _es_cliente_remoto():
+            return jsonify({
+                "ok": False,
+                "remoto": True,
+                "ruta": ruta,
+                "mensaje": "Estás usando la app desde otra PC: copiá la ruta o descargá el archivo desde el navegador.",
+            }), 200
+        if not app.config.get("ABRIR"):
             abort(400, "Esa carpeta no se puede abrir desde acá.")
         app.config["ABRIR"](ruta)
         return "", 204
@@ -2462,7 +2558,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     def pulso():
         mon = app.config.get("MONITOR")
         if mon is not None:
-            mon.pulso(request.form.get("tab", ""))
+            mon.pulso(request.form.get("tab", ""), cliente=request.remote_addr or "127.0.0.1")
         return "", 204
 
     @app.post("/pulso-salida")
@@ -2474,6 +2570,33 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
 
     @app.post("/salir")
     def salir():
+        if _es_cliente_remoto():
+            pc = _pc_anfitriona()
+            return render_template(
+                "error.html",
+                titulo="Podés cerrar esta pestaña",
+                mensaje=(
+                    "Ya podés cerrar esta pestaña del navegador tranquila. "
+                    f"La app sigue abierta en {pc} para que el resto de Secretaría "
+                    "pueda seguir trabajando sin interrupciones."
+                ),
+            ), 200
+        mon = app.config.get("MONITOR")
+        remotos = mon.clientes_remotos_activos() if mon is not None else []
+        if remotos and request.form.get("confirmar_remotos") != "1":
+            cant = len(remotos)
+            quienes = ", ".join(remotos)
+            return render_template(
+                "error.html",
+                titulo="Hay otras PCs trabajando ahora",
+                mensaje=(
+                    f"En este momento hay {cant} otra{'s' if cant != 1 else ''} PC"
+                    f"{'s' if cant != 1 else ''} conectada{'s' if cant != 1 else ''} "
+                    f"({quienes}). Si cerrás la app en esta PC, se les va a cortar la conexión "
+                    "(lo ya guardado no se pierde). ¿Querés cerrarla igualmente?"
+                ),
+                confirmar_cierre=True,
+            ), 200
         apagar = app.config.get("APAGAR")
         if apagar:
             apagar()

@@ -14,15 +14,31 @@ def _sello() -> str:
 def diagnostico(ruta: str) -> str:
     """'ok', 'bloqueada' (otra persona la está usando) o 'danada'."""
     try:
-        con = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True, timeout=0.3)
+        con = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True, timeout=1.5)
         try:
-            return "ok" if con.execute("PRAGMA integrity_check").fetchone()[0] == "ok" \
-                else "danada"
+            con.execute("PRAGMA busy_timeout = 1500")
+            if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                return "danada"
         finally:
             con.close()
+        # En modo WAL un lector (mode=ro) no ve locks exclusivos de escritura:
+        # comprobar con BEGIN IMMEDIATE + ROLLBACK sin modificar datos.
+        if os.access(ruta, os.W_OK):
+            con_w = sqlite3.connect(ruta, timeout=1.5, isolation_level=None)
+            try:
+                con_w.execute("PRAGMA busy_timeout = 1500")
+                con_w.execute("BEGIN IMMEDIATE")
+                con_w.execute("ROLLBACK")
+            finally:
+                con_w.close()
+        return "ok"
     except sqlite3.OperationalError as e:
-        return "bloqueada" if "locked" in str(e).lower() or "busy" in str(e).lower() \
-            else "danada"
+        msg = str(e).lower()
+        if "locked" in msg or "busy" in msg:
+            return "bloqueada"
+        if "readonly" in msg:
+            return "ok"
+        return "danada"
     except sqlite3.DatabaseError:
         return "danada"
 
@@ -33,9 +49,11 @@ def es_valido(ruta: str) -> bool:
 
 def _copiar(origen: str, destino: str) -> None:
     """Copia consistente con la API de backup de SQLite (sirve con la base abierta)."""
-    src = sqlite3.connect(origen)
-    dst = sqlite3.connect(destino)
+    src = sqlite3.connect(origen, timeout=15.0)
+    dst = sqlite3.connect(destino, timeout=15.0)
     try:
+        src.execute("PRAGMA busy_timeout = 15000")
+        dst.execute("PRAGMA busy_timeout = 15000")
         src.backup(dst)
     finally:
         dst.close()

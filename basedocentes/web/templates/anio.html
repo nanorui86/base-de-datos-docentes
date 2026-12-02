@@ -64,8 +64,24 @@
   {% if guardada %}
   <div class="banner banner-ok stack-sm">
     <div style="font-weight:600">Lista archivada correctamente</div>
-    <div>Carpeta: <a href="#" class="ruta" data-abrir="{{ guardada.carpeta }}" title="Abrir esta carpeta"><code>{{ guardada.carpeta }}</code></a> <span class="text-muted">(clic para abrir)</span></div>
-    <div class="text-xs">{{ guardada.archivos | join(' · ') }}</div>
+    <div>
+      Carpeta:
+      {% if es_cliente_remoto %}
+      <code>{{ guardada.carpeta }}</code>
+      <button type="button" class="btn btn-sm" data-copiar="{{ guardada.carpeta }}" style="margin-left:6px">Copiar ruta</button>
+      {% else %}
+      <a href="#" class="ruta" data-abrir="{{ guardada.carpeta }}" title="Abrir esta carpeta"><code>{{ guardada.carpeta }}</code></a>
+      <span class="text-muted">(clic para abrir)</span>
+      {% endif %}
+    </div>
+    <ul class="text-xs descargas-lista">
+      {% for arch in guardada.archivos %}
+      <li>
+        <span>{{ arch }}</span>
+        <a class="btn btn-sm" href="{{ url_for('descargar_documento', carpeta=guardada.carpeta, archivo=arch) }}">{{ etiqueta_descarga(arch) }}</a>
+      </li>
+      {% endfor %}
+    </ul>
   </div>
   {% endif %}
 

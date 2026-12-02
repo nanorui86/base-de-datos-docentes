@@ -1,6 +1,11 @@
 """Conexión a SQLite y esquema de la base de docentes."""
+import ctypes
+import os
 import sqlite3
 import unicodedata
+
+TIMEOUT_SQLITE = 15.0
+BUSY_TIMEOUT_MS = 15000
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS docente (
@@ -130,13 +135,41 @@ def sin_tildes(texto: str) -> str:
     return "".join(c for c in nfd if unicodedata.category(c) != "Mn").lower()
 
 
+def es_ruta_red(ruta: str) -> bool:
+    """True si `ruta` apunta a una carpeta compartida UNC (\\\\...) o unidad de red mapeada."""
+    if not ruta or ruta == ":memory:":
+        return False
+    bruta = ruta.strip()
+    if bruta.startswith(("\\\\", "//")):
+        return True
+    if os.name == "nt":
+        abs_ruta = os.path.abspath(bruta)
+        if abs_ruta.startswith("\\\\"):
+            return True
+        unidad, _ = os.path.splitdrive(abs_ruta)
+        if unidad and len(unidad) == 2 and unidad[1] == ":":
+            try:
+                # DRIVE_REMOTE == 4
+                return ctypes.windll.kernel32.GetDriveTypeW(unidad + "\\") == 4
+            except (AttributeError, OSError):
+                return False
+    return False
+
+
 def conectar(ruta: str, inicializar: bool = True) -> sqlite3.Connection:
-    """Abre la base. El esquema se crea al arrancar, no en cada pedido (la base puede
-    estar en una carpeta de red y cada escritura cuesta)."""
-    con = sqlite3.connect(ruta)
+    """Abre la base con timeout seguro. Activa WAL solo en disco local (nunca sobre SMB/red)
+    y crea/actualiza el esquema al arrancar."""
+    con = sqlite3.connect(ruta, timeout=TIMEOUT_SQLITE)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    con.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     if inicializar:
+        if ruta != ":memory:":
+            modo = "DELETE" if es_ruta_red(ruta) else "WAL"
+            try:
+                con.execute(f"PRAGMA journal_mode = {modo}")
+            except sqlite3.OperationalError:
+                pass
         con.executescript(ESQUEMA)
         _actualizar_esquema(con)
         con.commit()

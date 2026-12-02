@@ -10,11 +10,22 @@
   <div class="banner banner-ok stack-sm" id="banner-resultado">
     <div style="font-weight:600">Constancia lista para {{ resultado.nombre }} ({{ resultado.generados | length }} archivo{{ 's' if (resultado.generados | length) != 1 }})</div>
     <div>
-      Guardada en <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta en el Explorador"><code>{{ resultado.carpeta }}</code></a>
+      Guardada en
+      {% if es_cliente_remoto %}
+      <code>{{ resultado.carpeta }}</code>
+      <button type="button" class="btn btn-sm" data-copiar="{{ resultado.carpeta }}" style="margin-left:6px">Copiar ruta</button>
+      {% else %}
+      <a href="#" class="ruta" data-abrir="{{ resultado.carpeta }}" title="Abrir esta carpeta en el Explorador"><code>{{ resultado.carpeta }}</code></a>
       <span class="text-muted">(clic para abrir)</span>
+      {% endif %}
     </div>
-    <ul style="margin:4px 0 0;padding-left:18px" class="text-xs">
-      {% for arch in resultado.generados %}<li>{{ arch }}</li>{% endfor %}
+    <ul class="text-xs descargas-lista">
+      {% for arch in resultado.generados %}
+      <li>
+        <span>{{ arch }}</span>
+        <a class="btn btn-sm" href="{{ url_for('descargar_documento', carpeta=resultado.carpeta, archivo=arch) }}">{{ etiqueta_descarga(arch) }}</a>
+      </li>
+      {% endfor %}
     </ul>
     {% if resultado.fallidos %}
     <div class="banner banner-error">
@@ -252,10 +263,21 @@
               {{ h['motivo'][:85] ~ ('…' if h['motivo'] | length > 85 else '') }}
             </td>
             <td class="text-xs">
-              {% if h['carpeta'] %}
-              <a href="#" class="ruta" data-abrir="{{ h['carpeta'] }}" title="Abrir carpeta donde se guardó">{{ h['archivo'] or 'Ver carpeta' }}</a>
+              {% if h['carpeta'] and h['archivo'] %}
+                <div class="stack-sm" style="gap:3px">
+                  {% for arch in h['archivo'].split(', ') if arch.strip() %}
+                  <div><a href="{{ url_for('descargar_documento', carpeta=h['carpeta'], archivo=arch.strip()) }}" title="Descargar archivo en esta PC">{{ arch.strip() }}</a></div>
+                  {% endfor %}
+                  {% if not es_cliente_remoto %}
+                  <div><a href="#" class="ruta text-11 text-muted" data-abrir="{{ h['carpeta'] }}" title="Abrir carpeta donde se guardó">Abrir carpeta</a></div>
+                  {% else %}
+                  <div><a href="#" class="ruta text-11 text-muted" data-copiar="{{ h['carpeta'] }}" title="Copiar ruta de red">Copiar ruta</a></div>
+                  {% endif %}
+                </div>
+              {% elif h['carpeta'] %}
+                <a href="#" class="ruta" data-abrir="{{ h['carpeta'] }}" title="{{ 'Copiar ruta de red' if es_cliente_remoto else 'Abrir carpeta donde se guardó' }}">Ver carpeta</a>
               {% else %}
-              {{ h['archivo'] or '—' }}
+                {{ h['archivo'] or '—' }}
               {% endif %}
             </td>
             <td style="text-align:right;white-space:nowrap">
