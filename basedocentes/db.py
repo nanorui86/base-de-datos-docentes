@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS institucion (
     distrito TEXT DEFAULT '',
     representante_legal TEXT DEFAULT '',
     nivel TEXT DEFAULT '',
-    region TEXT DEFAULT ''
+    region TEXT DEFAULT '',
+    sello TEXT NOT NULL DEFAULT ''
 );
 INSERT OR IGNORE INTO institucion (id) VALUES (1);
 CREATE TABLE IF NOT EXISTS evento (
@@ -115,6 +116,7 @@ CREATE TABLE IF NOT EXISTS constancia_general (
     destinatario TEXT NOT NULL DEFAULT 'quien corresponda',
     formato TEXT NOT NULL DEFAULT 'docx',
     firma TEXT NOT NULL DEFAULT '',
+    sello TEXT NOT NULL DEFAULT '',
     pie_firma TEXT NOT NULL DEFAULT '',
     archivo TEXT NOT NULL DEFAULT '',
     carpeta TEXT NOT NULL DEFAULT ''
@@ -157,6 +159,9 @@ def _actualizar_esquema(con: sqlite3.Connection) -> None:
               SELECT id, escuela, cue, diegep, distrito, representante_legal, nivel, region
               FROM institucion_vieja;
             DROP TABLE institucion_vieja;""")
+    cols_inst = {f[1] for f in con.execute("PRAGMA table_info(institucion)")}
+    if "sello" not in cols_inst:
+        con.execute("ALTER TABLE institucion ADD COLUMN sello TEXT NOT NULL DEFAULT ''")
     if "hasta_desconocida" not in {f[1] for f in con.execute("PRAGMA table_info(periodo)")}:
         con.execute("ALTER TABLE periodo ADD COLUMN hasta_desconocida "
                     "INTEGER NOT NULL DEFAULT 0")
@@ -232,8 +237,12 @@ def _actualizar_esquema(con: sqlite3.Connection) -> None:
             destinatario TEXT NOT NULL DEFAULT 'quien corresponda',
             formato TEXT NOT NULL DEFAULT 'docx',
             firma TEXT NOT NULL DEFAULT '',
+            sello TEXT NOT NULL DEFAULT '',
             pie_firma TEXT NOT NULL DEFAULT '',
             archivo TEXT NOT NULL DEFAULT '',
             carpeta TEXT NOT NULL DEFAULT ''
         )
     """)
+    cols_cg = {f[1] for f in con.execute("PRAGMA table_info(constancia_general)")}
+    if "sello" not in cols_cg:
+        con.execute("ALTER TABLE constancia_general ADD COLUMN sello TEXT NOT NULL DEFAULT ''")

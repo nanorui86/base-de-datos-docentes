@@ -237,6 +237,8 @@ def emitir(
     destinatario: str = "quien corresponda",
     firma: str | None = None,
     firma_nombre: str = "",
+    sello: str | None = None,
+    sello_nombre: str = "",
     pie_firma: str = "",
     institucion=None,
     ajustes_formato: dict | None = None,
@@ -276,11 +278,12 @@ def emitir(
         local_docx = (
             documentos.generar(
                 plantilla, ctx, os.path.join(tmp, base + ".docx"),
-                firma=firma, ajustes_formato=ajustes_formato,
+                firma=firma, sello=sello, ajustes_formato=ajustes_formato,
             )
             if ajustes_formato
             else documentos.generar(
-                plantilla, ctx, os.path.join(tmp, base + ".docx"), firma=firma
+                plantilla, ctx, os.path.join(tmp, base + ".docx"),
+                firma=firma, sello=sello,
             )
         )
         finales = [local_docx]
@@ -300,8 +303,8 @@ def emitir(
     cur = con.execute(
         "INSERT INTO constancia_general "
         "(emitida_en, fecha, tratamiento, nombre_completo, dni, vinculo, alumno, curso, "
-        "motivo, localidad, destinatario, formato, firma, pie_firma, archivo, carpeta) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "motivo, localidad, destinatario, formato, firma, sello, pie_firma, archivo, carpeta) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             emitida_en,
             fecha.isoformat(),
@@ -316,6 +319,7 @@ def emitir(
             ctx["destinatario"],
             formato,
             (firma_nombre or "").strip(),
+            (sello_nombre or "").strip(),
             (pie_firma or "").strip(),
             archivos_txt,
             carpeta,

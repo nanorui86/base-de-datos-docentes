@@ -7,9 +7,10 @@ import tempfile
 from typing import NamedTuple
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Mm
+from docx.shared import Cm, Mm, Pt
 from jinja2.sandbox import SandboxedEnvironment
 from docxtpl import DocxTemplate, InlineImage
 
@@ -18,6 +19,7 @@ from . import word
 MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO",
          "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
 ANCHO_FIRMA_MM = 45
+ANCHO_SELLO_MM = 38
 
 _DIAS_LETRAS = [
     "cero", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve",
@@ -119,17 +121,108 @@ def contexto(docente, institucion, evento, fecha: datetime.date,
     }
 
 
+def _inyectar_sello_en_plantilla_legada(ruta_docx: str, ruta_sello: str) -> None:
+    """Retrocompatibilidad: si una plantilla vieja o subida a mano no tiene el marcador
+    `{{ sello }}`, envuelve el bloque final de firma (párrafos a la derecha) en una tabla
+    invisible 1x2 con el sello a la izquierda y la firma/pie intactos a la derecha."""
+    from . import plantillas_editor
+
+    doc = Document(ruta_docx)
+    parrafos = list(doc.paragraphs)
+
+    # Identificar párrafos finales alineados a la derecha (firma / línea / pie)
+    bloque_indices: list[int] = []
+    for i in range(len(parrafos) - 1, -1, -1):
+        p = parrafos[i]
+        txt = p.text.strip()
+        tiene_img = (
+            next(p._p.iter(qn("w:drawing")), None) is not None
+            or next(p._p.iter(qn("w:pict")), None) is not None
+        )
+        if p.alignment == WD_ALIGN_PARAGRAPH.RIGHT:
+            bloque_indices.append(i)
+        elif not txt and not tiene_img and bloque_indices:
+            bloque_indices.append(i)
+        elif not txt and not tiene_img:
+            continue
+        else:
+            break
+    bloque_indices.reverse()
+    # Quitar vacíos iniciales antes del primer párrafo real del bloque
+    while bloque_indices:
+        p0 = parrafos[bloque_indices[0]]
+        if (
+            p0.text.strip()
+            or next(p0._p.iter(qn("w:drawing")), None) is not None
+            or next(p0._p.iter(qn("w:pict")), None) is not None
+        ):
+            break
+        bloque_indices.pop(0)
+
+    ancho_cm = plantillas_editor.ancho_util_seccion_cm(doc.sections[0])
+    p_esp = doc.add_paragraph()
+    p_esp.paragraph_format.space_after = Pt(0)
+    p_esp.paragraph_format.line_spacing = Pt(2)
+
+    tbl = doc.add_table(rows=1, cols=2)
+    plantillas_editor.configurar_tabla_sello_firma(tbl, ancho_cm)
+
+    cel_izq = tbl.cell(0, 0)
+    p_sello = cel_izq.paragraphs[0]
+    p_sello.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p_sello.paragraph_format.space_before = Pt(0)
+    p_sello.paragraph_format.space_after = Pt(0)
+    p_sello.paragraph_format.left_indent = Cm(0.4)
+    p_sello.add_run().add_picture(ruta_sello, width=Mm(ANCHO_SELLO_MM))
+
+    cel_der = tbl.cell(0, 1)
+    if bloque_indices:
+        primero = parrafos[bloque_indices[0]]
+        sb_orig = primero.paragraph_format.space_before
+        p_esp.paragraph_format.space_before = sb_orig if sb_orig else Pt(24)
+        # Ubicar espaciador y tabla exactamente donde comenzaba el bloque de firma
+        primero._p.addprevious(p_esp._p)
+        primero._p.addprevious(tbl._tbl)
+
+        p_placeholder = cel_der.paragraphs[0]._p
+        for idx_pos, idx_p in enumerate(bloque_indices):
+            p_mov = parrafos[idx_p]
+            if idx_pos == 0:
+                p_mov.paragraph_format.space_before = Pt(0)
+            cel_der._tc.append(p_mov._p)
+        cel_der._tc.remove(p_placeholder)
+    else:
+        p_esp.paragraph_format.space_before = Pt(24)
+        p_der = cel_der.paragraphs[0]
+        p_der.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+
+    doc.save(ruta_docx)
+
+
 def generar(plantilla: str, contexto: dict, salida: str,
             firma: str | None = None,
-            ajustes_formato: dict | None = None) -> str:
+            ajustes_formato: dict | None = None,
+            sello: str | None = None) -> str:
     doc = DocxTemplate(plantilla)
+    env = SandboxedEnvironment()
+    tiene_marcador_sello = False
+    if sello:
+        try:
+            vars_tpl = doc.get_undeclared_template_variables(jinja_env=env)
+            tiene_marcador_sello = "sello" in vars_tpl
+        except Exception:  # noqa: BLE001
+            tiene_marcador_sello = False
     datos = dict(contexto)
     datos["firma"] = (InlineImage(doc, firma, width=Mm(ANCHO_FIRMA_MM))
                       if firma else "")
+    datos["sello"] = (InlineImage(doc, sello, width=Mm(ANCHO_SELLO_MM))
+                      if sello else "")
     # entorno aislado: una plantilla subida no puede ejecutar código
-    doc.render(datos, jinja_env=SandboxedEnvironment(), autoescape=True)
+    doc.render(datos, jinja_env=env, autoescape=True)
     os.makedirs(os.path.dirname(os.path.abspath(salida)), exist_ok=True)
     doc.save(salida)
+    if sello and not tiene_marcador_sello:
+        _inyectar_sello_en_plantilla_legada(salida, sello)
     if ajustes_formato:
         from . import plantillas_editor
         plantillas_editor.aplicar_formato_docx(salida, ajustes_formato)
@@ -296,7 +389,8 @@ def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = N
          formato: str = "docx", progreso=None, cancelado=None,
          al_generar=None, combinado: bool = False,
          nombre_combinado: str | None = None,
-         ajustes_formato: dict | None = None) -> ResultadoLote:
+         ajustes_formato: dict | None = None,
+         sello: str | None = None) -> ResultadoLote:
     """Genera documentos para cada docente de `filas`.
     - Con `combinado=False`: un archivo por docente en `carpeta`.
     - Con `combinado=True`: une todos los docentes en un solo archivo (un docente por página),
@@ -315,17 +409,15 @@ def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = N
                     break
                 base = nombre_archivo(d["apellido"], d["nombre"])
                 try:
-                    local = (
-                        generar(
-                            plantilla, contexto_de(d),
-                            os.path.join(tmp, f"{n:04d}_{base}.docx"), firma,
-                            ajustes_formato=ajustes_formato,
-                        )
-                        if ajustes_formato
-                        else generar(
-                            plantilla, contexto_de(d),
-                            os.path.join(tmp, f"{n:04d}_{base}.docx"), firma,
-                        )
+                    kwargs_gen = {}
+                    if ajustes_formato:
+                        kwargs_gen["ajustes_formato"] = ajustes_formato
+                    if sello:
+                        kwargs_gen["sello"] = sello
+                    local = generar(
+                        plantilla, contexto_de(d),
+                        os.path.join(tmp, f"{n:04d}_{base}.docx"), firma,
+                        **kwargs_gen,
                     )
                     parciales.append((d, local))
                 except Exception as e:  # noqa: BLE001
@@ -372,17 +464,15 @@ def lote(filas, plantilla: str, carpeta: str, contexto_de, firma: str | None = N
                     nombre = f"{base} ({d['id']})"
                 usados.add(nombre.lower())
                 try:
-                    local = (
-                        generar(
-                            plantilla, contexto_de(d),
-                            os.path.join(tmp, nombre + ".docx"), firma,
-                            ajustes_formato=ajustes_formato,
-                        )
-                        if ajustes_formato
-                        else generar(
-                            plantilla, contexto_de(d),
-                            os.path.join(tmp, nombre + ".docx"), firma,
-                        )
+                    kwargs_gen = {}
+                    if ajustes_formato:
+                        kwargs_gen["ajustes_formato"] = ajustes_formato
+                    if sello:
+                        kwargs_gen["sello"] = sello
+                    local = generar(
+                        plantilla, contexto_de(d),
+                        os.path.join(tmp, nombre + ".docx"), firma,
+                        **kwargs_gen,
                     )
                     finales = [local]
                     if usa_pdf:

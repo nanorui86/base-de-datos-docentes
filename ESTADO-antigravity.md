@@ -179,5 +179,21 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
   - Nueva sección **«Versión actual y registro de cambios»** en *Ayuda y manual* (`/ayuda#versiones`) compatible con los temas *Cálido*, *Sistema* y *Oscuro*.
 - **Compatibilidad, pruebas y compilación:** 0 cambios en el esquema de `docentes.db`, nueva suite `tests/test_chrome_y_version.py`, suite completa `pytest` en verde y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
 
+## 2026-12-02 — Sello de la escuela (izquierda) en constancias y predeterminado por escuela (`v2.4.0`)
+- **Gestión compartida de sellos en Configuración → Plantillas y firmas (`basedocentes/plantillas_editor.py`, `basedocentes/web/app.py`, `plantillas.html`):**
+  - Nueva sección **«Sellos de la escuela»** (`#seccion-sellos`) con almacenamiento en `plantillas_usuario/sellos/` (`.png`/`.jpg` validado con `_validar_imagen_bytes()` + metadatos `.json`), miniaturas, subida con nombre descriptivo, borrado con confirmación y ruta `GET /plantillas/sellos/<sid>` protegida contra *path traversal*.
+  - En todos los selectores de sello al emitir se muestran primero los sellos subidos (`Sellos de la escuela`) y, como respaldo, las imágenes que existan en `carpeta_firmas` (`Imágenes de carpeta de firmas`).
+- **Sello predeterminado por escuela y migración retrocompatible (`basedocentes/db.py`, `basedocentes/instituciones.py`, `escuela.html`):**
+  - Se agregaron `institucion.sello` y `constancia_general.sello` (ambas `TEXT NOT NULL DEFAULT ''`) tanto en `ESQUEMA` como en `_actualizar_esquema()`, manteniendo 100% compatibilidad hacia atrás con bases existentes.
+  - Desde **Configuración → Escuelas** cada escuela puede definir su sello predeterminado, que queda preseleccionado al emitir en *De un docente*, *Generales / Familias* y *De jornadas* (siempre modificable a otro sello o «Sin sello»).
+- **Bloque inferior invisible 1×2 en `.docx` / PDF y compatibilidad con plantillas viejas (`basedocentes/documentos.py`, `basedocentes/plantillas_editor.py`, `plantillas/*.docx`):**
+  - Las tres plantillas oficiales (`constancia_laboral.docx`, `constancia_general.docx`, `constancia_jornada.docx`) y los modelos creados desde el editor (`construir_docx()`) usan una tabla invisible 1×2 con alineación vertical inferior: `{{ sello }}` a la izquierda (`ANCHO_SELLO_MM = 38`) y `{{ firma }}` + pie a la derecha.
+  - **Retrocompatibilidad automática:** si se elige un sello sobre una plantilla vieja o personalizada sin el marcador `{{ sello }}`, `documentos.generar()` envuelve el bloque final de firma en la tabla invisible 1×2 e inserta el sello a la izquierda sin romper el documento.
+  - `aplicar_formato_docx()` reconoce tanto la tabla final 1×2 como los párrafos legados alineados a la derecha, conservando *Espacio antes de la firma* y tamaño del pie.
+- **Formularios, vistas previas A4, «Deshacer» e historial (`constancias_docente.html`, `constancias_generales.html`, `evento.html`, `plantillas.html`):**
+  - Selectores separados **Sello de la escuela (izquierda)** y **Firma (derecha)** en las 3 pestañas (y en la ruta heredada `/docente/<id>/constancia`).
+  - Vistas previas A4 en vivo con bloque inferior `flex` (sello a la izquierda, firma + pie a la derecha), integración con `↶ Deshacer` y persistencia/reutilización del sello en el historial de *Constancias generales*.
+- **Versión, pruebas y compilación:** subida a **`v2.4.0`** (`basedocentes/version.py` y `BaseDocentes.iss`), nueva suite `tests/test_sello_constancias.py` (datos ficticios e imágenes PNG sintéticas), validación JS con `node --check`, `pytest` en verde y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
+
 ## Directiva operativa para agentes (Gugel / Orca / Antigravity)
 - Ver [`AGENTS.md`](AGENTS.md): **siempre** correr las pruebas con `.venv\Scripts\python -m pytest` y **recompilar `dist\BaseDocentes.exe`** con `.venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec` tras cada cambio de código, HTML o CSS, para que el usuario pueda probar inmediatamente el ejecutable actualizado.

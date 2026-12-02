@@ -4,7 +4,7 @@
 
 #define AppName "Base de Docentes"
 ; Mantener sincronizado con VERSION en basedocentes/version.py (verificado por pytest)
-#define AppVersion "2.3.0"
+#define AppVersion "2.4.0"
 #define AppExe "BaseDocentes.exe"
 
 [Setup]

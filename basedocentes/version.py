@@ -1,9 +1,19 @@
 """Versión actual de la aplicación y registro de cambios (fuente única de verdad)."""
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 FECHA_VERSION = "02/12/2026"
 
 HISTORIAL_VERSIONES = [
+    {
+        "version": "2.4.0",
+        "fecha": "02/12/2026",
+        "titulo": "Sello de la escuela (izquierda) en todas las constancias",
+        "cambios": [
+            "Nueva sección «Sellos de la escuela» en Configuración → Plantillas y firmas para subir imágenes de sello (.png o .jpg) compartidas automáticamente entre todas las PCs, manteniendo respaldo de la carpeta externa de firmas.",
+            "Cada escuela puede definir su sello predeterminado desde Configuración → Escuelas: se preselecciona solo al emitir constancias (De un docente, Generales / Familias y De jornadas) y siempre puede cambiarse o dejarse «Sin sello».",
+            "Las constancias en Word y PDF muestran el sello a la izquierda (~38 mm) y la firma con pie a la derecha en un bloque alineado e invisible, incluso sobre plantillas personalizadas creadas anteriormente, con vista previa A4 en vivo, Deshacer e historial reutilizable.",
+        ],
+    },
     {
         "version": "2.3.0",
         "fecha": "02/12/2026",

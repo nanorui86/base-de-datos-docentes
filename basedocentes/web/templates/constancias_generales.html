@@ -153,14 +153,22 @@
           </select>
         </div>
         <div>
-          <label for="cg-firma">Firma y sello <span style="font-weight:400">(opcional)</span></label>
+          <label for="cg-sello">Sello de la escuela <span style="font-weight:400">(izquierda)</span></label>
+          {% set sello_sel = fv.get('sello', sello_predeterminado) %}
+          {% set sello_vacio_lbl = 'Sin sello' %}
+          <select id="cg-sello" name="sello">
+            {% include "_sello_select_options.html" %}
+          </select>
+        </div>
+        <div>
+          <label for="cg-firma">Firma <span style="font-weight:400">(derecha, opcional)</span></label>
           {% set fir_sel = fv.get('firma', '') %}
           <select id="cg-firma" name="firma">
             <option value="">Sin firma digital</option>
             {% for f in firmas %}<option value="{{ f }}" {{ 'selected' if fir_sel == f }}>{{ f }}</option>{% endfor %}
           </select>
         </div>
-        <div>
+        <div class="span-all">
           <label for="cg-pie-firma">Pie de firma <span style="font-weight:400">(opcional)</span></label>
           <input type="text" id="cg-pie-firma" name="pie_firma"
                  value="{{ fv.get('pie_firma', '') }}"
@@ -262,6 +270,7 @@
                         data-localidad="{{ h['localidad'] }}"
                         data-destinatario="{{ h['destinatario'] }}"
                         data-firma="{{ h['firma'] }}"
+                        data-sello="{{ h['sello'] }}"
                         data-pie-firma="{{ h['pie_firma'] }}">Reutilizar datos</button>
                 <form method="post" action="{{ url_for('constancia_general_eliminar', id=h['id']) }}" style="margin:0"
                       onsubmit="return confirm('¿Quitar del historial la constancia de «{{ h['nombre_completo'] | replace("'", "") }}»?\n\nLos archivos Word o PDF ya guardados en tu carpeta no se borran.');">
@@ -288,6 +297,8 @@
 (function () {
   var MODELOS = {{ modelos_preview | tojson }};
   var ESC_DEF = {{ esc_def_info | tojson }};
+  var SELLOS_INFO = {{ sellos_info | tojson }};
+  var SELLO_DEFECTO = {{ sello_predeterminado | tojson }};
   var URL_FIRMA_BASE = {{ url_for('firma_imagen', nombre='__FIRMA__') | tojson }};
   var MOTIVO_DEFECTO = {{ motivos_rapidos[0][1] | tojson }};
   var HOY = {{ hoy | tojson }};
@@ -304,6 +315,7 @@
   var fDest = document.getElementById('cg-destinatario');
   var fPlant = document.getElementById('cg-plantilla');
   var fFormato = document.getElementById('cg-formato');
+  var fSello = document.getElementById('cg-sello');
   var fFirma = document.getElementById('cg-firma');
   var fPie = document.getElementById('cg-pie-firma');
   var fFmtFuente = document.getElementById('cg-fmt-fuente');
@@ -539,17 +551,25 @@
 
     var pieModelo = (mod && mod.pie_firma != null) ? mod.pie_firma.trim() : '{{ "{{ pie_firma }}" }}';
     var pieFinal = pieModelo ? sustituirHtml(pieModelo, mapa) : '';
-    html += '<div style="text-align:right;margin-top:' + firmaPx + 'px;padding-right:8px">';
+    var selloVal = fSello ? fSello.value.trim() : '';
+    var selloObj = selloVal ? SELLOS_INFO[selloVal] : null;
+    html += '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-top:' + firmaPx + 'px;padding:0 8px">';
+    html += '<div style="text-align:left;min-width:90px">';
+    if (selloObj && selloObj.url) {
+      html += '<img src="' + selloObj.url + '" alt="Sello de la escuela" style="max-height:60px;max-width:110px;object-fit:contain;display:block">';
+    }
+    html += '</div>';
+    html += '<div style="text-align:right">';
     if (firma) {
       var urlF = URL_FIRMA_BASE.replace('__FIRMA__', encodeURIComponent(firma));
       html += '<div style="margin-bottom:4px"><img src="' + urlF + '" alt="Firma" style="max-height:56px;margin-left:auto;margin-right:0"></div>';
     } else {
-      html += '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:6px">[Espacio para firma y sello]</div>';
+      html += '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:6px">[Espacio para firma]</div>';
     }
     if (pieFinal) {
       html += '<div style="font-weight:700;font-size:12.5px">' + pieFinal + '</div>';
     }
-    html += '</div>';
+    html += '</div></div>';
     if (mod && mod.membrete_tipo === 'imagen' && mod.footer_url) {
       html += '<div style="margin-top:24px;padding-top:8px"><img src="' + mod.footer_url + '" alt="Pie de página" style="max-height:48px"></div>';
     }
@@ -584,6 +604,7 @@
       destinatario: fDest ? fDest.value : '',
       plantilla: fPlant ? fPlant.value : '',
       formato: fFormato ? fFormato.value : '',
+      sello: fSello ? fSello.value : '',
       firma: fFirma ? fFirma.value : '',
       pie: fPie ? fPie.value : '',
       fmtFuente: fFmtFuente ? fFmtFuente.value : '',
@@ -601,7 +622,7 @@
     return JSON.stringify([
       est.tratamiento, est.nombre, est.dni, est.vinculo, est.alumno, est.curso,
       est.motivo, est.fecha, est.localidad, est.destinatario, est.plantilla,
-      est.formato, est.firma, est.pie, est.fmtFuente, est.fmtTam, est.fmtInter,
+      est.formato, est.sello, est.firma, est.pie, est.fmtFuente, est.fmtTam, est.fmtInter,
       est.fmtAlign, est.fmtPos, est.fmtEsp
     ]);
   }
@@ -690,6 +711,7 @@
     if (fDest) fDest.value = snap.destinatario || '';
     if (fPlant) fPlant.value = snap.plantilla || '';
     if (fFormato) fFormato.value = snap.formato || '';
+    if (fSello) fSello.value = snap.sello || '';
     if (fFirma) fFirma.value = snap.firma || '';
     if (fPie) fPie.value = snap.pie || '';
     if (fFmtFuente) fFmtFuente.value = snap.fmtFuente || '';
@@ -750,6 +772,7 @@
         fFecha.value = HOY;
         fLoc.value = 'Villa Ballester';
         fDest.value = 'quien corresponda';
+        if (fSello) fSello.value = SELLO_DEFECTO || '';
         fFirma.value = '';
         fPie.value = '';
         if (fFmtFuente) fFmtFuente.value = '';
@@ -786,6 +809,13 @@
           fFirma.value = d.firma;
         } else {
           fFirma.value = '';
+        }
+        if (fSello) {
+          if (d.sello && Array.prototype.some.call(fSello.options, function (o) { return o.value === d.sello; })) {
+            fSello.value = d.sello;
+          } else {
+            fSello.value = '';
+          }
         }
         fPie.value = d.pieFirma || '';
         fFecha.value = HOY;
@@ -834,7 +864,7 @@
     });
   });
 
-  [fTrat, fFecha, fPlant, fFormato, fFirma, fFmtFuente, fFmtTam, fFmtInter, fFmtAlign, fFmtPos, fFmtEsp].forEach(function (el) {
+  [fTrat, fFecha, fPlant, fFormato, fSello, fFirma, fFmtFuente, fFmtTam, fFmtInter, fFmtAlign, fFmtPos, fFmtEsp].forEach(function (el) {
     if (!el) return;
     el.addEventListener('input', function () {
       registrarCambioInmediato();

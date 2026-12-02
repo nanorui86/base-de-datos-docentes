@@ -1,0 +1,16 @@
+<option value="" {{ 'selected' if not sello_sel }}>{{ sello_vacio_lbl | default('Sin sello') }}</option>
+{% if sellos_propios %}
+<optgroup label="Sellos de la escuela">
+  {% for s in sellos_propios %}
+  <option value="{{ s['id'] }}" {{ 'selected' if sello_sel == s['id'] }}>{{ s['nombre'] }}</option>
+  {% endfor %}
+</optgroup>
+{% endif %}
+{% if firmas %}
+<optgroup label="Imágenes de carpeta de firmas">
+  {% for f in firmas %}
+  {% set val_f = 'firma:' ~ f %}
+  <option value="{{ val_f }}" {{ 'selected' if sello_sel == val_f }}>{{ f }}</option>
+  {% endfor %}
+</optgroup>
+{% endif %}

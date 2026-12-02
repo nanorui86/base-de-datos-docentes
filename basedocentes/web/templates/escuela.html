@@ -25,6 +25,20 @@
       <div><label>Región</label><input type="text" name="region" value="{{ s['region'] }}"></div>
       <div><label>Nivel o modalidad</label><input type="text" name="nivel" value="{{ s['nivel'] }}"></div>
       <div><label>Representante legal</label><input type="text" name="representante_legal" value="{{ s['representante_legal'] }}"></div>
+      <div class="span-all">
+        <label for="sello{{ s['id'] }}">Sello predeterminado de la escuela <span style="font-weight:400">(izquierda en constancias)</span></label>
+        <div class="row-bar" style="gap:10px;align-items:center">
+          <select id="sello{{ s['id'] }}" name="sello" style="flex:1;min-width:220px">
+            {% set sello_sel = s['sello'] or '' %}
+            {% set sello_vacio_lbl = 'Sin sello predeterminado' %}
+            {% include "_sello_select_options.html" %}
+          </select>
+          {% if s['sello'] and sellos_info.get(s['sello']) %}
+          <img src="{{ sellos_info[s['sello']]['url'] }}" alt="Sello {{ s['escuela'] }}" class="firma-thumb" style="width:52px;height:52px">
+          {% endif %}
+        </div>
+        <div class="text-11 text-muted" style="margin-top:3px">Se preselecciona al emitir constancias (siempre podés cambiarlo o quitarlo). ¿Falta subir el sello? Cargalo en <a href="{{ url_for('plantillas') }}#seccion-sellos">Plantillas y firmas → Sellos de la escuela</a>.</div>
+      </div>
     </div>
     <div><button class="btn btn-primary" type="submit">Guardar</button></div>
   </form>
@@ -42,6 +56,14 @@
       <div><label>Región</label><input type="text" name="region"></div>
       <div><label>Nivel o modalidad</label><input type="text" name="nivel"></div>
       <div><label>Representante legal</label><input type="text" name="representante_legal"></div>
+      <div class="span-all">
+        <label for="sello_nueva">Sello predeterminado de la escuela <span style="font-weight:400">(opcional)</span></label>
+        <select id="sello_nueva" name="sello">
+          {% set sello_sel = '' %}
+          {% set sello_vacio_lbl = 'Sin sello predeterminado' %}
+          {% include "_sello_select_options.html" %}
+        </select>
+      </div>
     </div>
     <div><button class="btn" type="submit">Agregar escuela</button></div>
   </form>

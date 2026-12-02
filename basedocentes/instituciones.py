@@ -1,7 +1,7 @@
 """Escuelas (instituciones): cada docente pertenece a una y las constancias salen con sus datos."""
 import sqlite3
 
-CAMPOS = ("escuela", "cue", "diegep", "distrito", "region", "nivel", "representante_legal")
+CAMPOS = ("escuela", "cue", "diegep", "distrito", "region", "nivel", "representante_legal", "sello")
 
 
 def listar(con) -> list[sqlite3.Row]:

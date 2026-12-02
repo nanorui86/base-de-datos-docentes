@@ -108,14 +108,22 @@
           </select>
         </div>
         <div>
-          <label for="cd-firma">Firma y sello <span style="font-weight:400">(opcional)</span></label>
-          {% set fir_sel = fv.get('firma', '') %}
-          <select id="cd-firma" name="firma">
-            <option value="">Sin firma ni sello</option>
-            {% for f in firmas %}<option value="{{ f }}" {{ 'selected' if fir_sel == f }}>{{ f }}</option>{% endfor %}
+          <label for="cd-sello">Sello de la escuela <span style="font-weight:400">(izquierda)</span></label>
+          {% set sello_sel = fv.get('sello', sello_predeterminado) %}
+          {% set sello_vacio_lbl = 'Sin sello' %}
+          <select id="cd-sello" name="sello">
+            {% include "_sello_select_options.html" %}
           </select>
         </div>
         <div>
+          <label for="cd-firma">Firma <span style="font-weight:400">(derecha, opcional)</span></label>
+          {% set fir_sel = fv.get('firma', '') %}
+          <select id="cd-firma" name="firma">
+            <option value="">Sin firma</option>
+            {% for f in firmas %}<option value="{{ f }}" {{ 'selected' if fir_sel == f }}>{{ f }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="span-all">
           <label for="cd-pie-firma">Pie de firma <span style="font-weight:400">(opcional)</span></label>
           <input type="text" id="cd-pie-firma" name="pie_firma"
                  value="{{ fv.get('pie_firma', 'Dirección de Educación Secundaria') }}"
@@ -173,6 +181,7 @@
   var MODELOS = {{ modelos_preview | tojson }};
   var ESCUELAS_INFO = {{ escuelas_info | tojson }};
   var ESC_DEF = {{ esc_def_info | tojson }};
+  var SELLOS_INFO = {{ sellos_info | tojson }};
   var URL_FIRMA_BASE = {{ url_for('firma_imagen', nombre='__FIRMA__') | tojson }};
   var URL_FICHA_BASE = {{ url_for('docente', id=0) | tojson }};
   var DOCENTES = {{ docentes_lista | tojson }};
@@ -189,7 +198,9 @@
   var fDest = document.getElementById('cd-destinatario');
   var fPlant = document.getElementById('cd-plantilla');
   var fFormato = document.getElementById('cd-formato');
+  var fSello = document.getElementById('cd-sello');
   var fFirma = document.getElementById('cd-firma');
+  var selloManual = {{ 'true' if fv and ('sello' in fv) else 'false' }};
   var fPie = document.getElementById('cd-pie-firma');
   var fInst = document.getElementById('cd-institucion');
   var fFmtFuente = document.getElementById('cd-fmt-fuente');
@@ -421,17 +432,25 @@
 
     var pieModelo = (mod && mod.pie_firma != null) ? mod.pie_firma.trim() : '{{ "{{ pie_firma }}" }}';
     var pieFinal = pieModelo ? sustituirHtml(pieModelo, mapa) : '';
-    html += '<div style="text-align:right;margin-top:' + firmaPx + 'px;padding-right:8px">';
+    var selloVal = fSello ? fSello.value.trim() : '';
+    var selloObj = selloVal ? SELLOS_INFO[selloVal] : null;
+    html += '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-top:' + firmaPx + 'px;padding:0 8px">';
+    html += '<div style="text-align:left;min-width:90px">';
+    if (selloObj && selloObj.url) {
+      html += '<img src="' + selloObj.url + '" alt="Sello de la escuela" style="max-height:60px;max-width:110px;object-fit:contain;display:block">';
+    }
+    html += '</div>';
+    html += '<div style="text-align:right">';
     if (firma) {
       var urlF = URL_FIRMA_BASE.replace('__FIRMA__', encodeURIComponent(firma));
       html += '<div style="margin-bottom:4px"><img src="' + urlF + '" alt="Firma" style="max-height:56px;margin-left:auto;margin-right:0"></div>';
     } else {
-      html += '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:6px">[Espacio para firma y sello]</div>';
+      html += '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:6px">[Espacio para firma]</div>';
     }
     if (pieFinal) {
       html += '<div style="font-weight:700;font-size:12.5px">' + pieFinal + '</div>';
     }
-    html += '</div>';
+    html += '</div></div>';
     if (mod && mod.membrete_tipo === 'imagen' && mod.footer_url) {
       html += '<div style="margin-top:24px;padding-top:8px"><img src="' + mod.footer_url + '" alt="Pie de página" style="max-height:48px"></div>';
     }
@@ -496,6 +515,7 @@
       destinatario: fDest ? fDest.value : '',
       plantilla: fPlant ? fPlant.value : '',
       formato: fFormato ? fFormato.value : '',
+      sello: fSello ? fSello.value : '',
       firma: fFirma ? fFirma.value : '',
       pie: fPie ? fPie.value : '',
       institucion: fInst ? fInst.value : '',
@@ -512,7 +532,7 @@
   function claveEstado(est) {
     return JSON.stringify([
       est.buscar, est.docente, est.texto, est.fecha, est.localidad,
-      est.destinatario, est.plantilla, est.formato, est.firma, est.pie,
+      est.destinatario, est.plantilla, est.formato, est.sello, est.firma, est.pie,
       est.institucion, est.fmtFuente, est.fmtTam, est.fmtInter,
       est.fmtAlign, est.fmtPos, est.fmtEsp
     ]);
@@ -598,6 +618,7 @@
     if (fDest) fDest.value = snap.destinatario || '';
     if (fPlant) fPlant.value = snap.plantilla || '';
     if (fFormato) fFormato.value = snap.formato || '';
+    if (fSello) fSello.value = snap.sello || '';
     if (fFirma) fFirma.value = snap.firma || '';
     if (fPie) fPie.value = snap.pie || '';
     if (fInst) fInst.value = snap.institucion || '';
@@ -692,7 +713,32 @@
     });
   });
 
-  [selDoc, fFecha, fPlant, fFormato, fFirma, fInst, fFmtFuente, fFmtTam, fFmtInter, fFmtAlign, fFmtPos, fFmtEsp].forEach(function (el) {
+  function sincronizarSelloEscuela() {
+    if (!fSello || selloManual) return;
+    var inst = instActual(docActual());
+    var pred = (inst && inst.sello) ? inst.sello : '';
+    var existe = pred && Array.prototype.some.call(fSello.options, function (o) { return o.value === pred; });
+    fSello.value = existe ? pred : '';
+  }
+
+  if (fSello) {
+    fSello.addEventListener('change', function () {
+      selloManual = true;
+      registrarCambioInmediato();
+      renderPreview();
+    });
+  }
+
+  [selDoc, fInst].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('change', function () {
+      sincronizarSelloEscuela();
+      registrarCambioInmediato();
+      renderPreview();
+    });
+  });
+
+  [fFecha, fPlant, fFormato, fFirma, fFmtFuente, fFmtTam, fFmtInter, fFmtAlign, fFmtPos, fFmtEsp].forEach(function (el) {
     if (!el) return;
     el.addEventListener('input', function () {
       registrarCambioInmediato();

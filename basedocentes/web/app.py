@@ -43,7 +43,8 @@ MARCADORES = [
     ("persona_completa", "Persona completa en constancias generales (tratamiento, nombre, DNI y vínculo)"),
     ("motivo", "Motivo de la constancia general"),
     ("localidad", "Localidad de emisión (ej. Villa Ballester)"),
-    ("horas", "Carga horaria"), ("firma", "Imagen de firma o sello"),
+    ("horas", "Carga horaria"), ("firma", "Imagen de firma"),
+    ("sello", "Imagen de sello de la escuela"),
 ]
 CAMPOS_FORM = ["apellido", "nombre", "tratamiento", "dni", "cohorte", "email",
                "telefono", "telefono2", "fecha_nacimiento", "cargo", "turno",
@@ -585,6 +586,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             if firma != os.path.basename(firma) or firma not in _firmas():
                 abort(400, "Esa firma no está en la carpeta de firmas.")
             ruta_firma = os.path.join(config["carpeta_firmas"], firma)
+        sello = request.form.get("sello", "").strip()
+        ruta_sello, _ = _resolver_sello(sello)
         escuela = _escuela_elegida()
         carpeta = os.path.join(config["salida"], f"Constancias {fecha.year}", "Individuales")
         plantilla = str(RAIZ / "plantillas" / "constancia_laboral.docx")
@@ -604,6 +607,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                     texto_laboral=texto_lab, destinatario=destinatario, pie_firma=pie_firma,
                     localidad=localidad),
                 ruta_firma, formato=formato, combinado=True, nombre_combinado=nombre_doc,
+                sello=ruta_sello,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado),
             _url_docente(id, volver))
@@ -874,6 +878,62 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return sorted(f for f in os.listdir(carpeta)
                       if f.lower().endswith((".png", ".jpg", ".jpeg")))
 
+    def _sellos_propios():
+        return plantillas_editor.listar_sellos_propios(config["plantillas"])
+
+    def _sellos_info_mapa() -> dict:
+        """Mapa valor_sello -> info visual (nombre, url, origen) para sellos propios y respaldo."""
+        mapa: dict = {}
+        for s in _sellos_propios():
+            mapa[s["id"]] = {
+                "valor": s["id"],
+                "nombre": s["nombre"],
+                "url": url_for("plantilla_sello_img", sid=s["id"]),
+                "origen": "propio",
+            }
+        for f in _firmas():
+            clave = f"firma:{f}"
+            mapa[clave] = {
+                "valor": clave,
+                "nombre": f,
+                "url": url_for("firma_imagen", nombre=f),
+                "origen": "carpeta_firmas",
+            }
+        return mapa
+
+    def _resolver_sello(valor: str) -> tuple[str | None, str]:
+        """Valida un identificador de sello y devuelve (ruta_absoluta_o_None, valor_normalizado)."""
+        v = (valor or "").strip()
+        if not v:
+            return None, ""
+        if plantillas_editor.SELLO_ID_RE.fullmatch(v):
+            info = plantillas_editor.obtener_sello_propio(config["plantillas"], v)
+            if info is None:
+                abort(400, "Ese sello no existe.")
+            return info["path"], v
+        if v.startswith("firma:"):
+            fn = v[6:]
+            if not fn or fn != os.path.basename(fn) or fn not in _firmas():
+                abort(400, "Ese sello no está en la carpeta de firmas.")
+            return os.path.join(config["carpeta_firmas"], fn), f"firma:{fn}"
+        if v == os.path.basename(v) and v in _firmas():
+            return os.path.join(config["carpeta_firmas"], v), f"firma:{v}"
+        abort(400, "Ese sello no existe.")
+
+    def _sello_predeterminado_valido(valor: str | None) -> str:
+        """Devuelve el valor normalizado si el sello sigue disponible; si fue borrado, devuelve ''."""
+        v = (valor or "").strip()
+        if not v:
+            return ""
+        if plantillas_editor.SELLO_ID_RE.fullmatch(v):
+            return v if plantillas_editor.obtener_sello_propio(config["plantillas"], v) else ""
+        if v.startswith("firma:"):
+            fn = v[6:]
+            return f"firma:{fn}" if (fn and fn == os.path.basename(fn) and fn in _firmas()) else ""
+        if v == os.path.basename(v) and v in _firmas():
+            return f"firma:{v}"
+        return ""
+
     def _membrete_preview_info(clave: str) -> dict | None:
         """Devuelve la configuración visual (URLs de imagen o tipo) para un membrete dado."""
         c = (clave or "").strip()
@@ -1113,11 +1173,22 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         candidatos.sort(key=lambda c: c["busqueda"])
         hechas = eventos.emitidas(con(), id)
         plantillas_jor = _plantillas_para("jornada")
+        esc_lista = instituciones.listar(con())
+        sello_pred = _sello_predeterminado_valido(esc_lista[0]["sello"] if esc_lista else "")
+        escuelas_sellos = {
+            str(i["id"]): _sello_predeterminado_valido(i["sello"])
+            for i in esc_lista
+        }
         return render_template("evento.html", e=e, candidatos=candidatos,
                                presentes=set(eventos.presentes(con(), id)),
                                emitidas=hechas,
                                pendientes=len(eventos.pendientes(con(), id)),
-                               firmas=_firmas(), plantillas=plantillas_jor,
+                               firmas=_firmas(),
+                               sellos_propios=_sellos_propios(),
+                               sellos_info=_sellos_info_mapa(),
+                               sello_predeterminado=sello_pred,
+                               escuelas_sellos=escuelas_sellos,
+                               plantillas=plantillas_jor,
                                plantilla_predeterminada=_predeterminada_para("jornada"),
                                modelos_preview=_modelos_preview_mapa("jornada", plantillas_jor),
                                formato_opciones=_formato_opciones(),
@@ -1147,6 +1218,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             if firma != os.path.basename(firma) or firma not in _firmas():
                 abort(400, "Esa firma no está en la carpeta de firmas.")
             ruta_firma = os.path.join(config["carpeta_firmas"], firma)
+        sello = request.form.get("sello", "").strip()
+        ruta_sello, _ = _resolver_sello(sello)
         plantilla = eventos.PLANTILLA_CONSTANCIA
         if request.form.get("plantilla"):
             p = con().execute("SELECT * FROM plantilla WHERE id = ?",
@@ -1180,7 +1253,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             lambda c, t: eventos.emitir_constancias(
                 c, id, carpeta, ruta_firma, plantilla, institucion_id=escuela, turno=turno,
                 formato=formato, reemitir=reemitir, combinado=combinado,
-                ajustes_formato=ajustes_fmt,
+                ajustes_formato=ajustes_fmt, sello=ruta_sello,
                 progreso=lambda h, total, nombre: t.avanzar(h, nombre),
                 cancelado=lambda: t.cancelado), url_for("evento", id=id))
 
@@ -1196,6 +1269,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             pie_firma = request.form.get("pie_firma", "").strip()
             formato = request.form.get("formato", "docx").strip()
             firma = request.form.get("firma", "").strip()
+            sello = request.form.get("sello", "").strip()
             plantilla_id = request.form.get("plantilla", "").strip()
             inst_raw = request.form.get("institucion", "").strip()
             fecha_raw = request.form.get("fecha", "").strip() or datetime.date.today().isoformat()
@@ -1209,6 +1283,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 "pie_firma": pie_firma,
                 "formato": formato,
                 "firma": firma,
+                "sello": sello,
                 "plantilla": plantilla_id,
                 "institucion": inst_raw,
                 "fecha": fecha_raw,
@@ -1246,6 +1321,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 if firma != os.path.basename(firma) or firma not in _firmas():
                     abort(400, "Esa firma no está en la carpeta de firmas.")
                 ruta_firma = os.path.join(config["carpeta_firmas"], firma)
+            ruta_sello, _ = _resolver_sello(sello)
 
             plantilla = str(RAIZ / "plantillas" / "constancia_laboral.docx")
             if plantilla_id:
@@ -1270,7 +1346,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                         texto_laboral=texto_lab, destinatario=destinatario,
                         pie_firma=pie_firma, localidad=localidad),
                     ruta_firma, formato=formato, combinado=True, nombre_combinado=nombre_unico,
-                    ajustes_formato=ajustes_fmt,
+                    ajustes_formato=ajustes_fmt, sello=ruta_sello,
                 )
                 session["cd_resultado"] = {
                     "generados": [os.path.basename(r) for r in res.generados],
@@ -1319,10 +1395,25 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         ) else None
 
         plantillas_lab = _plantillas_para("laboral")
-        escuelas_info = {str(i["id"]): dict(i) for i in esc_lista}
-        esc_def_info = dict(esc_lista[0]) if esc_lista else {
-            "escuela": "", "cue": "", "diegep": "", "distrito": "", "region": "", "nivel": "",
-        }
+        escuelas_info = {}
+        for i in esc_lista:
+            d_i = dict(i)
+            d_i["sello"] = _sello_predeterminado_valido(d_i.get("sello", ""))
+            escuelas_info[str(i["id"])] = d_i
+        esc_def_info = (
+            escuelas_info[str(esc_lista[0]["id"])]
+            if esc_lista else {
+                "escuela": "", "cue": "", "diegep": "", "distrito": "",
+                "region": "", "nivel": "", "sello": "",
+            }
+        )
+        sello_pred = esc_def_info.get("sello", "")
+        if docente_sel_id is not None:
+            doc_sel_obj = next((dd for dd in docentes_lista if dd["id"] == docente_sel_id), None)
+            if doc_sel_obj and doc_sel_obj.get("institucion_id"):
+                esc_doc = escuelas_info.get(str(doc_sel_obj["institucion_id"]))
+                if esc_doc is not None:
+                    sello_pred = esc_doc.get("sello", "")
         return render_template(
             "constancias_docente.html",
             hoy=datetime.date.today().isoformat(),
@@ -1335,6 +1426,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             escuelas_info=escuelas_info,
             esc_def_info=esc_def_info,
             firmas=_firmas(),
+            sellos_propios=_sellos_propios(),
+            sellos_info=_sellos_info_mapa(),
+            sello_predeterminado=sello_pred,
             resultado=resultado,
             form_prev=form_prev,
         )
@@ -1356,6 +1450,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             pie_firma = request.form.get("pie_firma", "").strip()
             formato = request.form.get("formato", "docx").strip()
             firma = request.form.get("firma", "").strip()
+            sello = request.form.get("sello", "").strip()
             plantilla_id = request.form.get("plantilla", "").strip()
             fecha_raw = request.form.get("fecha", "").strip() or datetime.date.today().isoformat()
             ajustes_fmt = _ajustes_formato_form()
@@ -1364,7 +1459,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 "tratamiento": tratamiento, "nombre_completo": nombre_completo, "dni": dni,
                 "vinculo": vinculo, "alumno": alumno, "curso": curso, "motivo": motivo,
                 "localidad": localidad, "destinatario": destinatario, "pie_firma": pie_firma,
-                "formato": formato, "firma": firma, "plantilla": plantilla_id, "fecha": fecha_raw,
+                "formato": formato, "firma": firma, "sello": sello, "plantilla": plantilla_id, "fecha": fecha_raw,
                 "fmt_fuente": request.form.get("fmt_fuente", "").strip(),
                 "fmt_tamano": request.form.get("fmt_tamano", "").strip(),
                 "fmt_interlineado": request.form.get("fmt_interlineado", "").strip(),
@@ -1386,6 +1481,7 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                 if firma != os.path.basename(firma) or firma not in _firmas():
                     abort(400, "Esa firma no está en la carpeta de firmas.")
                 ruta_firma = os.path.join(config["carpeta_firmas"], firma)
+            ruta_sello, sello_norm = _resolver_sello(sello)
 
             plantilla = cg.PLANTILLA_GENERAL
             if plantilla_id:
@@ -1417,6 +1513,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
                         destinatario=destinatario,
                         firma=ruta_firma,
                         firma_nombre=firma,
+                        sello=ruta_sello,
+                        sello_nombre=sello_norm,
                         pie_firma=pie_firma,
                         institucion=inst,
                         ajustes_formato=ajustes_fmt,
@@ -1438,8 +1536,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         plantillas_gen = _plantillas_para("general")
         esc_lista = instituciones.listar(con())
         esc_def_info = dict(esc_lista[0]) if esc_lista else {
-            "escuela": "", "cue": "", "diegep": "", "distrito": "", "region": "", "nivel": "",
+            "escuela": "", "cue": "", "diegep": "", "distrito": "", "region": "", "nivel": "", "sello": "",
         }
+        sello_pred = _sello_predeterminado_valido(esc_def_info.get("sello", ""))
+        esc_def_info["sello"] = sello_pred
         return render_template(
             "constancias_generales.html",
             hoy=datetime.date.today().isoformat(),
@@ -1451,6 +1551,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
             formato_opciones=_formato_opciones(),
             esc_def_info=esc_def_info,
             firmas=_firmas(),
+            sellos_propios=_sellos_propios(),
+            sellos_info=_sellos_info_mapa(),
+            sello_predeterminado=sello_pred,
             historial=historial_filas,
             q=q,
             resultado=resultado,
@@ -1802,9 +1905,13 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         membretes_propios = plantillas_editor.listar_membretes_propios(config["plantillas"])
         membretes_info = _membretes_preview_mapa()
         carpeta_membretes = plantillas_editor.dir_membretes(config["plantillas"]) or ""
+        sellos_propios = _sellos_propios()
+        carpeta_sellos = plantillas_editor.dir_sellos(config["plantillas"]) or ""
         return render_template(
             "plantillas.html", filas=filas_det, marcadores=MARCADORES,
             base=PLANTILLAS_BASE, firmas=_firmas(),
+            sellos_propios=sellos_propios,
+            carpeta_sellos=carpeta_sellos,
             carpeta_firmas=config.get("carpeta_firmas", ""),
             carpeta_membretes=carpeta_membretes,
             membretes=plantillas_editor.membretes_disponibles(config["plantillas"]),
@@ -2061,6 +2168,57 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         datos, mime = res
         return send_file(io.BytesIO(datos), mimetype=mime)
 
+    @app.post("/plantillas/sellos/subir")
+    def plantilla_sello_subir():
+        nombre = request.form.get("nombre", "").strip()
+        arch = request.files.get("archivo_sello")
+        if not nombre:
+            flash("Escribí un nombre descriptivo para el sello.", "error")
+            return redirect(url_for("plantillas") + "#seccion-sellos")
+        if not arch or not (arch.filename or "").strip():
+            flash("Elegí una imagen (.png o .jpg) del sello de la escuela.", "error")
+            return redirect(url_for("plantillas") + "#seccion-sellos")
+        origen = os.path.basename(arch.filename)
+        ext = os.path.splitext(origen)[1].lower()
+        if ext not in (".png", ".jpg", ".jpeg"):
+            flash("Formato no admitido. Subí una imagen PNG o JPG.", "error")
+            return redirect(url_for("plantillas") + "#seccion-sellos")
+        try:
+            guardado = plantillas_editor.guardar_sello_imagen(
+                config["plantillas"], nombre, arch.read(), origen=origen
+            )
+        except ValueError as e:
+            flash(str(e), "error")
+        else:
+            flash(
+                f"Sello «{guardado['nombre']}» guardado. Ya podés elegirlo al emitir constancias "
+                "o definirlo como predeterminado en Escuelas.",
+                "ok",
+            )
+        return redirect(url_for("plantillas") + "#seccion-sellos")
+
+    @app.post("/plantillas/sellos/<sid>/eliminar")
+    def plantilla_sello_eliminar(sid):
+        info = plantillas_editor.obtener_sello_propio(config["plantillas"], sid)
+        if info is None:
+            abort(404)
+        plantillas_editor.eliminar_sello(config["plantillas"], sid)
+        con().execute("UPDATE institucion SET sello = '' WHERE sello = ?", (sid,))
+        con().commit()
+        flash(
+            f"Sello «{info['nombre']}» eliminado. Las constancias ya emitidas no se modifican.",
+            "ok",
+        )
+        return redirect(url_for("plantillas") + "#seccion-sellos")
+
+    @app.get("/plantillas/sellos/<sid>")
+    def plantilla_sello_img(sid):
+        res = plantillas_editor.leer_imagen_sello(sid, config["plantillas"])
+        if res is None:
+            abort(404)
+        datos, mime = res
+        return send_file(io.BytesIO(datos), mimetype=mime)
+
     @app.get("/firmas/<nombre>")
     def firma_imagen(nombre):
         if nombre != os.path.basename(nombre) or nombre not in _firmas():
@@ -2172,6 +2330,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
     def escuela():
         if request.method == "POST":
             datos = {c: request.form.get(c, "").strip() for c in instituciones.CAMPOS}
+            if datos["sello"]:
+                _, datos["sello"] = _resolver_sello(datos["sello"])
             ident = request.form.get("id", "")
             if ident.isdigit():
                 try:
@@ -2188,7 +2348,10 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         cuentas = dict(con().execute(
             "SELECT institucion_id, COUNT(*) FROM docente GROUP BY institucion_id").fetchall())
         return render_template("escuela.html", escuelas=instituciones.listar(con()),
-                               cuentas=cuentas)
+                               cuentas=cuentas,
+                               sellos_propios=_sellos_propios(),
+                               firmas=_firmas(),
+                               sellos_info=_sellos_info_mapa())
 
     @app.route("/carpetas", methods=["GET", "POST"])
     def carpetas():

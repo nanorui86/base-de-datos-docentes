@@ -178,8 +178,16 @@
           </select>
         </div>
         <div>
-          <label for="firma">Firma y sello</label>
-          <select id="firma" name="firma"><option value="">Sin firma ni sello</option>{% for f in firmas %}<option>{{ f }}</option>{% endfor %}</select>
+          <label for="sello">Sello de la escuela <span style="font-weight:400">(izquierda)</span></label>
+          {% set sello_sel = sello_predeterminado %}
+          {% set sello_vacio_lbl = 'Sin sello' %}
+          <select id="sello" name="sello">
+            {% include "_sello_select_options.html" %}
+          </select>
+        </div>
+        <div>
+          <label for="firma">Firma <span style="font-weight:400">(derecha)</span></label>
+          <select id="firma" name="firma"><option value="">Sin firma</option>{% for f in firmas %}<option>{{ f }}</option>{% endfor %}</select>
         </div>
         <div>
           <label for="turno">Turno que figura</label>
@@ -384,6 +392,24 @@
   if (selPl) {
     selPl.addEventListener('change', renderMembreteJornada);
     renderMembreteJornada();
+  }
+
+  // Actualizar sello predeterminado si el usuario cambia la escuela de la jornada
+  var ESCUELAS_SELLOS = {{ escuelas_sellos | tojson }};
+  var SELLO_DEF_EV = {{ sello_predeterminado | tojson }};
+  var selSelloEv = document.getElementById('sello');
+  var selInstEv = document.getElementById('institucion');
+  var selloManualEv = false;
+  if (selSelloEv) {
+    selSelloEv.addEventListener('change', function () { selloManualEv = true; });
+  }
+  if (selInstEv && selSelloEv) {
+    selInstEv.addEventListener('change', function () {
+      if (selloManualEv) return;
+      var pred = selInstEv.value ? (ESCUELAS_SELLOS[String(selInstEv.value)] || '') : (SELLO_DEF_EV || '');
+      var existe = pred && Array.prototype.some.call(selSelloEv.options, function (o) { return o.value === pred; });
+      selSelloEv.value = existe ? pred : '';
+    });
   }
 
   // Badge "Personalizado" en ajuste de formato opcional de jornadas

@@ -5,7 +5,7 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Plantillas y firmas</h1>
-      <p class="page-sub">Administrá los modelos base, los <strong>membretes / encabezados</strong> que se usan en <strong>Constancias</strong> (<em>De jornadas</em>, <em>De un docente</em> y <em>Generales / Familias</em>) y las firmas cargadas.</p>
+      <p class="page-sub">Administrá los modelos base, los <strong>membretes / encabezados</strong>, los <strong>sellos de la escuela</strong> que se usan en <strong>Constancias</strong> (<em>De jornadas</em>, <em>De un docente</em> y <em>Generales / Familias</em>) y las firmas cargadas.</p>
     </div>
     <a class="btn btn-sm" href="{{ url_for('constancias_inicio') }}">← Volver a emitir constancias</a>
   </div>
@@ -241,6 +241,66 @@
           Si subís un archivo Word (<code>.docx</code>), la app extrae automáticamente su encabezado y, si trae, también el pie de página. Se guarda en la carpeta compartida de plantillas para las 3 PCs.
         </span>
         <button class="btn btn-primary btn-sm" type="submit" style="flex-shrink:0">Subir membrete</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- BLOQUE 1C: Sellos de la escuela (compartidos en red, izquierda de la constancia) -->
+  <div class="surface-card stack-md" id="seccion-sellos">
+    <div class="row-bar" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+      <div style="flex:1;min-width:0">
+        <h2 class="sec-title">Sellos de la escuela</h2>
+        <p class="sec-sub">Subí el sello institucional (imagen <code>.png</code> o <code>.jpg</code>). Aparece a la <strong>izquierda</strong> del bloque inferior de la constancia, junto a la firma a la derecha. Podés definir un sello predeterminado por escuela en <a href="{{ url_for('escuela') }}">Escuelas</a>.</p>
+      </div>
+      <span class="badge badge-neutro" style="flex-shrink:0">{{ sellos_propios | length }} cargado{{ 's' if (sellos_propios | length) != 1 }}</span>
+    </div>
+
+    {% if sellos_propios %}
+    <div class="membrete-grid">
+      {% for sp in sellos_propios %}
+      <div class="membrete-card propio">
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <div style="font-weight:600;font-size:13px">{{ sp['nombre'] }}</div>
+          <span class="badge badge-activo">Subido</span>
+        </div>
+        <div class="membrete-preview-box" style="min-height:68px;justify-content:center">
+          <img src="{{ url_for('plantilla_sello_img', sid=sp['id']) }}" alt="Sello {{ sp['nombre'] }}" style="max-height:62px">
+        </div>
+        <div class="row-bar" style="justify-content:space-between;gap:6px">
+          <span class="text-11 text-muted">{{ sp['origen'] or sp['archivo'] }}</span>
+          <form method="post" action="{{ url_for('plantilla_sello_eliminar', sid=sp['id']) }}" style="margin:0"
+                onsubmit="return confirm('¿Eliminar el sello «{{ sp['nombre'] | replace("'", "") }}»?\n\nLas constancias ya emitidas conservan el sello incrustado.');">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="btn btn-danger btn-sm" type="submit">Quitar</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-xs text-muted" style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--background)">
+      Todavía no subiste sellos propios. Cargá el primero abajo (si ya tenés imágenes en la carpeta externa de firmas, también se ofrecen como respaldo al emitir).
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('plantilla_sello_subir') }}" enctype="multipart/form-data" class="membrete-upload-box stack-sm" id="form-subir-sello">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div style="font-weight:600;font-size:13.5px">Subir un sello nuevo</div>
+      <div class="form-grid-2">
+        <div>
+          <label for="sello-nombre">Nombre descriptivo *</label>
+          <input type="text" id="sello-nombre" name="nombre" required placeholder="Ej.: Sello Hölters Secundaria">
+        </div>
+        <div>
+          <label for="sello-archivo">Imagen del sello (.png o .jpg) *</label>
+          <input type="file" id="sello-archivo" name="archivo_sello" accept=".png,.jpg,.jpeg" required>
+        </div>
+      </div>
+      <div class="row-bar" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap">
+        <span class="text-11 text-muted" style="flex:1;min-width:0">
+          Se recomienda imagen <code>.png</code> con fondo transparente o blanco. Se guarda en la carpeta compartida de plantillas para las 3 PCs.
+        </span>
+        <button class="btn btn-primary btn-sm" type="submit" style="flex-shrink:0">Subir sello</button>
       </div>
     </form>
   </div>
@@ -896,10 +956,12 @@
     html += '</div>';
 
     var pie = inpPie.value.trim();
-    html += '<div style="text-align:right;margin-top:' + firmaPx + 'px;padding-right:10px">'
-      + '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:4px">[Firma y sello opcional]</div>'
+    html += '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-top:' + firmaPx + 'px;padding:0 10px">'
+      + '<div style="text-align:left;min-width:120px"><div style="font-size:10.5px;color:#9ca3af">[Sello de la escuela]</div></div>'
+      + '<div style="text-align:right">'
+      + '<div style="font-size:10.5px;color:#9ca3af;margin-bottom:4px">[Firma opcional]</div>'
       + (pie ? '<div style="display:inline-block;border-top:1px solid #111827;padding-top:4px;min-width:190px;text-align:center;font-style:italic;font-size:11.5px">' + sustituir(pie, demo) + '</div>' : '')
-      + '</div>';
+      + '</div></div>';
 
     if (infoMem && infoMem.tipo === 'imagen' && infoMem.footer_url) {
       html += '<div style="margin-top:22px;padding-top:10px"><img src="' + infoMem.footer_url + '" alt="Pie de página" style="max-height:48px"></div>';

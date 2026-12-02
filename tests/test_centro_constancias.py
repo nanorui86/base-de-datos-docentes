@@ -23,7 +23,12 @@ def _csrf(cliente, ruta="/"):
 
 def _texto_docx(ruta):
     doc = Document(ruta)
-    return "\n".join(p.text for p in doc.paragraphs)
+    partes = [p.text for p in doc.paragraphs]
+    for tbl in doc.tables:
+        for fila in tbl.rows:
+            for cel in fila.cells:
+                partes.extend(p.text for p in cel.paragraphs)
+    return "\n".join(partes)
 
 
 @pytest.fixture

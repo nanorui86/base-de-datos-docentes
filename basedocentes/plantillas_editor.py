@@ -102,6 +102,7 @@ FORMATO_LEGADO = {
 
 MEMBRETE_ID_RE = re.compile(r"^propio_[0-9a-f]{8}$")
 MEMBRETE_IMG_RE = re.compile(r"^(propio_[0-9a-f]{8})_(header|footer)$")
+SELLO_ID_RE = re.compile(r"^sello_[0-9a-f]{8}$")
 MIME_POR_EXT = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
 
 PRESET_LABORAL = {
@@ -174,6 +175,13 @@ def dir_membretes(carpeta_plantillas: str | None) -> str | None:
     if not carpeta_plantillas:
         return None
     return os.path.join(carpeta_plantillas, "membretes")
+
+
+def dir_sellos(carpeta_plantillas: str | None) -> str | None:
+    """Carpeta compartida donde se guardan los sellos de la escuela subidos por el usuario."""
+    if not carpeta_plantillas:
+        return None
+    return os.path.join(carpeta_plantillas, "sellos")
 
 
 def _validar_imagen_bytes(datos: bytes) -> tuple[str, int, int]:
@@ -432,6 +440,134 @@ def eliminar_membrete(carpeta_plantillas: str | None, mid: str) -> bool:
         except OSError:
             pass
     return True
+
+
+def obtener_sello_propio(carpeta_plantillas: str | None, sid: str) -> dict | None:
+    """Devuelve los metadatos y ruta de un sello propio por su ID (`sello_xxxxxxxx`)."""
+    d = dir_sellos(carpeta_plantillas)
+    if not d or not sid or not SELLO_ID_RE.fullmatch(sid):
+        return None
+    ruta_json = os.path.join(d, f"{sid}.json")
+    if not os.path.isfile(ruta_json):
+        return None
+    try:
+        with open(ruta_json, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    fn = (data.get("archivo") or "").strip()
+    if not fn or fn != os.path.basename(fn):
+        return None
+    ruta_img = os.path.join(d, fn)
+    if not os.path.isfile(ruta_img):
+        return None
+    return {
+        "id": sid,
+        "nombre": (data.get("nombre") or sid).strip(),
+        "archivo": fn,
+        "path": ruta_img,
+        "origen": (data.get("origen") or "").strip(),
+        "creado": (data.get("creado") or "").strip(),
+    }
+
+
+def listar_sellos_propios(carpeta_plantillas: str | None) -> list[dict]:
+    """Lista los sellos subidos por el usuario dentro de `plantillas_usuario/sellos`."""
+    d = dir_sellos(carpeta_plantillas)
+    if not d or not os.path.isdir(d):
+        return []
+    resultado = []
+    for nombre in os.listdir(d):
+        if not nombre.endswith(".json"):
+            continue
+        sid = nombre[:-5]
+        if not SELLO_ID_RE.fullmatch(sid):
+            continue
+        item = obtener_sello_propio(carpeta_plantillas, sid)
+        if item is not None:
+            resultado.append(item)
+    resultado.sort(key=lambda x: (x["nombre"].lower(), x["id"]))
+    return resultado
+
+
+def guardar_sello_imagen(
+    carpeta_plantillas: str,
+    nombre: str,
+    imagen_bytes: bytes | None,
+    origen: str = "",
+) -> dict:
+    """Guarda un sello propio (PNG/JPG validado) en `plantillas_usuario/sellos/`."""
+    nombre_limpio = (nombre or "").strip()[:100]
+    if not nombre_limpio:
+        raise ValueError("Escribí un nombre descriptivo para el sello.")
+    if not imagen_bytes:
+        raise ValueError("Elegí una imagen (.png o .jpg) del sello de la escuela.")
+    ext, _, _ = _validar_imagen_bytes(imagen_bytes)
+
+    d = dir_sellos(carpeta_plantillas)
+    assert d is not None
+    os.makedirs(d, exist_ok=True)
+
+    sid = f"sello_{secrets.token_hex(4)}"
+    while os.path.exists(os.path.join(d, f"{sid}.json")):
+        sid = f"sello_{secrets.token_hex(4)}"
+
+    fn = f"{sid}.{ext}"
+    with open(os.path.join(d, fn), "wb") as f:
+        f.write(imagen_bytes)
+
+    meta = {
+        "id": sid,
+        "nombre": nombre_limpio,
+        "archivo": fn,
+        "origen": (origen or "").strip(),
+        "creado": datetime.date.today().isoformat(),
+    }
+    with open(os.path.join(d, f"{sid}.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+
+    guardado = obtener_sello_propio(carpeta_plantillas, sid)
+    assert guardado is not None
+    return guardado
+
+
+def eliminar_sello(carpeta_plantillas: str | None, sid: str) -> bool:
+    """Elimina un sello propio (imagen y metadatos)."""
+    d = dir_sellos(carpeta_plantillas)
+    if not d or not sid or not SELLO_ID_RE.fullmatch(sid):
+        return False
+    ruta_json = os.path.join(d, f"{sid}.json")
+    if not os.path.isfile(ruta_json):
+        return False
+    info = obtener_sello_propio(carpeta_plantillas, sid)
+    rutas = [ruta_json]
+    if info and info["path"]:
+        rutas.append(info["path"])
+    for r in rutas:
+        try:
+            if os.path.exists(r):
+                os.remove(r)
+        except OSError:
+            pass
+    return True
+
+
+def leer_imagen_sello(sid: str, carpeta_plantillas: str | None) -> tuple[bytes, str] | None:
+    """Devuelve (bytes, mimetype) de un sello propio subido."""
+    if not sid or not SELLO_ID_RE.fullmatch(sid) or not carpeta_plantillas:
+        return None
+    info = obtener_sello_propio(carpeta_plantillas, sid)
+    if not info or not os.path.isfile(info["path"]):
+        return None
+    ext = os.path.splitext(info["path"])[1].lstrip(".").lower()
+    mime = MIME_POR_EXT.get(ext, "image/png")
+    try:
+        with open(info["path"], "rb") as f:
+            return f.read(), mime
+    except OSError:
+        return None
 
 
 def leer_imagen_membrete(clave: str, carpeta_plantillas: str | None = None) -> tuple[bytes, str] | None:
@@ -810,6 +946,87 @@ def _limpiar_cuerpo(doc: Document) -> None:
             body.remove(hijo)
 
 
+def configurar_tabla_sello_firma(tbl, ancho_util_cm: float = 16.2) -> None:
+    """Deja una tabla 1x2 completamente invisible, fija al ancho útil, con alineación vertical inferior
+    (columna izquierda ~48% para sello, columna derecha ~52% para firma y pie)."""
+    tbl.autofit = False
+    tbl_pr = tbl._tbl.tblPr
+    if tbl_pr is None:
+        tbl_pr = OxmlElement("w:tblPr")
+        tbl._tbl.insert(0, tbl_pr)
+
+    ancho_dxa = max(4000, int(round(ancho_util_cm * 566.9291)))
+    izq_dxa = int(round(ancho_dxa * 0.48))
+    der_dxa = ancho_dxa - izq_dxa
+
+    for tag in ("w:tblW", "w:tblBorders", "w:tblLayout", "w:tblCellMar"):
+        prev = tbl_pr.find(qn(tag))
+        if prev is not None:
+            tbl_pr.remove(prev)
+
+    tbl_w = OxmlElement("w:tblW")
+    tbl_w.set(qn("w:w"), str(ancho_dxa))
+    tbl_w.set(qn("w:type"), "dxa")
+    tbl_pr.append(tbl_w)
+
+    layout = OxmlElement("w:tblLayout")
+    layout.set(qn("w:type"), "fixed")
+    tbl_pr.append(layout)
+
+    borders = OxmlElement("w:tblBorders")
+    for lado in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        b = OxmlElement(f"w:{lado}")
+        b.set(qn("w:val"), "none")
+        b.set(qn("w:sz"), "0")
+        b.set(qn("w:space"), "0")
+        b.set(qn("w:color"), "auto")
+        borders.append(b)
+    tbl_pr.append(borders)
+
+    cell_mar = OxmlElement("w:tblCellMar")
+    for lado, val in (("top", "0"), ("left", "60"), ("bottom", "0"), ("right", "60")):
+        m = OxmlElement(f"w:{lado}")
+        m.set(qn("w:w"), val)
+        m.set(qn("w:type"), "dxa")
+        cell_mar.append(m)
+    tbl_pr.append(cell_mar)
+
+    tbl_grid = tbl._tbl.find(qn("w:tblGrid"))
+    if tbl_grid is not None:
+        tbl._tbl.remove(tbl_grid)
+    tbl_grid = OxmlElement("w:tblGrid")
+    for w in (izq_dxa, der_dxa):
+        gc = OxmlElement("w:gridCol")
+        gc.set(qn("w:w"), str(w))
+        tbl_grid.append(gc)
+    tbl_pr.addnext(tbl_grid)
+
+    for cel, w_dxa in zip(tbl.rows[0].cells, (izq_dxa, der_dxa)):
+        tc_pr = cel._tc.get_or_add_tcPr()
+        for tag in ("w:tcW", "w:vAlign", "w:tcBorders"):
+            prev = tc_pr.find(qn(tag))
+            if prev is not None:
+                tc_pr.remove(prev)
+        tc_w = OxmlElement("w:tcW")
+        tc_w.set(qn("w:w"), str(w_dxa))
+        tc_w.set(qn("w:type"), "dxa")
+        tc_pr.append(tc_w)
+        v_align = OxmlElement("w:vAlign")
+        v_align.set(qn("w:val"), "bottom")
+        tc_pr.append(v_align)
+
+
+def ancho_util_seccion_cm(sec) -> float:
+    """Devuelve el ancho imprimible de la sección en cm (fallback 16,2 cm)."""
+    try:
+        ancho = sec.page_width.cm - sec.left_margin.cm - sec.right_margin.cm
+        if 8.0 <= ancho <= 25.0:
+            return ancho
+    except Exception:  # noqa: BLE001
+        pass
+    return 16.2
+
+
 def _borde_inferior(parrafo, color: str = "1E3A8A", sz: str = "10") -> None:
     p_pr = parrafo._p.get_or_add_pPr()
     pbdr = OxmlElement("w:pBdr")
@@ -985,12 +1202,31 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
                 if seg_u:
                     r.underline = True
 
-    # Espacio + Firma (imagen opcional {{ firma }}) + Pie de firma
-    p_firma = doc.add_paragraph()
+    # Espacio + Bloque inferior 1x2 invisible: izquierda {{ sello }}, derecha {{ firma }} + pie
+    p_esp_firma = doc.add_paragraph()
+    p_esp_firma.paragraph_format.space_before = Pt(pt_antes_firma)
+    p_esp_firma.paragraph_format.space_after = Pt(0)
+    p_esp_firma.paragraph_format.line_spacing = Pt(2)
+
+    tbl_pie = doc.add_table(rows=1, cols=2)
+    configurar_tabla_sello_firma(tbl_pie, ancho_util_seccion_cm(doc.sections[0]))
+
+    cel_sello = tbl_pie.cell(0, 0)
+    p_sello = cel_sello.paragraphs[0]
+    p_sello.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p_sello.paragraph_format.space_before = Pt(0)
+    p_sello.paragraph_format.space_after = Pt(0)
+    p_sello.paragraph_format.left_indent = Cm(0.4)
+    rs = p_sello.add_run("{{ sello }}")
+    _aplicar_fuente_run(rs, fuente)
+    rs.font.size = Pt(max(10, tam_cuerpo - 1))
+
+    cel_firma = tbl_pie.cell(0, 1)
+    p_firma = cel_firma.paragraphs[0]
     p_firma.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p_firma.paragraph_format.space_before = Pt(pt_antes_firma)
+    p_firma.paragraph_format.space_before = Pt(0)
     p_firma.paragraph_format.space_after = Pt(4)
-    p_firma.paragraph_format.right_indent = Cm(0.8)
+    p_firma.paragraph_format.right_indent = Cm(0.4)
     rf = p_firma.add_run("{{ firma }}")
     _aplicar_fuente_run(rf, fuente)
     rf.font.size = Pt(max(10, tam_cuerpo - 1))
@@ -998,20 +1234,20 @@ def construir_docx(modelo: dict, salida: str, carpeta_plantillas: str | None = N
     pie = (m.get("pie_firma") or "").strip()
     if pie:
         if pie != "{{ pie_firma }}":
-            p_lin = doc.add_paragraph()
+            p_lin = cel_firma.add_paragraph()
             p_lin.alignment = WD_ALIGN_PARAGRAPH.RIGHT
             p_lin.paragraph_format.space_before = Pt(2)
             p_lin.paragraph_format.space_after = Pt(2)
-            p_lin.paragraph_format.right_indent = Cm(0.6)
+            p_lin.paragraph_format.right_indent = Cm(0.4)
             rl = p_lin.add_run("_______________________________")
             _aplicar_fuente_run(rl, fuente)
             rl.font.size = Pt(10.5)
 
-        p_pie = doc.add_paragraph()
+        p_pie = cel_firma.add_paragraph()
         p_pie.alignment = WD_ALIGN_PARAGRAPH.RIGHT
         p_pie.paragraph_format.space_before = Pt(0)
         p_pie.paragraph_format.space_after = Pt(0)
-        p_pie.paragraph_format.right_indent = Cm(0.6)
+        p_pie.paragraph_format.right_indent = Cm(0.4)
         rp = p_pie.add_run(pie)
         _aplicar_fuente_run(rp, fuente)
         rp.font.size = Pt(max(10.5, tam_cuerpo - 1) if pie == "{{ pie_firma }}" else 10.5)
@@ -1050,7 +1286,56 @@ def _tiene_borde_inferior(parrafo) -> bool:
 
 def _tiene_imagen(parrafo) -> bool:
     el = parrafo._p
-    return any(el.iter(qn("w:drawing"))) or any(el.iter(qn("w:pict")))
+    return (
+        next(el.iter(qn("w:drawing")), None) is not None
+        or next(el.iter(qn("w:pict")), None) is not None
+    )
+
+
+def _es_tabla_bloque_firma(tbl) -> bool:
+    """True si la tabla corresponde al bloque inferior invisible 1x2 de sello (izq.) y firma (der.)."""
+    if len(tbl.rows) != 1 or len(tbl.columns) != 2:
+        return False
+    cel_der = tbl.cell(0, 1)
+    return any(p.alignment == WD_ALIGN_PARAGRAPH.RIGHT for p in cel_der.paragraphs)
+
+
+def _buscar_tabla_firma_final(doc: Document):
+    """Devuelve (tabla_firma, elemento_parrafo_espaciador_previo_o_None) si el documento
+    termina en una tabla 1x2 de sello/firma."""
+    if not doc.tables:
+        return None, None
+    body = doc.element.body
+    hijos = [h for h in body if h.tag != qn("w:sectPr")]
+    # Ignorar párrafos vacíos finales (p.ej. el mínimo que agrega Word tras una tabla)
+    idx_ult = len(hijos) - 1
+    while idx_ult >= 0 and hijos[idx_ult].tag == qn("w:p"):
+        el = hijos[idx_ult]
+        txt = "".join(t.text for t in el.iter(qn("w:t")) if t.text).strip()
+        tiene_img = (
+            next(el.iter(qn("w:drawing")), None) is not None
+            or next(el.iter(qn("w:pict")), None) is not None
+        )
+        if txt or tiene_img:
+            break
+        idx_ult -= 1
+    if idx_ult < 0 or hijos[idx_ult].tag != qn("w:tbl"):
+        return None, None
+    tbl_el = hijos[idx_ult]
+    tabla = next((t for t in doc.tables if t._tbl is tbl_el), None)
+    if tabla is None or not _es_tabla_bloque_firma(tabla):
+        return None, None
+    esp_el = None
+    if idx_ult - 1 >= 0 and hijos[idx_ult - 1].tag == qn("w:p"):
+        prev = hijos[idx_ult - 1]
+        txt = "".join(t.text for t in prev.iter(qn("w:t")) if t.text).strip()
+        tiene_img = (
+            next(prev.iter(qn("w:drawing")), None) is not None
+            or next(prev.iter(qn("w:pict")), None) is not None
+        )
+        if not txt and not tiene_img:
+            esp_el = prev
+    return tabla, esp_el
 
 
 def aplicar_formato_docx(ruta_docx: str, ajustes: dict | None) -> str:
@@ -1061,6 +1346,13 @@ def aplicar_formato_docx(ruta_docx: str, ajustes: dict | None) -> str:
 
     doc = Document(ruta_docx)
     parrafos = list(doc.paragraphs)
+    tabla_firma, esp_firma_el = _buscar_tabla_firma_final(doc)
+    idx_esp_firma = None
+    if esp_firma_el is not None:
+        for i, p in enumerate(parrafos):
+            if p._p is esp_firma_el:
+                idx_esp_firma = i
+                break
 
     # Clasificar encabezados de texto, título, cuerpo y bloque de firma al pie
     idx_enc_fin = -1
@@ -1081,27 +1373,28 @@ def aplicar_formato_docx(ruta_docx: str, ajustes: dict | None) -> str:
             idx_titulo = i
         break
 
-    # Bloque de firma: párrafos finales alineados a la derecha (firma, línea y/o pie)
+    # Bloque de firma legado: párrafos finales alineados a la derecha (firma, línea y/o pie)
     firma_indices: set[int] = set()
-    for i in range(len(parrafos) - 1, inicio_contenido - 1, -1):
-        p = parrafos[i]
-        txt = p.text.strip()
-        if i == idx_titulo:
-            break
-        if p.alignment == WD_ALIGN_PARAGRAPH.RIGHT:
-            firma_indices.add(i)
-        elif not txt and not _tiene_imagen(p) and firma_indices:
-            # Párrafo vacío intermedio dentro del bloque de firma
-            continue
-        elif not txt and not _tiene_imagen(p):
-            # Párrafos vacíos al final del archivo
-            continue
-        else:
-            break
+    if tabla_firma is None:
+        for i in range(len(parrafos) - 1, inicio_contenido - 1, -1):
+            p = parrafos[i]
+            txt = p.text.strip()
+            if i == idx_titulo:
+                break
+            if p.alignment == WD_ALIGN_PARAGRAPH.RIGHT:
+                firma_indices.add(i)
+            elif not txt and not _tiene_imagen(p) and firma_indices:
+                # Párrafo vacío intermedio dentro del bloque de firma
+                continue
+            elif not txt and not _tiene_imagen(p):
+                # Párrafos vacíos al final del archivo
+                continue
+            else:
+                break
 
     cuerpo_indices: list[int] = []
     for i in range(inicio_contenido, len(parrafos)):
-        if i == idx_titulo or i in firma_indices:
+        if i == idx_titulo or i in firma_indices or i == idx_esp_firma:
             continue
         if parrafos[i].text.strip():
             cuerpo_indices.append(i)
@@ -1135,6 +1428,12 @@ def aplicar_formato_docx(ruta_docx: str, ajustes: dict | None) -> str:
             for r in parrafos[i].runs:
                 if not _tiene_imagen(parrafos[i]) and r.text.strip():
                     r.font.size = Pt(tp)
+        if tabla_firma is not None:
+            for p in tabla_firma.cell(0, 1).paragraphs:
+                if not _tiene_imagen(p):
+                    for r in p.runs:
+                        if r.text.strip():
+                            r.font.size = Pt(tp)
 
     # 3. Interlineado del cuerpo
     if "interlineado" in cfg:
@@ -1169,20 +1468,34 @@ def aplicar_formato_docx(ruta_docx: str, ajustes: dict | None) -> str:
             if idx_titulo is not None:
                 parrafos[idx_titulo].paragraph_format.space_before = Pt(12)
 
-    # 6. Espacio antes de la firma
-    if "espacio_firma" in cfg and firma_indices:
+    # 6. Espacio antes de la firma (tabla 1x2 o párrafos legados a la derecha)
+    if "espacio_firma" in cfg:
         pt_f, pt_a = ESPACIO_FIRMA_POR_CLAVE[cfg["espacio_firma"]]
-        # Primer párrafo visible del bloque de firma
-        prim_firma = None
-        for i in sorted(firma_indices):
-            if parrafos[i].text.strip() or _tiene_imagen(parrafos[i]):
-                prim_firma = i
-                break
-        if prim_firma is None:
-            prim_firma = min(firma_indices)
-        parrafos[prim_firma].paragraph_format.space_before = Pt(pt_f)
-        if cuerpo_indices:
-            parrafos[cuerpo_indices[-1]].paragraph_format.space_after = Pt(pt_a)
+        if tabla_firma is not None:
+            if idx_esp_firma is not None:
+                parrafos[idx_esp_firma].paragraph_format.space_before = Pt(pt_f)
+            else:
+                p_nuevo = OxmlElement("w:p")
+                tabla_firma._tbl.addprevious(p_nuevo)
+                p_obj = next((p for p in doc.paragraphs if p._p is p_nuevo), None)
+                if p_obj is not None:
+                    p_obj.paragraph_format.space_before = Pt(pt_f)
+                    p_obj.paragraph_format.space_after = Pt(0)
+                    p_obj.paragraph_format.line_spacing = Pt(2)
+            if cuerpo_indices:
+                parrafos[cuerpo_indices[-1]].paragraph_format.space_after = Pt(pt_a)
+        elif firma_indices:
+            # Primer párrafo visible del bloque de firma legado
+            prim_firma = None
+            for i in sorted(firma_indices):
+                if parrafos[i].text.strip() or _tiene_imagen(parrafos[i]):
+                    prim_firma = i
+                    break
+            if prim_firma is None:
+                prim_firma = min(firma_indices)
+            parrafos[prim_firma].paragraph_format.space_before = Pt(pt_f)
+            if cuerpo_indices:
+                parrafos[cuerpo_indices[-1]].paragraph_format.space_after = Pt(pt_a)
 
     doc.save(ruta_docx)
     return ruta_docx
