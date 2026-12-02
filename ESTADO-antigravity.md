@@ -166,5 +166,18 @@ Se implementaron en una interfaz renovada, limpia y práctica todas las tareas d
     2. **Eliminar esta ficha** (`POST /docente/<id>/eliminar`): muestra el resumen de períodos, jornadas, *Horas planta* y campos extra vinculados, recomienda unificar cuando hay registros asociados, ofrece botón rojo discreto con confirmación explícita y regresa a la lista preservando `volver`.
 - **Pruebas y compilación:** nueva suite `tests/test_unificar_eliminar_docente.py` (datos 100% ficticios), validación JS con `node --check`, suite completa `pytest` en verde y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
 
+## 2026-12-02 — Apertura automática en Google Chrome y sistema de versiones (`v2.3.0`)
+- **Apertura en Google Chrome con respaldo seguro (`basedocentes/lanzador.py`):**
+  - Nuevas funciones `buscar_chrome()` y `abrir_navegador(url)` usadas al iniciar la app y al reabrir una instancia ya abierta en la misma PC.
+  - Busca `chrome.exe` en `%PROGRAMFILES%`, `%PROGRAMFILES(X86)%`, `%LOCALAPPDATA%`, `PATH` (`chrome` / `google-chrome`) y `App Paths` del registro de Windows (`HKCU` / `HKLM`) sin fallar si no existe.
+  - Cuando encuentra Chrome, lanza la URL con `subprocess.Popen` sin bloquear el servidor ni mostrar ventana de consola (`CREATE_NO_WINDOW`, `DEVNULL`). Si Chrome no está instalado (o falla el lanzamiento), cae automáticamente a `webbrowser.open(url)` sin mostrar error.
+- **Fuente única de versión y registro de cambios (`basedocentes/version.py`, `basedocentes/__init__.py`, `BaseDocentes.iss`, `AGENTS.md`):**
+  - Se creó `basedocentes/version.py` con `VERSION = "2.3.0"`, `FECHA_VERSION = "02/12/2026"` y `HISTORIAL_VERSIONES` en español claro (cubriendo de la más reciente a `2.0.0` sin datos personales reales), exportado también en `basedocentes.__version__`.
+  - Se sincronizó `BaseDocentes.iss` (`AppVersion`, `VersionInfoVersion`, `VersionInfoTextVersion`) con `2.3.0` y se sumó el recordatorio en `AGENTS.md`.
+- **Interfaz visible (`basedocentes/web/app.py`, `base.html`, `ayuda.html`, `estilo.css`):**
+  - Pie de la barra lateral con la versión instalada (`Versión 2.3.0 · Novedades →`) como enlace directo a `/ayuda#versiones`.
+  - Nueva sección **«Versión actual y registro de cambios»** en *Ayuda y manual* (`/ayuda#versiones`) compatible con los temas *Cálido*, *Sistema* y *Oscuro*.
+- **Compatibilidad, pruebas y compilación:** 0 cambios en el esquema de `docentes.db`, nueva suite `tests/test_chrome_y_version.py`, suite completa `pytest` en verde y recompilación de `dist\BaseDocentes.exe` y `dist\Instalar_BaseDocentes.exe`.
+
 ## Directiva operativa para agentes (Gugel / Orca / Antigravity)
 - Ver [`AGENTS.md`](AGENTS.md): **siempre** correr las pruebas con `.venv\Scripts\python -m pytest` y **recompilar `dist\BaseDocentes.exe`** con `.venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec` tras cada cambio de código, HTML o CSS, para que el usuario pueda probar inmediatamente el ejecutable actualizado.

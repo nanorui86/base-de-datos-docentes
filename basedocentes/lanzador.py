@@ -2,7 +2,9 @@
 import ctypes
 import json
 import os
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -216,6 +218,64 @@ def liberar_lock(carpeta: str) -> None:
             pass
 
 
+def _buscar_chrome_registro() -> str | None:
+    """Consulta App Paths del registro de Windows para ubicar chrome.exe sin fallar."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    subclave = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+    for raiz in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(raiz, subclave) as clave:
+                ruta, _ = winreg.QueryValueEx(clave, "")
+            if isinstance(ruta, str):
+                ruta = os.path.expandvars(ruta.strip().strip('"'))
+                if ruta and os.path.isfile(ruta):
+                    return ruta
+        except OSError:
+            continue
+    return None
+
+
+def buscar_chrome() -> str | None:
+    """Devuelve la ruta de Google Chrome si está instalado en esta PC, o None."""
+    candidatos: list[str] = []
+    for var in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        base = os.environ.get(var)
+        if base:
+            candidatos.append(os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"))
+    for ruta in candidatos:
+        if os.path.isfile(ruta):
+            return ruta
+    for nombre in ("chrome", "google-chrome"):
+        encontrado = shutil.which(nombre)
+        if encontrado and os.path.isfile(encontrado):
+            return encontrado
+    return _buscar_chrome_registro()
+
+
+def abrir_navegador(url: str) -> str:
+    """Abre la URL en Google Chrome si está disponible; si no, usa el navegador predeterminado."""
+    chrome = buscar_chrome()
+    if chrome:
+        kwargs: dict = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            subprocess.Popen([chrome, url], **kwargs)
+            return "chrome"
+        except OSError:
+            pass
+    webbrowser.open(url)
+    return "predeterminado"
+
+
 def _aviso(titulo: str, texto: str) -> None:
     try:
         ctypes.windll.user32.MessageBoxW(0, texto, titulo, 0x40)
@@ -315,7 +375,7 @@ def _arrancar() -> None:
     if ocupado:
         previo = leer_lock(base) or {}
         if previo.get("host") == socket.gethostname() and previo.get("port"):
-            webbrowser.open(f"http://127.0.0.1:{previo['port']}/")  # ya estaba abierta
+            abrir_navegador(f"http://127.0.0.1:{previo['port']}/")  # ya estaba abierta
         else:
             _aviso("Base de docentes",
                    f"No se puede abrir porque {ocupado}. Para no pisar cambios, esperá "
@@ -358,7 +418,7 @@ def _arrancar() -> None:
 
     threading.Thread(target=latido, daemon=True).start()
     threading.Thread(target=vigilar_pestanas, daemon=True).start()
-    threading.Timer(0.8, webbrowser.open, args=[f"http://127.0.0.1:{puerto}/"]).start()
+    threading.Timer(0.8, abrir_navegador, args=[f"http://127.0.0.1:{puerto}/"]).start()
     try:
         servidor.serve_forever()
     finally:

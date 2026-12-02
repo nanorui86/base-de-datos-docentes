@@ -8,18 +8,19 @@ El usuario prueba la aplicación ejecutando **`dist\BaseDocentes.exe`** (copián
 
 Por lo tanto, cada vez que hagas una corrección, ajuste visual o función nueva en este repositorio:
 
-1. **Corré las pruebas** usando el entorno virtual local `.venv`:
+1. **Actualizá la versión y el registro de cambios** en `basedocentes/version.py` (`VERSION`, `FECHA_VERSION` y `HISTORIAL_VERSIONES`) y sincronizá `#define AppVersion` en `BaseDocentes.iss` para que la app y el instalador siempre coincidan.
+2. **Corré las pruebas** usando el entorno virtual local `.venv`:
    ```powershell
    .venv\Scripts\python -m pytest -q
    ```
    *(Si el cambio fue muy puntual, corré al menos los archivos de test del módulo afectado y no entregues con pruebas rotas).*
-2. **Recompilá `dist\BaseDocentes.exe`** SIEMPRE al terminar los cambios:
+3. **Recompilá `dist\BaseDocentes.exe`** SIEMPRE al terminar los cambios:
    ```powershell
    .venv\Scripts\python -m PyInstaller --noconfirm BaseDocentes.spec
    ```
    *(Y si corresponde generar también el instalador para otras PCs, compilá `BaseDocentes.iss` con Inno Setup: `& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" BaseDocentes.iss`, que genera `dist\Instalar_BaseDocentes.exe`).*
-3. **Verificá** que `dist\BaseDocentes.exe` se haya actualizado (fecha y hora recientes) y que `git status -s` no incluya datos personales reales.
-4. **Avisale al usuario** en español con la ruta del ejecutable actualizado (`dist\BaseDocentes.exe`) recordándole cerrar la app anterior antes de reemplazar el `.exe` en su carpeta de prueba.
+4. **Verificá** que `dist\BaseDocentes.exe` se haya actualizado (fecha y hora recientes) y que `git status -s` no incluya datos personales reales.
+5. **Avisale al usuario** en español con la ruta del ejecutable actualizado (`dist\BaseDocentes.exe`) recordándole cerrar la app anterior antes de reemplazar el `.exe` en su carpeta de prueba.
 
 > Nota de PowerShell 5.1: no uses `&&` para encadenar comandos; usá líneas separadas con `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`.
 

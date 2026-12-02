@@ -102,6 +102,10 @@
       <span class="tabular" style="font-weight:600">{{ total_fichas() }} fichas</span>
     </div>
     <div class="sidebar-meta">Se cierra sola al cerrar el navegador</div>
+    <a href="{{ url_for('ayuda') }}#versiones" class="sidebar-version" title="Ver novedades y registro de cambios (actualizado el {{ app_fecha_version }})">
+      <span class="tabular">Versión {{ app_version }}</span>
+      <span class="sidebar-version-link">Novedades →</span>
+    </a>
   </form>
 </aside>
 

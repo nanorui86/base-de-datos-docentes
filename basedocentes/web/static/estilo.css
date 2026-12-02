@@ -219,6 +219,27 @@ code {
 .sidebar-status { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
 .dot-ok { width: 8px; height: 8px; border-radius: 999px; background: var(--success); display: inline-block; margin-right: 5px; }
 .sidebar-meta { font-size: 11px; opacity: 0.8; }
+.sidebar-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+.sidebar-version:hover {
+  color: var(--primary);
+  text-decoration: none;
+}
+.sidebar-version-link {
+  font-weight: 600;
+  color: var(--primary);
+  opacity: 0.85;
+}
+.sidebar-version:hover .sidebar-version-link { opacity: 1; text-decoration: underline; }
 
 /* ==================== CONTENIDO PRINCIPAL ==================== */
 main.app-main {
@@ -1172,6 +1193,39 @@ a.ruta { text-decoration: underline; cursor: pointer; }
 .manual h2 { font-size: 16px; margin-top: 22px; }
 .manual p, .manual li { line-height: 1.65; color: var(--muted-foreground); max-width: 74ch; }
 .manual strong { color: var(--foreground); }
+
+.versiones-card { scroll-margin-top: 20px; }
+.versiones-head { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.versiones-lista { display: flex; flex-direction: column; gap: 12px; }
+.version-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+}
+.version-item.actual {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+.version-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.version-item-fecha { font-size: 12px; color: var(--muted-foreground); }
+.version-item-titulo { font-size: 13.5px; color: var(--foreground); }
+.version-item-cambios {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
 
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1024px) {

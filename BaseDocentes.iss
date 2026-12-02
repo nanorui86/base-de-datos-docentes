@@ -3,13 +3,16 @@
 ; Genera: dist\Instalar_BaseDocentes.exe
 
 #define AppName "Base de Docentes"
-#define AppVersion "2.0"
+; Mantener sincronizado con VERSION en basedocentes/version.py (verificado por pytest)
+#define AppVersion "2.3.0"
 #define AppExe "BaseDocentes.exe"
 
 [Setup]
 AppId={{B45E0D0C-3E7A-4A51-9B1F-82B4D0C3E701}
 AppName={#AppName}
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
+VersionInfoTextVersion={#AppVersion}
 AppPublisher=Secretaría Escolar
 DefaultDirName={localappdata}\BaseDocentes
 DefaultGroupName={#AppName}

@@ -25,7 +25,8 @@ from openpyxl import Workbook
 
 from .. import (constancias_generales as cg, db, docentes, documentos, eventos, feriados,
                 historial, importar_listas, instituciones, planilla_horas as ph,
-                planillas as libros, plantillas_editor, respaldo, trabajos, ventanas, word)
+                planillas as libros, plantillas_editor, respaldo, trabajos, ventanas,
+                version as app_version, word)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ESTADOS = {"activo": "Activo", "jubilado": "Jubilado", "licencia": "En licencia",
@@ -183,7 +184,9 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         return {"csrf": session.get("csrf", ""), "ESTADOS": ESTADOS,
                 "escuelas": lambda: instituciones.listar(con()),
                 "total_fichas": lambda: con().execute("SELECT COUNT(*) FROM docente").fetchone()[0],
-                "anio_actual": datetime.date.today().year, "endpoint": request.endpoint}
+                "anio_actual": datetime.date.today().year, "endpoint": request.endpoint,
+                "app_version": app_version.VERSION,
+                "app_fecha_version": app_version.FECHA_VERSION}
 
     @app.template_filter("fecha")
     def fecha_es(valor):
@@ -2323,7 +2326,8 @@ def crear_app(ruta_db: str, config: dict) -> Flask:
         texto = ruta.read_text(encoding="utf-8") if ruta.exists() else \
             "# Ayuda\n\nTodavía no se escribió el manual."
         return render_template("ayuda.html",
-                               contenido=markdown.markdown(texto, extensions=["tables"]))
+                               contenido=markdown.markdown(texto, extensions=["tables"]),
+                               historial_versiones=app_version.HISTORIAL_VERSIONES)
 
     @app.errorhandler(400)
     def error_400(e):

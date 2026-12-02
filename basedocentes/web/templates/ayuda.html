@@ -5,9 +5,43 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Ayuda y manual de uso</h1>
-      <p class="page-sub">Guía práctica para las tareas diarias de Secretaría.</p>
+      <p class="page-sub">Guía práctica para las tareas diarias de Secretaría y registro de novedades.</p>
     </div>
+    <a href="#versiones" class="badge badge-jubilado tabular" style="text-decoration:none;align-self:flex-start" title="Versión instalada de Base de Docentes">
+      Versión {{ app_version }} · {{ app_fecha_version }}
+    </a>
   </div>
+
+  <section id="versiones" class="surface-card versiones-card" aria-labelledby="titulo-versiones">
+    <div class="versiones-head">
+      <div>
+        <h2 id="titulo-versiones" style="margin:0;font-size:17px">Versión actual y registro de cambios</h2>
+        <p class="text-xs text-muted" style="margin:4px 0 0">
+          Tenés instalada la <strong>versión {{ app_version }}</strong> (actualizada el {{ app_fecha_version }}).
+          Podés comparar este número entre PCs de Secretaría para saber si todas están al día.
+        </p>
+      </div>
+    </div>
+
+    <div class="versiones-lista">
+      {% for v in historial_versiones %}
+      <article class="version-item {{ 'actual' if loop.first }}">
+        <div class="version-item-head">
+          <span class="badge {{ 'badge-jubilado' if loop.first else 'badge-neutro' }} tabular">v{{ v.version }}</span>
+          <span class="version-item-fecha tabular">{{ v.fecha }}</span>
+          {% if loop.first %}<span class="badge badge-activo">Actual</span>{% endif %}
+          <strong class="version-item-titulo">{{ v.titulo }}</strong>
+        </div>
+        <ul class="version-item-cambios">
+          {% for c in v.cambios %}
+          <li>{{ c }}</li>
+          {% endfor %}
+        </ul>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
   <div class="surface-card manual">{{ contenido | safe }}</div>
 </div>
 {% endblock %}
