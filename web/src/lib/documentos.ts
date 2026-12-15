@@ -1,0 +1,1049 @@
+/**
+ * Generación e importación de documentos 100% en el navegador (sin Microsoft Word COM):
+ * - Constancias .docx reales (membrete PNG/JPG, sello a la izquierda, firma a la derecha)
+ * - Constancias PDF / Impresión A4 exacta (@page A4)
+ * - Libros de asistencia .docx desde la plantilla oficial con diagonales XML (<w:tr2bl>)
+ * - Lista oficial .docx, Tabla con DNI .docx y Lista .xlsx
+ * - Horas Planta .xlsx (idéntico al diseño de RR.HH. con colores por grupo y hoja apaisada)
+ * - Extracción de imágenes de membrete desde un archivo .docx subido por el usuario
+ * - Importación de Horas Planta (.xlsx) y Listas históricas (.xlsx / .docx)
+ */
+import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  Footer,
+  Header,
+  ImageRun,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  UnderlineType,
+  VerticalAlign,
+  WidthType,
+} from 'docx';
+import type {
+  DocenteRow,
+  HsAnioRow,
+  InstitucionRow,
+  PlantillaMeta,
+} from '../types';
+import {
+  escaparHtml,
+  parsearEstilosLinea,
+  reemplazarMarcadores,
+  renderLineaHtml,
+} from './constancias';
+import { formatearDni, sinTildes } from './historial';
+import {
+  HS_COLUMNAS,
+  formatearHoras,
+  leerCeldaHoras,
+  type FilaHorasComputada,
+} from './horas';
+
+// ── HELPERS DE DESCARGA E IMÁGENES ──────────────────────────────────────────
+
+export function descargarBlob(blob: Blob, nombreArchivo: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombreArchivo;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export function nombreArchivoSeguro(nombre: string): string {
+  return (nombre || 'documento').replace(/[\\/:*?"<>|]+/g, '').trim() || 'documento';
+}
+
+async function cargarImagenBytes(url: string): Promise<{ bytes: Uint8Array; type: 'png' | 'jpg'; width: number; height: number } | null> {
+  if (!url) return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const mime = res.headers.get('content-type') || '';
+    const isJpg = mime.includes('jpeg') || mime.includes('jpg') || /\.jpe?g(\?|$)/i.test(url);
+    const dims = await obtenerDimensionesImagen(bytes, isJpg ? 'image/jpeg' : 'image/png');
+    return { bytes, type: isJpg ? 'jpg' : 'png', width: dims.width, height: dims.height };
+  } catch {
+    return null;
+  }
+}
+
+function obtenerDimensionesImagen(bytes: Uint8Array, mime: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || 600;
+      const h = img.naturalHeight || 120;
+      URL.revokeObjectURL(url);
+      resolve({ width: w, height: h });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ width: 600, height: 120 });
+    };
+    img.src = url;
+  });
+}
+
+// ── CONSTANCIA EN WORD (.DOCX) ──────────────────────────────────────────────
+
+export interface ParamsConstanciaDoc {
+  meta: Required<PlantillaMeta>;
+  ctx: Record<string, string>;
+  headerImgUrl?: string;
+  footerImgUrl?: string;
+  selloImgUrl?: string;
+  firmaImgUrl?: string;
+  nombreArchivo: string;
+}
+
+const ALIGN_MAP = {
+  justificado: AlignmentType.JUSTIFIED,
+  izquierda: AlignmentType.LEFT,
+  centrado: AlignmentType.CENTER,
+} as const;
+
+const POS_TWIPS = {
+  pegado: 280,
+  normal: 720,
+  medio: 1400,
+  centrado: 2200,
+} as const;
+
+const ESP_FIRMA_TWIPS = {
+  compacto: 360,
+  normal: 720,
+  amplio: 1280,
+} as const;
+
+export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promise<Blob> {
+  const { meta, ctx } = params;
+  const [hdrImg, ftrImg, selloImg, firmaImg] = await Promise.all([
+    params.headerImgUrl ? cargarImagenBytes(params.headerImgUrl) : Promise.resolve(null),
+    params.footerImgUrl ? cargarImagenBytes(params.footerImgUrl) : Promise.resolve(null),
+    params.selloImgUrl ? cargarImagenBytes(params.selloImgUrl) : Promise.resolve(null),
+    params.firmaImgUrl ? cargarImagenBytes(params.firmaImgUrl) : Promise.resolve(null),
+  ]);
+
+  const fuente = meta.fuente || 'Calibri';
+  const tamCuerpoHalfPt = (meta.tamano_cuerpo || 12) * 2;
+  const tamTituloHalfPt = (meta.tamano_titulo || 16) * 2;
+  const lineSpacing = Math.round((meta.interlineado || 1.35) * 240);
+  const align = ALIGN_MAP[meta.alineacion || 'justificado'] || AlignmentType.JUSTIFIED;
+  const spaceTop = POS_TWIPS[meta.posicion_vertical || 'normal'] || 720;
+  const spaceFirma = ESP_FIRMA_TWIPS[meta.espacio_firma || 'normal'] || 720;
+
+  const headerChildren: Paragraph[] = [];
+  if (hdrImg) {
+    const w = 610; // ~16.1 cm en 96 dpi
+    const h = Math.max(40, Math.round((hdrImg.height / hdrImg.width) * w));
+    headerChildren.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new ImageRun({
+            data: hdrImg.bytes,
+            type: hdrImg.type,
+            transformation: { width: w, height: h },
+          }),
+        ],
+      })
+    );
+  } else if (meta.membrete === 'texto') {
+    const l1 = reemplazarMarcadores(meta.membrete_l1 || '', ctx);
+    const l2 = reemplazarMarcadores(meta.membrete_l2 || '', ctx);
+    const l3 = reemplazarMarcadores(meta.membrete_l3 || '', ctx);
+    if (l1) {
+      headerChildren.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ text: l1, bold: true, font: fuente, size: 24 })],
+        })
+      );
+    }
+    if (l2) {
+      headerChildren.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ text: l2, font: fuente, size: 18, color: '555555' })],
+        })
+      );
+    }
+    if (l3) {
+      headerChildren.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ text: l3, font: fuente, size: 18, color: '555555' })],
+        })
+      );
+    }
+  }
+
+  const footerChildren: Paragraph[] = [];
+  if (ftrImg) {
+    const w = 610;
+    const h = Math.max(24, Math.round((ftrImg.height / ftrImg.width) * w));
+    footerChildren.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new ImageRun({
+            data: ftrImg.bytes,
+            type: ftrImg.type,
+            transformation: { width: w, height: h },
+          }),
+        ],
+      })
+    );
+  }
+
+  const children: Array<Paragraph | Table> = [];
+  const tituloFinal = reemplazarMarcadores(meta.titulo || 'CONSTANCIA', ctx);
+  if (tituloFinal.trim()) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: spaceTop, after: 320 },
+        children: [
+          new TextRun({
+            text: tituloFinal,
+            font: fuente,
+            size: tamTituloHalfPt,
+            bold: meta.titulo_negrita !== false,
+            italics: Boolean(meta.titulo_cursiva),
+            underline: meta.titulo_subrayado !== false ? { type: UnderlineType.SINGLE } : undefined,
+          }),
+        ],
+      })
+    );
+  }
+
+  const cuerpoResuelto = reemplazarMarcadores(meta.cuerpo || '', ctx);
+  const bloques = cuerpoResuelto.split(/\n{2,}/);
+  bloques.forEach((bloque, idx) => {
+    const lineas = bloque.split('\n');
+    const runs: TextRun[] = [];
+    lineas.forEach((ln, li) => {
+      if (li > 0) runs.push(new TextRun({ break: 1 }));
+      for (const r of parsearEstilosLinea(ln)) {
+        runs.push(
+          new TextRun({
+            text: r.texto,
+            font: fuente,
+            size: tamCuerpoHalfPt,
+            bold: r.negrita,
+            italics: r.cursiva,
+            underline: r.subrayado ? { type: UnderlineType.SINGLE } : undefined,
+          })
+        );
+      }
+    });
+    children.push(
+      new Paragraph({
+        alignment: align,
+        spacing: {
+          before: idx === 0 && !tituloFinal.trim() ? spaceTop : 0,
+          after: 220,
+          line: lineSpacing,
+        },
+        children: runs,
+      })
+    );
+  });
+
+  // Bloque inferior invisible 1x2: Sello a la izquierda + Firma y pie a la derecha
+  const pieFinal = reemplazarMarcadores(meta.pie_firma || '{{ pie_firma }}', ctx);
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const cellBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+
+  const leftCellKids: Paragraph[] = [];
+  if (selloImg) {
+    const w = 144; // ~38 mm
+    const h = Math.max(40, Math.round((selloImg.height / selloImg.width) * w));
+    leftCellKids.push(
+      new Paragraph({
+        alignment: AlignmentType.LEFT,
+        children: [
+          new ImageRun({
+            data: selloImg.bytes,
+            type: selloImg.type,
+            transformation: { width: w, height: h },
+          }),
+        ],
+      })
+    );
+  } else {
+    leftCellKids.push(new Paragraph({ children: [] }));
+  }
+
+  const rightCellKids: Paragraph[] = [];
+  if (firmaImg) {
+    const w = 170; // ~45 mm
+    const h = Math.max(36, Math.round((firmaImg.height / firmaImg.width) * w));
+    rightCellKids.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new ImageRun({
+            data: firmaImg.bytes,
+            type: firmaImg.type,
+            transformation: { width: w, height: h },
+          }),
+        ],
+      })
+    );
+  }
+  if (pieFinal.trim()) {
+    rightCellKids.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: firmaImg ? 60 : 280 },
+        children: [
+          new TextRun({ text: '____________________________', font: fuente, size: 18, color: '444444' }),
+          new TextRun({ break: 1, text: pieFinal, font: fuente, size: 20 }),
+        ],
+      })
+    );
+  }
+  if (!rightCellKids.length) rightCellKids.push(new Paragraph({ children: [] }));
+
+  children.push(new Paragraph({ spacing: { before: spaceFirma, after: 0 }, children: [] }));
+  children.push(
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: { ...cellBorders, insideHorizontal: noBorder, insideVertical: noBorder },
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 50, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.BOTTOM,
+              borders: cellBorders,
+              children: leftCellKids,
+            }),
+            new TableCell({
+              width: { size: 50, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.BOTTOM,
+              borders: cellBorders,
+              children: rightCellKids,
+            }),
+          ],
+        }),
+      ],
+    })
+  );
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 }, // A4
+            margin: {
+              top: hdrImg ? 2000 : 1440,
+              bottom: ftrImg ? 1600 : 1200,
+              left: 1417,
+              right: 1417,
+              header: 567,
+              footer: 567,
+            },
+          },
+        },
+        headers: headerChildren.length ? { default: new Header({ children: headerChildren }) } : undefined,
+        footers: footerChildren.length ? { default: new Footer({ children: footerChildren }) } : undefined,
+        children,
+      },
+    ],
+  });
+
+  return Packer.toBlob(doc);
+}
+
+// ── CONSTANCIA PDF / IMPRESIÓN A4 EXACTA (1 O VARIAS HOJAS) ────────────────
+
+export interface PaginaConstanciaPdf {
+  meta: Required<PlantillaMeta>;
+  ctx: Record<string, string>;
+  headerImgUrl?: string;
+  footerImgUrl?: string;
+  selloImgUrl?: string;
+  firmaImgUrl?: string;
+}
+
+const POS_MM = { pegado: 6, normal: 16, medio: 28, centrado: 45 } as const;
+const ESP_MM = { compacto: 10, normal: 18, amplio: 30 } as const;
+
+export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVentana: string): void {
+  const win = window.open('', '_blank', 'width=900,height=780');
+  if (!win) {
+    alert('Habilitá las ventanas emergentes para imprimir o guardar el PDF.');
+    return;
+  }
+
+  const hojasHtml = paginas
+    .map((p) => {
+      const m = p.meta;
+      const titulo = reemplazarMarcadores(m.titulo || '', p.ctx);
+      const cuerpo = reemplazarMarcadores(m.cuerpo || '', p.ctx);
+      const pie = reemplazarMarcadores(m.pie_firma || '{{ pie_firma }}', p.ctx);
+      const alignCss =
+        m.alineacion === 'izquierda' ? 'left' : m.alineacion === 'centrado' ? 'center' : 'justify';
+      const padTop = POS_MM[m.posicion_vertical || 'normal'] || 16;
+      const gapFirma = ESP_MM[m.espacio_firma || 'normal'] || 18;
+
+      let hdrHtml = '';
+      if (p.headerImgUrl) {
+        hdrHtml = `<div class="hdr-img"><img src="${escaparHtml(p.headerImgUrl)}" alt="Membrete" /></div>`;
+      } else if (m.membrete === 'texto') {
+        const l1 = reemplazarMarcadores(m.membrete_l1 || '', p.ctx);
+        const l2 = reemplazarMarcadores(m.membrete_l2 || '', p.ctx);
+        const l3 = reemplazarMarcadores(m.membrete_l3 || '', p.ctx);
+        hdrHtml = `<div class="hdr-txt">
+          ${l1 ? `<div class="l1">${escaparHtml(l1)}</div>` : ''}
+          ${l2 ? `<div class="l2">${escaparHtml(l2)}</div>` : ''}
+          ${l3 ? `<div class="l2">${escaparHtml(l3)}</div>` : ''}
+        </div>`;
+      }
+
+      const parasHtml = cuerpo
+        .split(/\n{2,}/)
+        .map((bl) => `<p>${bl.split('\n').map(renderLineaHtml).join('<br/>')}</p>`)
+        .join('');
+
+      const ftrHtml = p.footerImgUrl
+        ? `<div class="ftr-img"><img src="${escaparHtml(p.footerImgUrl)}" alt="Pie" /></div>`
+        : '';
+
+      return `<section class="hoja" style="font-family:'${escaparHtml(m.fuente)}',sans-serif;font-size:${m.tamano_cuerpo}pt;line-height:${m.interlineado}">
+        ${hdrHtml}
+        <div class="contenido" style="margin-top:${padTop}mm;text-align:${alignCss}">
+          ${
+            titulo.trim()
+              ? `<div class="titulo" style="font-size:${m.tamano_titulo}pt;font-weight:${m.titulo_negrita !== false ? '700' : '400'};font-style:${m.titulo_cursiva ? 'italic' : 'normal'};text-decoration:${m.titulo_subrayado !== false ? 'underline' : 'none'}">${escaparHtml(titulo)}</div>`
+              : ''
+          }
+          ${parasHtml}
+        </div>
+        <div class="firmas" style="margin-top:${gapFirma}mm">
+          <div class="sello-col">${p.selloImgUrl ? `<img src="${escaparHtml(p.selloImgUrl)}" alt="Sello" />` : ''}</div>
+          <div class="firma-col">
+            ${p.firmaImgUrl ? `<img src="${escaparHtml(p.firmaImgUrl)}" alt="Firma" />` : '<div style="height:20mm"></div>'}
+            ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie)}</div>` : ''}
+          </div>
+        </div>
+        ${ftrHtml}
+      </section>`;
+    })
+    .join('');
+
+  win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escaparHtml(tituloVentana)}</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e5e7eb; }
+    .toolbar { position: sticky; top: 0; background: #0f172a; color: #fff; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; font-family: system-ui, sans-serif; font-size: 13px; z-index: 10; }
+    .toolbar button { background: #3b82f6; color: #fff; border: 0; padding: 7px 14px; border-radius: 7px; font-weight: 700; cursor: pointer; }
+    .hoja { width: 210mm; min-height: 297mm; margin: 14px auto; background: #fff; color: #111; padding: 16mm 22mm 16mm; display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(0,0,0,.18); page-break-after: always; }
+    .hoja:last-child { page-break-after: auto; }
+    .hdr-img img { width: 100%; max-height: 36mm; object-fit: contain; display: block; margin: 0 auto; }
+    .hdr-txt { text-align: center; border-bottom: 1.5px solid #1e293b; padding-bottom: 6px; }
+    .hdr-txt .l1 { font-weight: 700; font-size: 13pt; }
+    .hdr-txt .l2 { font-size: 9.5pt; color: #475569; }
+    .titulo { text-align: center; margin-bottom: 8mm; }
+    .contenido p { margin: 0 0 4.5mm; }
+    .firmas { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 16mm; }
+    .sello-col { width: 45%; text-align: left; }
+    .sello-col img { max-width: 40mm; max-height: 36mm; object-fit: contain; }
+    .firma-col { width: 48%; text-align: center; }
+    .firma-col img { max-width: 48mm; max-height: 26mm; object-fit: contain; display: block; margin: 0 auto 2mm; }
+    .linea-firma { border-top: 1px solid #334155; padding-top: 2mm; font-size: 10.5pt; }
+    .ftr-img { margin-top: auto; padding-top: 6mm; }
+    .ftr-img img { width: 100%; max-height: 22mm; object-fit: contain; display: block; margin: 0 auto; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none; }
+      .hoja { margin: 0; box-shadow: none; }
+    }
+  </style></head><body>
+    <div class="toolbar">
+      <span>${escaparHtml(tituloVentana)} · Elegí <strong>Guardar como PDF</strong> o tu impresora</span>
+      <button onclick="window.print()">Imprimir / Guardar PDF</button>
+    </div>
+    ${hojasHtml}
+    <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
+  </body></html>`);
+  win.document.close();
+}
+
+// ── LIBROS DE ASISTENCIA (.DOCX CON DIAGONALES XML EXACTAS) ────────────────
+
+const MESES_LIBRO: Record<string, number> = {
+  enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6,
+  julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12,
+};
+
+function aplicarCalendarioXml(xmlDoc: XMLDocument, anio: number, tacharEnero: boolean, feriadosSet: Set<string>): void {
+  const nsW = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const tbls = xmlDoc.getElementsByTagNameNS(nsW, 'tbl');
+  if (!tbls.length) return;
+  const rows = tbls[0].getElementsByTagNameNS(nsW, 'tr');
+
+  for (let r = 0; r < rows.length; r++) {
+    const tcs = Array.from(rows[r].childNodes).filter(
+      (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'tc'
+    );
+    if (tcs.length < 32) continue;
+    const textoMes = Array.from(tcs[0].getElementsByTagNameNS(nsW, 't'))
+      .map((t) => t.textContent || '')
+      .join('')
+      .trim()
+      .toLowerCase();
+    const mes = MESES_LIBRO[textoMes];
+    if (!mes) continue;
+
+    const diasMes = new Date(anio, mes, 0).getDate();
+    for (let dia = 1; dia <= 31; dia++) {
+      const clave = `${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+      let tachar = false;
+      if (dia > diasMes) tachar = true;
+      else if (tacharEnero && mes === 1) tachar = true;
+      else if (feriadosSet.has(clave)) tachar = true;
+      else {
+        const dow = new Date(anio, mes - 1, dia).getDay();
+        tachar = dow === 0 || dow === 6;
+      }
+
+      const tc = tcs[dia];
+      let tcPr = Array.from(tc.childNodes).find(
+        (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'tcPr'
+      );
+      if (!tcPr) {
+        if (!tachar) continue;
+        tcPr = xmlDoc.createElementNS(nsW, 'w:tcPr');
+        tc.insertBefore(tcPr, tc.firstChild);
+      }
+      let borders = Array.from(tcPr.childNodes).find(
+        (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'tcBorders'
+      );
+      if (!borders) {
+        if (!tachar) continue;
+        borders = xmlDoc.createElementNS(nsW, 'w:tcBorders');
+        tcPr.appendChild(borders);
+      }
+      for (const tag of ['tr2bl', 'tl2br']) {
+        const old = Array.from(borders.childNodes).find(
+          (n): n is Element => n.nodeType === 1 && (n as Element).localName === tag
+        );
+        if (old) borders.removeChild(old);
+      }
+      if (tachar) {
+        const diag = xmlDoc.createElementNS(nsW, 'w:tr2bl');
+        diag.setAttributeNS(nsW, 'w:val', 'single');
+        diag.setAttributeNS(nsW, 'w:sz', '4');
+        diag.setAttributeNS(nsW, 'w:space', '0');
+        diag.setAttributeNS(nsW, 'w:color', 'auto');
+        borders.appendChild(diag);
+      }
+    }
+  }
+}
+
+function reemplazarTokensEnXml(xmlStr: string, valores: Record<string, string>): string {
+  // Normalizar posibles marcadores partidos por Word en runs contiguos
+  let out = xmlStr;
+  for (const [k, v] of Object.entries(valores)) {
+    const safe = escaparHtml(v);
+    const re = new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'g');
+    out = out.replace(re, safe);
+  }
+  return out;
+}
+
+export async function generarLibrosAsistenciaDocx(params: {
+  docentes: DocenteRow[];
+  institucionesById: Map<number, InstitucionRow>;
+  institucionForzada?: InstitucionRow | null;
+  anio: number;
+  tacharEnero: boolean;
+  feriadosMmDd: string[]; // ['02-16', '03-24', ...]
+  combinado: boolean;
+}): Promise<{ blob: Blob; nombre: string }> {
+  const res = await fetch('/plantillas/libro_asistencia.docx');
+  if (!res.ok) throw new Error('No se encontró la plantilla oficial libro_asistencia.docx');
+  const baseBuf = await res.arrayBuffer();
+  const ferSet = new Set(params.feriadosMmDd);
+  const primeraInst = [...params.institucionesById.values()][0];
+
+  const generarXmlDocente = async (d: DocenteRow): Promise<string> => {
+    const zip = await JSZip.loadAsync(baseBuf);
+    const docXml = await zip.file('word/document.xml')!.async('string');
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(docXml, 'application/xml');
+    aplicarCalendarioXml(xmlDoc, params.anio, params.tacharEnero, ferSet);
+    const serialized = new XMLSerializer().serializeToString(xmlDoc);
+    const inst = params.institucionForzada || (d.institucion_id ? params.institucionesById.get(d.institucion_id) : null) || primeraInst;
+    return reemplazarTokensEnXml(serialized, {
+      nombre_completo: `${d.apellido}, ${d.nombre}`.toUpperCase(),
+      apellido: d.apellido,
+      nombre: d.nombre,
+      dni: formatearDni(d.dni),
+      cargo: d.cargo || '',
+      turno: d.turno || '',
+      cohorte: d.cohorte || '',
+      escuela: inst?.escuela || '',
+      cue: inst?.cue || '',
+      diegep: inst?.diegep || '',
+      distrito: inst?.distrito || '',
+      region: inst?.region || '',
+      nivel: inst?.nivel || '',
+      anio: String(params.anio),
+    });
+  };
+
+  if (params.combinado || params.docentes.length === 1) {
+    const baseZip = await JSZip.loadAsync(baseBuf);
+    const parser = new DOMParser();
+    const nsW = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+    const firstXml = await generarXmlDocente(params.docentes[0]);
+    const mainDoc = parser.parseFromString(firstXml, 'application/xml');
+    const mainBody = mainDoc.getElementsByTagNameNS(nsW, 'body')[0];
+    const sectPr = Array.from(mainBody.childNodes).find(
+      (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'sectPr'
+    );
+
+    for (let i = 1; i < params.docentes.length; i++) {
+      // Salto de página compacto antes del siguiente docente
+      const pBr = mainDoc.createElementNS(nsW, 'w:p');
+      const rBr = mainDoc.createElementNS(nsW, 'w:r');
+      const br = mainDoc.createElementNS(nsW, 'w:br');
+      br.setAttributeNS(nsW, 'w:type', 'page');
+      rBr.appendChild(br);
+      pBr.appendChild(rBr);
+      if (sectPr) mainBody.insertBefore(pBr, sectPr);
+      else mainBody.appendChild(pBr);
+
+      const nextXml = await generarXmlDocente(params.docentes[i]);
+      const nextDoc = parser.parseFromString(nextXml, 'application/xml');
+      const nextBody = nextDoc.getElementsByTagNameNS(nsW, 'body')[0];
+      for (const child of Array.from(nextBody.childNodes)) {
+        if (child.nodeType === 1 && (child as Element).localName === 'sectPr') continue;
+        const imported = mainDoc.importNode(child, true);
+        if (sectPr) mainBody.insertBefore(imported, sectPr);
+        else mainBody.appendChild(imported);
+      }
+    }
+
+    baseZip.file('word/document.xml', new XMLSerializer().serializeToString(mainDoc));
+    const blob = await baseZip.generateAsync({ type: 'blob' });
+    const nombre =
+      params.docentes.length === 1
+        ? `${nombreArchivoSeguro(`${params.docentes[0].apellido}, ${params.docentes[0].nombre}`)} - Libro ${params.anio}.docx`
+        : `Libros de asistencia ${params.anio} (${params.docentes.length} docentes).docx`;
+    return { blob, nombre };
+  }
+
+  // Modo individual: empaquetar todos los .docx en un .zip listo para bajar
+  const outZip = new JSZip();
+  for (const d of params.docentes) {
+    const z = await JSZip.loadAsync(baseBuf);
+    const xml = await generarXmlDocente(d);
+    z.file('word/document.xml', xml);
+    const docBytes = await z.generateAsync({ type: 'uint8array' });
+    outZip.file(`${nombreArchivoSeguro(`${d.apellido}, ${d.nombre}`)} - Libro ${params.anio}.docx`, docBytes);
+  }
+  const blob = await outZip.generateAsync({ type: 'blob' });
+  return { blob, nombre: `Libros de asistencia ${params.anio} (${params.docentes.length} archivos).zip` };
+}
+
+// ── LISTA POR AÑO (.DOCX Y .XLSX) ───────────────────────────────────────────
+
+export async function generarListaAnioDocx(docentes: DocenteRow[], anio: number, conDni: boolean): Promise<Blob> {
+  const rows: TableRow[] = [
+    new TableRow({
+      tableHeader: true,
+      children: (conDni ? ['Nº', 'Apellido y nombre', 'DNI', 'Cohorte'] : ['Nº', 'Apellido y nombre', 'Firma']).map(
+        (txt) =>
+          new TableCell({
+            shading: { fill: 'EFE8DB' },
+            children: [
+              new Paragraph({
+                children: [new TextRun({ text: txt, bold: true, font: 'Calibri', size: 20 })],
+              }),
+            ],
+          })
+      ),
+    }),
+  ];
+
+  docentes.forEach((d, i) => {
+    const nombre = `${d.apellido.toUpperCase()}, ${d.nombre}`;
+    const firmaTxt = d.estado === 'licencia' ? 'LICENCIA' : '';
+    const celdas = conDni
+      ? [String(i + 1), nombre, formatearDni(d.dni), d.cohorte || '']
+      : [String(i + 1), nombre, firmaTxt];
+    rows.push(
+      new TableRow({
+        children: celdas.map(
+          (val) =>
+            new TableCell({
+              children: [new Paragraph({ children: [new TextRun({ text: val, font: 'Calibri', size: 20 })] })],
+            })
+        ),
+      })
+    );
+  });
+
+  const doc = new Document({
+    sections: [
+      {
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 240 },
+            children: [
+              new TextRun({
+                text: `LISTA DE PERSONAL DOCENTE ${anio}${conDni ? ' (CON DNI)' : ''}`,
+                bold: true,
+                font: 'Calibri',
+                size: 26,
+              }),
+            ],
+          }),
+          new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows }),
+        ],
+      },
+    ],
+  });
+  return Packer.toBlob(doc);
+}
+
+export async function generarListaAnioXlsx(docentes: DocenteRow[], anio: number): Promise<Blob> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(`Personal ${anio}`);
+  ws.addRow(['Apellido y nombre', 'DNI', 'Cohorte', 'Email', 'Cargo', 'Estado']);
+  ws.getRow(1).font = { bold: true };
+  for (const d of docentes) {
+    ws.addRow([`${d.apellido}, ${d.nombre}`, formatearDni(d.dni), d.cohorte, d.email, d.cargo, d.estado]);
+  }
+  ws.columns = [{ width: 32 }, { width: 14 }, { width: 18 }, { width: 28 }, { width: 26 }, { width: 14 }];
+  const buf = await wb.xlsx.writeBuffer();
+  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+// ── HORAS PLANTA (.XLSX OFICIAL PARA RR.HH. CON COLORES POR GRUPO) ─────────
+
+function seguroExcel(val: string): string {
+  return /^[=+\-@]/.test(val) ? `'${val}` : val;
+}
+
+export async function exportarHorasPlantaXlsx(
+  anioInfo: HsAnioRow,
+  filas: FilaHorasComputada[]
+): Promise<Blob> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(`Horas ${anioInfo.anio}`, {
+    pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+
+  const thinBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+  };
+
+  ws.mergeCells('A1:J1');
+  const r1 = ws.getCell('A1');
+  r1.value = `HORAS PLANTA ${anioInfo.anio} — ${anioInfo.corte || `AL 31/03/${anioInfo.anio}`}`;
+  r1.font = { name: 'Calibri', size: 13, bold: true };
+  r1.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  const headers = [
+    'NOMBRE Y APELLIDO',
+    String(anioInfo.anio - 1),
+    `SUBV. ${anioInfo.escuela_1 || '4258'}`,
+    `SUBV. ${anioInfo.escuela_2 || '4991'}`,
+    `NO SUBV. ${anioInfo.escuela_1 || '4258'}`,
+    `NO SUBV. ${anioInfo.escuela_2 || '4991'}`,
+    'FUERA PLANTA',
+    `TOTAL ${anioInfo.anio}`,
+    'OBSERVACIONES',
+    'NOTA',
+  ];
+  const headerColors = [
+    'FFEFE8DB', 'FFE7E1D4', 'FFD4E4FA', 'FFD4E4FA', 'FFFBE1C8',
+    'FFFBE1C8', 'FFE6D8FA', 'FFD5DCF4', 'FFEFE8DB', 'FFEFE8DB',
+  ];
+  const bodyColors = [
+    'FFFFFFFF', 'FFF7F3EA', 'FFEEF5FE', 'FFEEF5FE', 'FFFFF5EB',
+    'FFFFF5EB', 'FFF6F0FE', 'FFEEF1FB', 'FFFFFFFF', 'FFFFFFFF',
+  ];
+
+  const hdrRow = ws.addRow(headers);
+  hdrRow.height = 24;
+  hdrRow.eachCell((cell, colNumber) => {
+    cell.font = { name: 'Calibri', size: 10, bold: true };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: headerColors[colNumber - 1] } };
+    cell.alignment = { horizontal: colNumber === 1 || colNumber >= 9 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+    cell.border = thinBorder;
+  });
+
+  const sumas = { ant: 0, sub_1: 0, sub_2: 0, nosub_1: 0, nosub_2: 0, fuera: 0, total: 0 };
+
+  for (const f of filas) {
+    sumas.ant += leerCeldaHoras(f.anteriorCalc).unidades;
+    for (const c of HS_COLUMNAS) sumas[c] += leerCeldaHoras(f[c]).unidades;
+    sumas.total += f.totalUnidades;
+
+    const row = ws.addRow([
+      seguroExcel(f.nombre),
+      seguroExcel(f.anteriorCalc),
+      seguroExcel(f.sub_1),
+      seguroExcel(f.sub_2),
+      seguroExcel(f.nosub_1),
+      seguroExcel(f.nosub_2),
+      seguroExcel(f.fuera),
+      seguroExcel(f.total),
+      seguroExcel(f.comparacion),
+      seguroExcel(f.nota),
+    ]);
+    row.eachCell((cell, colNumber) => {
+      cell.font = { name: 'Calibri', size: 10, bold: colNumber === 8 };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bodyColors[colNumber - 1] } };
+      cell.alignment = { horizontal: colNumber === 1 || colNumber >= 9 ? 'left' : 'center', vertical: 'middle' };
+      cell.border = thinBorder;
+    });
+  }
+
+  const totRow = ws.addRow([
+    'TOTALES (HS NUMÉRICAS)',
+    formatearHoras(sumas.ant),
+    formatearHoras(sumas.sub_1),
+    formatearHoras(sumas.sub_2),
+    formatearHoras(sumas.nosub_1),
+    formatearHoras(sumas.nosub_2),
+    formatearHoras(sumas.fuera),
+    formatearHoras(sumas.total),
+    '',
+    '',
+  ]);
+  totRow.eachCell((cell, colNumber) => {
+    cell.font = { name: 'Calibri', size: 10, bold: true };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: headerColors[colNumber - 1] } };
+    cell.alignment = { horizontal: colNumber === 1 ? 'left' : 'center', vertical: 'middle' };
+    cell.border = thinBorder;
+  });
+
+  if (anioInfo.anotaciones?.trim()) {
+    ws.addRow([]);
+    for (const ln of anioInfo.anotaciones.split('\n')) {
+      if (ln.trim()) {
+        const r = ws.addRow([ln.trim()]);
+        r.font = { name: 'Calibri', size: 9, italic: true };
+      }
+    }
+  }
+
+  ws.columns = [
+    { width: 30 }, { width: 10 }, { width: 11 }, { width: 11 }, { width: 11 },
+    { width: 11 }, { width: 12 }, { width: 12 }, { width: 26 }, { width: 16 },
+  ];
+  ws.pageSetup.printTitlesRow = '1:2';
+
+  const buf = await wb.xlsx.writeBuffer();
+  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+// ── IMPORTAR HORAS PLANTA DESDE EXCEL (.XLSX) ──────────────────────────────
+
+export interface PreviewHorasImport {
+  corte: string;
+  escuela_1: string;
+  escuela_2: string;
+  anotaciones: string;
+  filas: Array<{
+    nombre: string;
+    anterior: string | null;
+    sub_1: string;
+    sub_2: string;
+    nosub_1: string;
+    nosub_2: string;
+    fuera: string;
+    nota: string;
+  }>;
+}
+
+function textoCeldaExcel(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'object' && 'result' in (val as Record<string, unknown>)) {
+    return textoCeldaExcel((val as Record<string, unknown>).result);
+  }
+  if (typeof val === 'number') return String(val).replace('.', ',');
+  return String(val).trim();
+}
+
+export async function parsearHorasDesdeXlsx(file: File, anio: number): Promise<PreviewHorasImport> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets.find((s) => s.name.includes(String(anio))) || wb.worksheets[0];
+  if (!ws) throw new Error('El archivo Excel no contiene hojas legibles.');
+
+  const rawRows: unknown[][] = [];
+  ws.eachRow({ includeEmpty: true }, (row) => {
+    rawRows.push((row.values as unknown[]).slice(1));
+  });
+
+  let enc = rawRows.findIndex((r) =>
+    r.some((c) => /^NOMBRE\s*(Y\s*)?APELLIDO$/i.test(textoCeldaExcel(c)))
+  );
+  if (enc < 0) enc = 0;
+
+  const hdr = rawRows[enc] || [];
+  const colNombre = Math.max(
+    0,
+    hdr.findIndex((c) => /^NOMBRE\s*(Y\s*)?APELLIDO$/i.test(textoCeldaExcel(c)))
+  );
+  let corte = '';
+  for (let i = 0; i < enc; i++) {
+    const t = rawRows[i].map(textoCeldaExcel).find((s) => /^AL\s+/i.test(s));
+    if (t) corte = t;
+  }
+
+  const filas: PreviewHorasImport['filas'] = [];
+  const leyendas: string[] = [];
+
+  for (let i = enc + 1; i < rawRows.length; i++) {
+    const r = rawRows[i];
+    const nom = textoCeldaExcel(r[colNombre]);
+    if (!nom) continue;
+    if (/^NOMBRE\s*(Y\s*)?APELLIDO$/i.test(nom) || /^TOTAL/i.test(nom)) continue;
+    if (nom.startsWith('*') || nom.includes('=')) {
+      if (!leyendas.includes(nom)) leyendas.push(nom);
+      continue;
+    }
+    filas.push({
+      nombre: nom,
+      anterior: textoCeldaExcel(r[colNombre + 1]) || null,
+      sub_1: textoCeldaExcel(r[colNombre + 2]),
+      sub_2: textoCeldaExcel(r[colNombre + 3]),
+      nosub_1: textoCeldaExcel(r[colNombre + 4]),
+      nosub_2: textoCeldaExcel(r[colNombre + 5]),
+      fuera: textoCeldaExcel(r[colNombre + 6]),
+      nota: textoCeldaExcel(r[colNombre + 9]) || textoCeldaExcel(r[colNombre + 8]),
+    });
+  }
+
+  return {
+    corte,
+    escuela_1: '4258',
+    escuela_2: '4991',
+    anotaciones: leyendas.join('\n'),
+    filas,
+  };
+}
+
+// ── EXTRAER MEMBRETE DESDE UN ARCHIVO .DOCX EN EL NAVEGADOR ─────────────────
+
+export async function extraerMembreteDeDocx(file: File): Promise<{
+  header?: { blob: Blob; ext: string; mime: string };
+  footer?: { blob: Blob; ext: string; mime: string };
+}> {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const mediaFiles = Object.keys(zip.files)
+    .filter((k) => /^word\/media\/.+\.(png|jpe?g|webp)$/i.test(k))
+    .sort();
+
+  const leer = async (path: string) => {
+    const ext = path.split('.').pop()!.toLowerCase();
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    const bytes = await zip.file(path)!.async('uint8array');
+    return { blob: new Blob([bytes.buffer as ArrayBuffer], { type: mime }), ext, mime };
+  };
+
+  if (!mediaFiles.length) {
+    throw new Error('Ese archivo Word (.docx) no contiene imágenes de encabezado ni pie.');
+  }
+
+  // Buscar relaciones explícitas en header*.xml.rels y footer*.xml.rels
+  const findRelTarget = async (relPattern: RegExp): Promise<string | null> => {
+    const rels = Object.keys(zip.files).filter((k) => relPattern.test(k));
+    for (const rPath of rels) {
+      const xml = await zip.file(rPath)!.async('string');
+      const m = xml.match(/Target="(media\/[^"]+\.(?:png|jpe?g|webp))"/i);
+      if (m) return `word/${m[1]}`;
+    }
+    return null;
+  };
+
+  const hdrTarget = (await findRelTarget(/^word\/_rels\/header\d*\.xml\.rels$/i)) || mediaFiles[0];
+  const ftrTarget =
+    (await findRelTarget(/^word\/_rels\/footer\d*\.xml\.rels$/i)) ||
+    (mediaFiles.length > 1 && mediaFiles[1] !== hdrTarget ? mediaFiles[1] : null);
+
+  return {
+    header: hdrTarget && zip.file(hdrTarget) ? await leer(hdrTarget) : undefined,
+    footer: ftrTarget && zip.file(ftrTarget) ? await leer(ftrTarget) : undefined,
+  };
+}
+
+// ── IMPORTAR LISTAS DE PERSONAL (.XLSX / .DOCX) ─────────────────────────────
+
+export async function leerNombresDeLista(file: File): Promise<string[]> {
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  const nombres: string[] = [];
+
+  if (ext === 'xlsx') {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    const ws = wb.worksheets[0];
+    if (!ws) return [];
+    ws.eachRow((row) => {
+      const vals = (row.values as unknown[]).slice(1).map(textoCeldaExcel).filter(Boolean);
+      const cand = vals.find((v) => v.includes(',') && v.length >= 5 && !/apellido|nombre/i.test(v));
+      if (cand) nombres.push(cand);
+    });
+  } else if (ext === 'docx') {
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const xml = await zip.file('word/document.xml')?.async('string');
+    if (xml) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xml, 'application/xml');
+      const ps = Array.from(doc.getElementsByTagName('w:p'));
+      for (const p of ps) {
+        const txt = Array.from(p.getElementsByTagName('w:t'))
+          .map((t) => t.textContent || '')
+          .join('')
+          .trim();
+        if (txt.includes(',') && txt.length >= 5 && !/apellido|nombre|lista de personal/i.test(txt)) {
+          nombres.push(txt);
+        }
+      }
+    }
+  } else {
+    throw new Error('Subí un archivo .xlsx o .docx (los .doc antiguos deben guardarse como .docx).');
+  }
+
+  // Quitar duplicados preservando orden
+  const seen = new Set<string>();
+  return nombres.filter((n) => {
+    const k = sinTildes(n).trim();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}

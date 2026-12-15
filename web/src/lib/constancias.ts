@@ -1,0 +1,334 @@
+/**
+ * Presets oficiales, marcadores amigables en español (sin código críptico),
+ * formato en letras y renderizado de vista previa A4 en vivo.
+ */
+import type {
+  DocenteRow,
+  EventoRow,
+  FormatoConstancia,
+  InstitucionRow,
+  PlantillaMeta,
+  UsoPlantilla,
+} from '../types';
+import { formatearDni } from './historial';
+
+export const MESES = [
+  'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
+  'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE',
+];
+
+const DIAS_LETRAS = [
+  'cero', 'un', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve',
+  'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete',
+  'dieciocho', 'diecinueve', 'veinte', 'veintiún', 'veintidós', 'veintitrés',
+  'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho',
+  'veintinueve', 'treinta', 'treinta y un',
+];
+const DECENAS = ['', '', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const UNIDADES_ANIO = [
+  '', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve',
+  'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete',
+  'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés',
+  'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve',
+];
+
+export function fechaEnLetras(iso: string): string {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  const anio = Number(m[1]);
+  const mesIdx = Number(m[2]) - 1;
+  const dia = Number(m[3]);
+  const mes = (MESES[mesIdx] || '').toLowerCase();
+
+  let anioTxt = String(anio);
+  if (anio >= 2000 && anio <= 2099) {
+    const resto = anio - 2000;
+    if (resto === 0) anioTxt = 'dos mil';
+    else if (resto < 30) anioTxt = `dos mil ${UNIDADES_ANIO[resto]}`;
+    else {
+      const d = Math.floor(resto / 10);
+      const r = resto % 10;
+      anioTxt = r ? `dos mil ${DECENAS[d]} y ${UNIDADES_ANIO[r]}` : `dos mil ${DECENAS[d]}`;
+    }
+  }
+  if (dia === 1) return `al primer día del mes de ${mes} del año ${anioTxt}`;
+  return `a los ${DIAS_LETRAS[dia] || dia} días del mes de ${mes} del año ${anioTxt}`;
+}
+
+export function tratamientoConArticulo(tratamiento: string | null | undefined): string {
+  const t = String(tratamiento || '').trim();
+  if (!t) return 'el/la docente';
+  const low = t.toLowerCase();
+  if (/^(sra|srta|profesora|prof\.a|lic\.a|dra)/.test(low)) return `la ${t}`;
+  if (/^(sr|prof|lic|ing|dr)/.test(low)) return `el ${t}`;
+  return t;
+}
+
+export function formatoJornada(titulo: string): string {
+  const t = (titulo || '').trim().toUpperCase();
+  if (!t) return '';
+  return t.startsWith('DE LA ') || t.startsWith('DEL ') ? t : `DE LA ${t}`;
+}
+
+export const FORMATO_DEFECTO: FormatoConstancia = {
+  fuente: 'Calibri',
+  tamano_cuerpo: 12,
+  tamano_titulo: 16,
+  interlineado: 1.35,
+  alineacion: 'justificado',
+  posicion_vertical: 'normal',
+  espacio_firma: 'normal',
+  titulo_negrita: true,
+  titulo_cursiva: false,
+  titulo_subrayado: true,
+};
+
+export const PRESETS_OFICIALES: Record<UsoPlantilla, Required<PlantillaMeta>> = {
+  laboral: {
+    uso: 'laboral',
+    titulo: 'CONSTANCIA',
+    membrete: 'holters',
+    membrete_l1: '{{ escuela }}',
+    membrete_l2: 'DIEGEP {{ diegep }} · CUE {{ cue }} · Distrito {{ distrito }}',
+    membrete_l3: '{{ nivel }}',
+    cuerpo:
+      'Se deja constancia que {{ tratamiento_art }} **{{ nombre_completo }}**, DNI N° **{{ dni }}**, {{ texto_laboral }}.\n\n' +
+      'Se extiende la presente en {{ localidad }} {{ fecha_en_letras }} para ser presentada ante **{{ destinatario }}**.',
+    pie_firma: '{{ pie_firma }}',
+    ...FORMATO_DEFECTO,
+    tamano_cuerpo: 13,
+    tamano_titulo: 16,
+  },
+  jornada: {
+    uso: 'jornada',
+    titulo: 'CERTIFICADO',
+    membrete: 'pnfp',
+    membrete_l1: '{{ escuela }}',
+    membrete_l2: 'DIEGEP {{ diegep }} · CUE {{ cue }} · Distrito {{ distrito }} · Región {{ region }}',
+    membrete_l3: '{{ nivel }}',
+    cuerpo:
+      'Se deja constancia que {{ tratamiento_art }} **{{ nombre_completo }}**, DNI Nº **{{ dni }}**, ' +
+      'participó {{ jornada }} en el establecimiento {{ escuela }} (CUE {{ cue }}), ' +
+      'turno {{ turno }}, con una carga horaria de {{ horas }} horas reloj.\n\n' +
+      'Se extiende la presente constancia el día {{ dia }} de {{ mes }} de {{ anio }}.',
+    pie_firma: 'Dirección de Educación Secundaria',
+    ...FORMATO_DEFECTO,
+  },
+  general: {
+    uso: 'general',
+    titulo: 'CONSTANCIA',
+    membrete: 'holters',
+    membrete_l1: '{{ escuela }}',
+    membrete_l2: 'DIEGEP {{ diegep }} · CUE {{ cue }} · Distrito {{ distrito }}',
+    membrete_l3: '{{ nivel }}',
+    cuerpo:
+      'Se hace constar que {{ persona_completa }} {{ motivo }}.\n\n' +
+      'Se extiende la presente en {{ localidad }} {{ fecha_en_letras }} para ser presentada ante **{{ destinatario }}**.',
+    pie_firma: '{{ pie_firma }}',
+    ...FORMATO_DEFECTO,
+    tamano_cuerpo: 13,
+    tamano_titulo: 16,
+  },
+};
+
+export interface CampoInsertable {
+  clave: string;
+  etiqueta: string;
+  ejemplo: string;
+}
+
+export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
+  laboral: [
+    { clave: 'tratamiento_art', etiqueta: 'Tratamiento (el Prof. / la Sra.)', ejemplo: 'la Prof.' },
+    { clave: 'nombre_completo', etiqueta: 'Nombre completo', ejemplo: 'GARCÍA, LAURA BEATRIZ' },
+    { clave: 'dni', etiqueta: 'DNI', ejemplo: '28.451.902' },
+    { clave: 'texto_laboral', etiqueta: 'Detalle laboral', ejemplo: 'trabaja en esta Institución…' },
+    { clave: 'cargo', etiqueta: 'Cargo', ejemplo: 'Profesora de Matemática' },
+    { clave: 'turno', etiqueta: 'Turno', ejemplo: 'MAÑANA' },
+    { clave: 'escuela', etiqueta: 'Escuela', ejemplo: 'Escuela Secundaria Hölters' },
+    { clave: 'diegep', etiqueta: 'DIEGEP', ejemplo: '4258' },
+    { clave: 'localidad', etiqueta: 'Localidad', ejemplo: 'Villa Ballester' },
+    { clave: 'fecha_en_letras', etiqueta: 'Fecha en letras', ejemplo: 'a los catorce días del mes de…' },
+    { clave: 'destinatario', etiqueta: 'Ante quién', ejemplo: 'quien corresponda' },
+  ],
+  jornada: [
+    { clave: 'tratamiento_art', etiqueta: 'Tratamiento', ejemplo: 'el Prof.' },
+    { clave: 'nombre_completo', etiqueta: 'Nombre completo', ejemplo: 'MENDOZA, CARLOS ALBERTO' },
+    { clave: 'dni', etiqueta: 'DNI', ejemplo: '24.118.740' },
+    { clave: 'jornada', etiqueta: 'Nombre de la jornada', ejemplo: 'DE LA PRIMERA JORNADA' },
+    { clave: 'horas', etiqueta: 'Carga horaria', ejemplo: '4' },
+    { clave: 'turno', etiqueta: 'Turno', ejemplo: 'TARDE' },
+    { clave: 'escuela', etiqueta: 'Escuela', ejemplo: 'Instituto Técnico Hölters' },
+    { clave: 'cue', etiqueta: 'CUE', ejemplo: '061234500' },
+    { clave: 'dia', etiqueta: 'Día', ejemplo: '14' },
+    { clave: 'mes', etiqueta: 'Mes', ejemplo: 'DICIEMBRE' },
+    { clave: 'anio', etiqueta: 'Año', ejemplo: '2026' },
+  ],
+  general: [
+    { clave: 'persona_completa', etiqueta: 'Persona + DNI + vínculo', ejemplo: 'la Sra. PÉREZ, Ana (DNI 30.111.222), madre del alumno…' },
+    { clave: 'motivo', etiqueta: 'Motivo de la constancia', ejemplo: 'asistió a la reunión informativa…' },
+    { clave: 'escuela', etiqueta: 'Escuela', ejemplo: 'Escuela Secundaria Hölters' },
+    { clave: 'localidad', etiqueta: 'Localidad', ejemplo: 'Villa Ballester' },
+    { clave: 'fecha_en_letras', etiqueta: 'Fecha en letras', ejemplo: 'a los catorce días del mes de…' },
+    { clave: 'destinatario', etiqueta: 'Ante quién', ejemplo: 'quien corresponda' },
+  ],
+};
+
+export function resolverMeta(uso: UsoPlantilla, meta?: PlantillaMeta | null): Required<PlantillaMeta> {
+  const base = PRESETS_OFICIALES[uso];
+  return { ...base, ...(meta || {}), uso };
+}
+
+export function armarContextoDocente(params: {
+  docente: DocenteRow;
+  institucion?: InstitucionRow | null;
+  evento?: EventoRow | null;
+  fecha: string;
+  turno?: string;
+  textoLaboral?: string;
+  localidad?: string;
+  destinatario?: string;
+  pieFirma?: string;
+}): Record<string, string> {
+  const d = params.docente;
+  const inst = params.institucion;
+  const ev = params.evento;
+  const m = String(params.fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const dia = m ? String(Number(m[3])) : '';
+  const mes = m ? MESES[Number(m[2]) - 1] || '' : '';
+  const anio = m ? m[1] : '';
+
+  return {
+    nombre_completo: `${d.apellido}, ${d.nombre}`.toUpperCase(),
+    apellido: d.apellido,
+    nombre: d.nombre,
+    tratamiento: d.tratamiento || 'Prof.',
+    tratamiento_art: tratamientoConArticulo(d.tratamiento),
+    dni: formatearDni(d.dni) || '(sin DNI)',
+    cargo: d.cargo || '',
+    turno: params.turno || d.turno || '',
+    cohorte: d.cohorte || '',
+    escuela: inst?.escuela || 'Escuela Secundaria Hölters',
+    cue: inst?.cue || '',
+    diegep: inst?.diegep || '4258',
+    distrito: inst?.distrito || 'General San Martín',
+    region: inst?.region || '',
+    nivel: inst?.nivel || 'Nivel Secundario',
+    dia,
+    mes,
+    anio,
+    fecha_en_letras: fechaEnLetras(params.fecha),
+    jornada: ev ? formatoJornada(ev.titulo) : '',
+    horas: ev ? String(ev.horas) : '',
+    texto_laboral: (params.textoLaboral || '').trim(),
+    localidad: (params.localidad || '').trim() || 'Villa Ballester',
+    destinatario: (params.destinatario || '').trim() || 'quien corresponda',
+    pie_firma: (params.pieFirma || '').trim() || 'Dirección de Educación Secundaria',
+  };
+}
+
+export function armarContextoGeneral(params: {
+  tratamiento: string;
+  nombreCompleto: string;
+  dni?: string;
+  vinculo?: string;
+  alumno?: string;
+  curso?: string;
+  motivo: string;
+  fecha: string;
+  localidad?: string;
+  destinatario?: string;
+  pieFirma?: string;
+  institucion?: InstitucionRow | null;
+}): Record<string, string> {
+  const inst = params.institucion;
+  const trat = params.tratamiento.trim();
+  const dniFmt = formatearDni(params.dni);
+  let persona = `${trat ? `${tratamientoConArticulo(trat)} ` : ''}**${params.nombreCompleto.trim().toUpperCase()}**`;
+  if (dniFmt) persona += `, DNI N° **${dniFmt}**`;
+  if (params.alumno?.trim()) {
+    const vinc = params.vinculo?.trim() || 'responsable de';
+    persona += `, ${vinc} **${params.alumno.trim()}**${params.curso?.trim() ? ` (${params.curso.trim()})` : ''}`;
+  }
+  persona += ',';
+
+  const m = String(params.fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return {
+    persona_completa: persona,
+    nombre_completo: params.nombreCompleto.trim().toUpperCase(),
+    dni: dniFmt,
+    motivo: params.motivo.trim(),
+    escuela: inst?.escuela || 'Escuela Secundaria Hölters',
+    cue: inst?.cue || '',
+    diegep: inst?.diegep || '4258',
+    distrito: inst?.distrito || 'General San Martín',
+    region: inst?.region || '',
+    nivel: inst?.nivel || 'Nivel Secundario',
+    dia: m ? String(Number(m[3])) : '',
+    mes: m ? MESES[Number(m[2]) - 1] || '' : '',
+    anio: m ? m[1] : '',
+    fecha_en_letras: fechaEnLetras(params.fecha),
+    localidad: (params.localidad || '').trim() || 'Villa Ballester',
+    destinatario: (params.destinatario || '').trim() || 'quien corresponda',
+    pie_firma: (params.pieFirma || '').trim() || 'Dirección de Educación Secundaria',
+  };
+}
+
+export function reemplazarMarcadores(texto: string, ctx: Record<string, string>): string {
+  return String(texto || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, clave) => {
+    return ctx[clave] !== undefined ? ctx[clave] : '';
+  });
+}
+
+export interface RunEstilo {
+  texto: string;
+  negrita?: boolean;
+  cursiva?: boolean;
+  subrayado?: boolean;
+}
+
+/** Parsea **negrita**, *cursiva* y __subrayado__ en runs limpios (compartido por vista previa A4 y Word .docx). */
+export function parsearEstilosLinea(linea: string): RunEstilo[] {
+  const runs: RunEstilo[] = [];
+  const re = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*)/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(linea)) !== null) {
+    if (match.index > last) {
+      runs.push({ texto: linea.slice(last, match.index) });
+    }
+    const tok = match[0];
+    if (tok.startsWith('**') && tok.endsWith('**')) {
+      runs.push({ texto: tok.slice(2, -2), negrita: true });
+    } else if (tok.startsWith('__') && tok.endsWith('__')) {
+      runs.push({ texto: tok.slice(2, -2), subrayado: true });
+    } else if (tok.startsWith('*') && tok.endsWith('*')) {
+      runs.push({ texto: tok.slice(1, -1), cursiva: true });
+    }
+    last = re.lastIndex;
+  }
+  if (last < linea.length) {
+    runs.push({ texto: linea.slice(last) });
+  }
+  return runs;
+}
+
+export function escaparHtml(s: string): string {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function renderLineaHtml(linea: string): string {
+  return parsearEstilosLinea(linea)
+    .map((r) => {
+      let t = escaparHtml(r.texto);
+      if (r.negrita) t = `<strong>${t}</strong>`;
+      if (r.cursiva) t = `<em>${t}</em>`;
+      if (r.subrayado) t = `<u>${t}</u>`;
+      return t;
+    })
+    .join('');
+}

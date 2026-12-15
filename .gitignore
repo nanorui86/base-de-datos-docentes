@@ -24,3 +24,10 @@ dist/
 
 # Datos locales de desarrollo
 datos_locales/
+
+# Web (Supabase + Cloudflare Workers)
+web/node_modules/
+web/dist/
+web/.env
+web/.env.local
+mockup-*.html
