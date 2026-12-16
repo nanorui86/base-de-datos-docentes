@@ -40,6 +40,7 @@
   --hs-fuera-h: #E6D8FA; --hs-fuera-b: #F6F0FE;
   --hs-total-h: #D5DCF4; --hs-total-b: #EEF1FB;
   --hs-sep: #C4B9A6;
+  --desk: #E8E1D3;
 
   --radius: 12px;
   --radius-sm: 8px;
@@ -69,6 +70,7 @@
   --hs-fuera-h: #EDE9FE; --hs-fuera-b: #F5F3FF;
   --hs-total-h: #E0E7FF; --hs-total-b: #EEF2FF;
   --hs-sep: #CBD5E1;
+  --desk: #E5EAF2;
 }
 
 :root[data-theme="oscuro"] {
@@ -100,6 +102,7 @@
   --hs-fuera-h: #2E2148; --hs-fuera-b: #211A34;
   --hs-total-h: #233058; --hs-total-b: #1A2342;
   --hs-sep: #3B4C6B;
+  --desk: #0A0F1A;
 }
 
 * { box-sizing: border-box; }
@@ -465,6 +468,209 @@ details.collap .cbody { padding: 13px 15px; }
 }
 .paper-sheet img { max-width: 100%; height: auto; display: block; }
 
+/* ── EDITOR ESTUDIO DE CONSTANCIAS (2 PANELES FIJOS + 3 SOLAPAS) ─────────── */
+.ed-studio {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 96px);
+  min-height: 580px;
+  overflow: hidden;
+}
+.ed-studio-topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.ed-name-input {
+  width: 280px !important;
+  font-weight: 700 !important;
+  font-size: 13.5px !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  padding: 5px 8px !important;
+}
+.ed-name-input:hover { border-color: var(--border) !important; background: var(--bg) !important; }
+.ed-name-input:focus { border-color: var(--primary) !important; background: var(--card) !important; }
+.ed-uso-select {
+  width: auto !important;
+  padding: 5px 9px !important;
+  font-size: 12px !important;
+  background: var(--card-2) !important;
+}
+.ed-mini-select {
+  width: auto !important;
+  max-width: 150px;
+  padding: 3.5px 7px !important;
+  font-size: 11.5px !important;
+  background: var(--card) !important;
+}
+.star-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .13s;
+}
+.star-toggle:hover { border-color: var(--warning); color: var(--warning); }
+.star-toggle.on {
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+}
+
+.ed-studio-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(420px, 47%) 1fr;
+  overflow: hidden;
+}
+.ed-studio-left {
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.ed-studio-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 9px 12px;
+  background: var(--card-2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.ed-studio-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7.5px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all .13s;
+}
+.ed-studio-tab:hover { color: var(--fg); background: color-mix(in srgb, var(--card) 60%, transparent); }
+.ed-studio-tab.on {
+  background: var(--card);
+  color: var(--primary);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.ed-studio-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 15px 17px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.mem-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+.seg-ctrl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px;
+}
+.seg-ctrl.c4 { grid-template-columns: repeat(4, 1fr); }
+.seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6.5px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all .13s;
+}
+.seg-btn:hover { color: var(--fg); }
+.seg-btn.on {
+  background: var(--card);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+  font-weight: 700;
+}
+
+.ed-studio-preview {
+  background: var(--desk);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.ed-preview-bar {
+  background: color-mix(in srgb, var(--card) 92%, var(--desk));
+  border-bottom: 1px solid var(--border);
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.ed-preview-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 16px 18px 24px;
+}
+.ed-a4-wrap {
+  transform-origin: top center;
+  transition: transform .14s ease;
+}
+.ed-a4-sheet {
+  width: 560px;
+  min-height: 792px;
+  background: #FFFFFF;
+  color: #111827;
+  padding: 32px 42px 28px;
+  border-radius: 3px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .08);
+  display: flex;
+  flex-direction: column;
+}
+.ed-a4-sheet img { max-width: 100%; height: auto; display: block; }
+.var-hl {
+  background: rgba(55, 78, 162, .11);
+  border-bottom: 1px dashed rgba(55, 78, 162, .45);
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
 /* Galería visual de membretes, sellos y firmas */
 .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
 .asset-card {
@@ -557,6 +763,11 @@ details.collap .cbody { padding: 13px 15px; }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .hs-kpi-strip { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .split-2, .split-main-side, .hs-bottom, .c-tabs { grid-template-columns: 1fr; }
+}
+@media (max-width: 980px) {
+  .ed-studio { height: auto; min-height: 0; overflow: visible; }
+  .ed-studio-body { grid-template-columns: 1fr; overflow: visible; }
+  .ed-studio-preview { border-left: 0; border-top: 1px solid var(--border); min-height: 540px; }
 }
 @media (max-width: 820px) {
   .mob-menu { display: inline-flex; }

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react';
 import {
+  ArrowLeft,
   Check,
   Copy,
   FileImage,
@@ -102,6 +103,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
   const [tab, setTab] = useState<'modelos' | 'membretes' | 'sellos'>('modelos');
   const [usoFiltro, setUsoFiltro] = useState<UsoPlantilla | 'todos'>('todos');
   const [draft, setDraft] = useState<DraftModelo | null>(null);
+  const [editorTab, setEditorTab] = useState<'texto' | 'membrete' | 'diseno'>('texto');
   const [guardando, setGuardando] = useState(false);
 
   // Vista previa con sello/firma de ejemplo opcional
@@ -187,6 +189,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
 
   function abrirNuevoModelo(uso: UsoPlantilla = 'laboral') {
     const base = { ...PRESETS_OFICIALES[uso] };
+    setEditorTab('texto');
     setDraft({
       nombre: `Modelo ${USO_LABELS[uso].titulo.toLowerCase()} personalizado`,
       uso,
@@ -196,6 +199,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
   }
 
   function abrirEditarModelo(p: PlantillaRow) {
+    setEditorTab('texto');
     setDraft({
       id: p.id,
       nombre: p.nombre,
@@ -206,6 +210,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
   }
 
   function abrirDuplicarModelo(p: PlantillaRow) {
+    setEditorTab('texto');
     setDraft({
       nombre: `${p.nombre} (copia)`,
       uso: p.uso,
@@ -486,66 +491,72 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
   const previewSelloAsset = sellos.find((s) => s.id === previewSelloId);
   const previewFirmaAsset = firmas.find((f) => f.id === previewFirmaId);
 
+  const enModoEstudio = tab === 'modelos' && Boolean(draft);
+
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          <h2 className="page-title">Modelos, membretes y sellos</h2>
-          <p className="page-sub">
-            Personalizá tus constancias con vista previa A4 en vivo, sin tocar código ni archivos Word complicados.
-          </p>
-        </div>
-        {tab === 'modelos' && !draft && (
-          <button className="btn btn-primary" type="button" onClick={() => abrirNuevoModelo('laboral')}>
-            <Plus size={15} /> Nuevo modelo
-          </button>
-        )}
-      </div>
+      {!enModoEstudio && (
+        <>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <h2 className="page-title">Modelos, membretes y sellos</h2>
+              <p className="page-sub">
+                Personalizá tus constancias con vista previa A4 en vivo, sin tocar código ni archivos Word complicados.
+              </p>
+            </div>
+            {tab === 'modelos' && (
+              <button className="btn btn-primary" type="button" onClick={() => abrirNuevoModelo('laboral')}>
+                <Plus size={15} /> Nuevo modelo
+              </button>
+            )}
+          </div>
 
-      {/* 3 pestañas grandes */}
-      <div className="c-tabs">
-        <button
-          type="button"
-          className={`c-tab ${tab === 'modelos' ? 'active' : ''}`}
-          onClick={() => setTab('modelos')}
-        >
-          <span className="ico-sq"><FileText size={16} /></span>
-          <span>
-            <span className="t-title">Modelos de constancias</span>
-            <span className="t-sub">{props.plantillas.length} propios · 3 oficiales</span>
-          </span>
-        </button>
+          {/* 3 pestañas grandes */}
+          <div className="c-tabs">
+            <button
+              type="button"
+              className={`c-tab ${tab === 'modelos' ? 'active' : ''}`}
+              onClick={() => setTab('modelos')}
+            >
+              <span className="ico-sq"><FileText size={16} /></span>
+              <span>
+                <span className="t-title">Modelos de constancias</span>
+                <span className="t-sub">{props.plantillas.length} propios · 3 oficiales</span>
+              </span>
+            </button>
 
-        <button
-          type="button"
-          className={`c-tab ${tab === 'membretes' ? 'active' : ''}`}
-          onClick={() => {
-            setDraft(null);
-            setTab('membretes');
-          }}
-        >
-          <span className="ico-sq"><FileImage size={16} /></span>
-          <span>
-            <span className="t-title">Membretes y encabezados</span>
-            <span className="t-sub">Hölters, PNFP y {membretesPropios.length} propios</span>
-          </span>
-        </button>
+            <button
+              type="button"
+              className={`c-tab ${tab === 'membretes' ? 'active' : ''}`}
+              onClick={() => {
+                setDraft(null);
+                setTab('membretes');
+              }}
+            >
+              <span className="ico-sq"><FileImage size={16} /></span>
+              <span>
+                <span className="t-title">Membretes y encabezados</span>
+                <span className="t-sub">Hölters, PNFP y {membretesPropios.length} propios</span>
+              </span>
+            </button>
 
-        <button
-          type="button"
-          className={`c-tab ${tab === 'sellos' ? 'active' : ''}`}
-          onClick={() => {
-            setDraft(null);
-            setTab('sellos');
-          }}
-        >
-          <span className="ico-sq"><Stamp size={16} /></span>
-          <span>
-            <span className="t-title">Sellos y firmas</span>
-            <span className="t-sub">{sellos.length} sellos · {firmas.length} firmas</span>
-          </span>
-        </button>
-      </div>
+            <button
+              type="button"
+              className={`c-tab ${tab === 'sellos' ? 'active' : ''}`}
+              onClick={() => {
+                setDraft(null);
+                setTab('sellos');
+              }}
+            >
+              <span className="ico-sq"><Stamp size={16} /></span>
+              <span>
+                <span className="t-title">Sellos y firmas</span>
+                <span className="t-sub">{sellos.length} sellos · {firmas.length} firmas</span>
+              </span>
+            </button>
+          </div>
+        </>
+      )}
 
       {/* ══ TAB 1: MODELOS DE CONSTANCIAS ══════════════════════════════════ */}
       {tab === 'modelos' && !draft && (
@@ -694,493 +705,521 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
         </div>
       )}
 
-      {/* ══ EDITOR VISUAL DE MODELO (2 COLUMNAS + A4 EN VIVO) ═════════════ */}
+      {/* ══ EDITOR ESTUDIO: 2 PANELES FIJOS + 3 SOLAPAS + HOJA A4 SIEMPRE VISIBLE ══ */}
       {tab === 'modelos' && draft && (
-        <div className="split-2">
-          <div className="stack">
-            {/* Paso 1 */}
-            <div className="card">
-              <div className="card-head">
-                <div className="row">
-                  <span className="step-num">1</span>
-                  <h3>Nombre y dónde se usa</h3>
-                </div>
-                <button type="button" className="btn btn-sm" onClick={() => setDraft(null)}>
-                  Volver a la lista
-                </button>
-              </div>
-              <div className="card-body stack-sm">
-                <div className="form-2">
-                  <div className="field">
-                    <label>Nombre del modelo</label>
-                    <input
-                      value={draft.nombre}
-                      onChange={(e) => setDraft({ ...draft, nombre: e.target.value })}
-                      placeholder="Ej. Constancia laboral con membrete Hölters"
-                    />
-                  </div>
-                  <div className="field">
-                    <label>¿Para qué constancias es?</label>
-                    <select
-                      value={draft.uso}
-                      onChange={(e) => cambiarUsoDraft(e.target.value as UsoPlantilla)}
-                    >
-                      <option value="laboral">De un docente (laboral / horario)</option>
-                      <option value="jornada">De jornadas / capacitaciones</option>
-                      <option value="general">Generales (familias, alumnos, terceros)</option>
-                    </select>
-                  </div>
-                </div>
-                <label className="row" style={{ cursor: 'pointer', fontSize: 13 }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.predeterminada}
-                    onChange={(e) => setDraft({ ...draft, predeterminada: e.target.checked })}
-                  />
-                  <span>
-                    <strong>Usar este modelo por defecto</strong> cada vez que se emita una constancia de este tipo
-                  </span>
-                </label>
-              </div>
-            </div>
+        <div className="ed-studio">
+          {/* Barra superior única y fija del editor */}
+          <div className="ed-studio-topbar">
+            <button type="button" className="btn btn-sm" onClick={() => setDraft(null)}>
+              <ArrowLeft size={14} /> Modelos
+            </button>
 
-            {/* Paso 2: Selector visual de membrete con miniaturas */}
-            <div className="card">
-              <div className="card-head">
-                <div className="row">
-                  <span className="step-num">2</span>
-                  <h3>Elegí el membrete</h3>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    setDraft(null);
-                    setTab('membretes');
-                  }}
-                >
-                  <Upload size={13} /> Subir otro membrete
-                </button>
-              </div>
-              <div className="card-body stack-sm">
-                <div className="asset-grid">
-                  {/* Hölters oficial */}
-                  <div
-                    className={`asset-card selectable ${draft.meta.membrete === 'holters' ? 'selected' : ''}`}
-                    onClick={() => actualizarMeta('membrete', 'holters')}
-                  >
-                    <div className="asset-thumb">
-                      <img src="/membretes/holters_header.png" alt="Hölters" />
-                    </div>
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <strong style={{ fontSize: 12.5 }}>Hölters oficial</strong>
-                      {draft.meta.membrete === 'holters' && <Check size={14} />}
-                    </div>
-                    <div className="sub">Encabezado + pie institucional</div>
-                  </div>
+            <input
+              type="text"
+              className="ed-name-input"
+              value={draft.nombre}
+              onChange={(e) => setDraft({ ...draft, nombre: e.target.value })}
+              placeholder="Nombre del modelo…"
+              title="Nombre del modelo"
+            />
 
-                  {/* PNFP oficial */}
-                  <div
-                    className={`asset-card selectable ${draft.meta.membrete === 'pnfp' ? 'selected' : ''}`}
-                    onClick={() => actualizarMeta('membrete', 'pnfp')}
-                  >
-                    <div className="asset-thumb">
-                      <img src="/membretes/pnfp_header.jpeg" alt="PNFP" />
-                    </div>
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <strong style={{ fontSize: 12.5 }}>PNFP oficial</strong>
-                      {draft.meta.membrete === 'pnfp' && <Check size={14} />}
-                    </div>
-                    <div className="sub">Jornadas institucionales</div>
-                  </div>
+            <select
+              className="ed-uso-select"
+              value={draft.uso}
+              onChange={(e) => cambiarUsoDraft(e.target.value as UsoPlantilla)}
+              title="Tipo de constancia"
+            >
+              <option value="laboral">De un docente (laboral)</option>
+              <option value="jornada">De jornadas</option>
+              <option value="general">Generales (familias)</option>
+            </select>
 
-                  {/* Membretes propios subidos */}
-                  {membretesPropios.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`asset-card selectable ${draft.meta.membrete === m.id ? 'selected' : ''}`}
-                      onClick={() => actualizarMeta('membrete', m.id)}
-                    >
-                      <div className="asset-thumb">
-                        {props.assetUrls[m.storage_path] ? (
-                          <img src={props.assetUrls[m.storage_path]} alt={m.nombre} />
-                        ) : (
-                          <span className="sub">Cargando…</span>
-                        )}
-                      </div>
-                      <div className="row" style={{ justifyContent: 'space-between' }}>
-                        <strong style={{ fontSize: 12.5 }}>{m.nombre}</strong>
-                        {draft.meta.membrete === m.id && <Check size={14} />}
-                      </div>
-                      <div className="sub">{m.footer_storage_path ? 'Encabezado + pie' : 'Solo encabezado'}</div>
-                    </div>
-                  ))}
+            <button
+              type="button"
+              className={`star-toggle ${draft.predeterminada ? 'on' : ''}`}
+              onClick={() => setDraft({ ...draft, predeterminada: !draft.predeterminada })}
+              title="Usar este modelo por defecto al emitir constancias de este tipo"
+            >
+              <Star size={13} fill={draft.predeterminada ? 'currentColor' : 'none'} />
+              {draft.predeterminada ? 'Por defecto' : 'Usar por defecto'}
+            </button>
 
-                  {/* Encabezado de texto 3 líneas */}
-                  <div
-                    className={`asset-card selectable ${draft.meta.membrete === 'texto' ? 'selected' : ''}`}
-                    onClick={() => actualizarMeta('membrete', 'texto')}
-                  >
-                    <div className="asset-thumb" style={{ textAlign: 'center', fontSize: 11, color: '#334155' }}>
-                      <strong>Escuela Secundaria Hölters</strong>
-                      <span>DIEGEP 4258 · Villa Ballester</span>
-                    </div>
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <strong style={{ fontSize: 12.5 }}>Texto en 3 líneas</strong>
-                      {draft.meta.membrete === 'texto' && <Check size={14} />}
-                    </div>
-                    <div className="sub">Sin imagen, texto editable</div>
-                  </div>
-
-                  {/* Sin membrete */}
-                  <div
-                    className={`asset-card selectable ${draft.meta.membrete === 'ninguno' ? 'selected' : ''}`}
-                    onClick={() => actualizarMeta('membrete', 'ninguno')}
-                  >
-                    <div className="asset-thumb">
-                      <span className="sub">Hoja en blanco</span>
-                    </div>
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <strong style={{ fontSize: 12.5 }}>Sin membrete</strong>
-                      {draft.meta.membrete === 'ninguno' && <Check size={14} />}
-                    </div>
-                    <div className="sub">Para imprimir en papel preimpreso</div>
-                  </div>
-                </div>
-
-                {draft.meta.membrete === 'texto' && (
-                  <div className="card-body stack-sm" style={{ background: 'var(--card-2)', borderRadius: 10 }}>
-                    <div className="field">
-                      <label>Línea 1 (principal, en negrita)</label>
-                      <input
-                        value={draft.meta.membrete_l1}
-                        onChange={(e) => actualizarMeta('membrete_l1', e.target.value)}
-                      />
-                    </div>
-                    <div className="form-2">
-                      <div className="field">
-                        <label>Línea 2</label>
-                        <input
-                          value={draft.meta.membrete_l2}
-                          onChange={(e) => actualizarMeta('membrete_l2', e.target.value)}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>Línea 3</label>
-                        <input
-                          value={draft.meta.membrete_l3}
-                          onChange={(e) => actualizarMeta('membrete_l3', e.target.value)}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Paso 3: Texto con botones en español y aspecto */}
-            <div className="card">
-              <div className="card-head">
-                <div className="row">
-                  <span className="step-num">3</span>
-                  <h3>Texto y estilo de la hoja</h3>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  onClick={() => {
-                    const p = PRESETS_OFICIALES[draft.uso];
-                    setDraft({
-                      ...draft,
-                      meta: { ...draft.meta, titulo: p.titulo, cuerpo: p.cuerpo, pie_firma: p.pie_firma },
-                    });
-                    props.onToast('Texto restaurado al modelo oficial');
-                  }}
-                >
-                  <RotateCcw size={13} /> Restaurar texto base
-                </button>
-              </div>
-              <div className="card-body stack-sm">
-                {/* Título + N/K/S */}
-                <div className="field">
-                  <label>Título centrado arriba del texto</label>
-                  <div className="row">
-                    <input
-                      style={{ flex: 1 }}
-                      value={draft.meta.titulo}
-                      onChange={(e) => actualizarMeta('titulo', e.target.value)}
-                      placeholder="Ej. CONSTANCIA o CERTIFICADO (dejá vacío si no querés título)"
-                    />
-                    <div className="fmt-bar" title="Estilo del título">
-                      <button
-                        type="button"
-                        className={`fmt-btn ${draft.meta.titulo_negrita ? 'on' : ''}`}
-                        onClick={() => actualizarMeta('titulo_negrita', !draft.meta.titulo_negrita)}
-                        title="Título en negrita"
-                      >
-                        <strong>N</strong>
-                      </button>
-                      <button
-                        type="button"
-                        className={`fmt-btn ${draft.meta.titulo_cursiva ? 'on' : ''}`}
-                        onClick={() => actualizarMeta('titulo_cursiva', !draft.meta.titulo_cursiva)}
-                        title="Título en cursiva"
-                      >
-                        <em>K</em>
-                      </button>
-                      <button
-                        type="button"
-                        className={`fmt-btn ${draft.meta.titulo_subrayado ? 'on' : ''}`}
-                        onClick={() => actualizarMeta('titulo_subrayado', !draft.meta.titulo_subrayado)}
-                        title="Título subrayado"
-                      >
-                        <u>S</u>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Chips en español para insertar datos sin memorizar código */}
-                <div className="field">
-                  <label>Insertar dato automático en el texto (clic para agregar donde está el cursor)</label>
-                  <div className="row" style={{ gap: 6 }}>
-                    {CAMPOS_POR_USO[draft.uso].map((c) => (
-                      <button
-                        key={c.clave}
-                        type="button"
-                        className="chip"
-                        title={`Inserta el dato real. Ejemplo: "${c.ejemplo}"`}
-                        onClick={() => insertarCampoEnCursor(c.clave)}
-                      >
-                        + {c.etiqueta}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Cuerpo + barra N / K / S */}
-                <div className="field">
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
-                    <label>Cuerpo de la constancia</label>
-                    <div className="fmt-bar" title="Seleccioná texto abajo y tocá un botón para darle estilo">
-                      <button
-                        type="button"
-                        className="fmt-btn"
-                        onClick={() => envolverSeleccion('**', 'texto en negrita')}
-                        title="Poner en negrita la selección"
-                      >
-                        <strong>N</strong>
-                      </button>
-                      <button
-                        type="button"
-                        className="fmt-btn"
-                        onClick={() => envolverSeleccion('*', 'texto en cursiva')}
-                        title="Poner en cursiva la selección"
-                      >
-                        <em>K</em>
-                      </button>
-                      <button
-                        type="button"
-                        className="fmt-btn"
-                        onClick={() => envolverSeleccion('__', 'texto subrayado')}
-                        title="Subrayar la selección"
-                      >
-                        <u>S</u>
-                      </button>
-                    </div>
-                  </div>
-                  <textarea
-                    ref={cuerpoRef}
-                    rows={7}
-                    value={draft.meta.cuerpo}
-                    onChange={(e) => actualizarMeta('cuerpo', e.target.value)}
-                  />
-                  <span className="sub">
-                    Tip: dejá una línea en blanco entre párrafos. Para resaltar una palabra, seleccionala y tocá <strong>N</strong>, <em>K</em> o <u>S</u>.
-                  </span>
-                </div>
-
-                {/* Pie de firma */}
-                <div className="field">
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
-                    <label>Texto debajo de la firma</label>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => actualizarMeta('pie_firma', '{{ pie_firma }}')}
-                    >
-                      Usar el elegido al emitir
-                    </button>
-                  </div>
-                  <input
-                    value={draft.meta.pie_firma}
-                    onChange={(e) => actualizarMeta('pie_firma', e.target.value)}
-                    placeholder="Ej. Dirección de Educación Secundaria o {{ pie_firma }}"
-                  />
-                </div>
-
-                {/* Aspecto tipográfico */}
-                <details className="collap" open>
-                  <summary>
-                    <strong>Aspecto de la hoja (letra, tamaños y ubicación)</strong>
-                    <span className="sub">
-                      {draft.meta.fuente} {draft.meta.tamano_cuerpo} pt · {draft.meta.alineacion}
-                    </span>
-                  </summary>
-                  <div className="cbody stack-sm">
-                    <div className="form-3">
-                      <div className="field">
-                        <label>Tipografía</label>
-                        <select
-                          value={draft.meta.fuente}
-                          onChange={(e) =>
-                            actualizarMeta('fuente', e.target.value as Required<PlantillaMeta>['fuente'])
-                          }
-                        >
-                          <option value="Calibri">Calibri</option>
-                          <option value="Arial">Arial</option>
-                          <option value="Times New Roman">Times New Roman</option>
-                          <option value="Georgia">Georgia</option>
-                        </select>
-                      </div>
-                      <div className="field">
-                        <label>Tamaño texto ({draft.meta.tamano_cuerpo} pt)</label>
-                        <input
-                          type="number"
-                          min={9}
-                          max={16}
-                          value={draft.meta.tamano_cuerpo}
-                          onChange={(e) => actualizarMeta('tamano_cuerpo', Number(e.target.value) || 12)}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>Tamaño título ({draft.meta.tamano_titulo} pt)</label>
-                        <input
-                          type="number"
-                          min={11}
-                          max={24}
-                          value={draft.meta.tamano_titulo}
-                          onChange={(e) => actualizarMeta('tamano_titulo', Number(e.target.value) || 16)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-3">
-                      <div className="field">
-                        <label>Alineación</label>
-                        <select
-                          value={draft.meta.alineacion}
-                          onChange={(e) =>
-                            actualizarMeta('alineacion', e.target.value as Required<PlantillaMeta>['alineacion'])
-                          }
-                        >
-                          <option value="justificado">Justificado</option>
-                          <option value="izquierda">Izquierda</option>
-                          <option value="centrado">Centrado</option>
-                        </select>
-                      </div>
-                      <div className="field">
-                        <label>Interlineado</label>
-                        <select
-                          value={draft.meta.interlineado}
-                          onChange={(e) => actualizarMeta('interlineado', Number(e.target.value))}
-                        >
-                          <option value={1.15}>Compacto (1.15)</option>
-                          <option value={1.35}>Normal (1.35)</option>
-                          <option value={1.5}>Holgado (1.5)</option>
-                          <option value={1.75}>Amplio (1.75)</option>
-                        </select>
-                      </div>
-                      <div className="field">
-                        <label>Bajar texto bajo membrete</label>
-                        <select
-                          value={draft.meta.posicion_vertical}
-                          onChange={(e) =>
-                            actualizarMeta(
-                              'posicion_vertical',
-                              e.target.value as Required<PlantillaMeta>['posicion_vertical']
-                            )
-                          }
-                        >
-                          <option value="pegado">Pegado arriba</option>
-                          <option value="normal">Normal</option>
-                          <option value="medio">Más centrado</option>
-                          <option value="centrado">Bien al medio</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="field">
-                      <label>Espacio antes de la firma</label>
-                      <select
-                        value={draft.meta.espacio_firma}
-                        onChange={(e) =>
-                          actualizarMeta(
-                            'espacio_firma',
-                            e.target.value as Required<PlantillaMeta>['espacio_firma']
-                          )
-                        }
-                      >
-                        <option value="compacto">Compacto</option>
-                        <option value="normal">Normal</option>
-                        <option value="amplio">Amplio</option>
-                      </select>
-                    </div>
-                  </div>
-                </details>
-
-                <div className="row" style={{ justifyContent: 'flex-end', paddingTop: 6 }}>
-                  <button type="button" className="btn" onClick={() => setDraft(null)}>
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={guardando}
-                    onClick={handleGuardarDraft}
-                  >
-                    <Check size={15} /> {guardando ? 'Guardando…' : 'Guardar modelo'}
-                  </button>
-                </div>
-              </div>
+            <div className="row ml-auto" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => {
+                  const p = PRESETS_OFICIALES[draft.uso];
+                  setDraft({
+                    ...draft,
+                    meta: { ...draft.meta, titulo: p.titulo, cuerpo: p.cuerpo, pie_firma: p.pie_firma },
+                  });
+                  props.onToast('Texto restaurado al modelo oficial');
+                }}
+                title="Restaurar el texto oficial base"
+              >
+                <RotateCcw size={13} /> Restaurar texto
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={guardando}
+                onClick={handleGuardarDraft}
+              >
+                <Check size={14} /> {guardando ? 'Guardando…' : 'Guardar modelo'}
+              </button>
             </div>
           </div>
 
-          {/* Columna derecha: Vista previa A4 en vivo con selector opcional de sello/firma */}
-          <div className="stack-sm">
-            {(sellos.length > 0 || firmas.length > 0) && (
-              <div className="card">
-                <div className="card-body form-2" style={{ padding: '10px 14px' }}>
+          {/* Cuerpo en 2 paneles fijos */}
+          <div className="ed-studio-body">
+            {/* Panel izquierdo: 3 solapas limpias */}
+            <div className="ed-studio-left">
+              <div className="ed-studio-tabs">
+                <button
+                  type="button"
+                  className={`ed-studio-tab ${editorTab === 'texto' ? 'on' : ''}`}
+                  onClick={() => setEditorTab('texto')}
+                >
+                  1. Texto
+                </button>
+                <button
+                  type="button"
+                  className={`ed-studio-tab ${editorTab === 'membrete' ? 'on' : ''}`}
+                  onClick={() => setEditorTab('membrete')}
+                >
+                  2. Membrete
+                </button>
+                <button
+                  type="button"
+                  className={`ed-studio-tab ${editorTab === 'diseno' ? 'on' : ''}`}
+                  onClick={() => setEditorTab('diseno')}
+                >
+                  3. Diseño y hoja
+                </button>
+              </div>
+
+              {/* Solapa 1: TEXTO */}
+              {editorTab === 'texto' && (
+                <div className="ed-studio-pane">
                   <div className="field">
-                    <label>Probar vista previa con sello</label>
-                    <select value={previewSelloId} onChange={(e) => setPreviewSelloId(e.target.value)}>
-                      <option value="">Sin sello</option>
-                      {sellos.map((s) => (
-                        <option key={s.id} value={s.id}>{s.nombre}</option>
-                      ))}
-                    </select>
+                    <label>Título centrado</label>
+                    <div className="row">
+                      <input
+                        type="text"
+                        style={{ flex: 1 }}
+                        value={draft.meta.titulo}
+                        onChange={(e) => actualizarMeta('titulo', e.target.value)}
+                        placeholder="Ej. CONSTANCIA o CERTIFICADO (dejá vacío si no querés título)"
+                      />
+                      <div className="fmt-bar" title="Estilo del título">
+                        <button
+                          type="button"
+                          className={`fmt-btn ${draft.meta.titulo_negrita ? 'on' : ''}`}
+                          onClick={() => actualizarMeta('titulo_negrita', !draft.meta.titulo_negrita)}
+                          title="Título en negrita"
+                        >
+                          <strong>N</strong>
+                        </button>
+                        <button
+                          type="button"
+                          className={`fmt-btn ${draft.meta.titulo_cursiva ? 'on' : ''}`}
+                          onClick={() => actualizarMeta('titulo_cursiva', !draft.meta.titulo_cursiva)}
+                          title="Título en cursiva"
+                        >
+                          <em>K</em>
+                        </button>
+                        <button
+                          type="button"
+                          className={`fmt-btn ${draft.meta.titulo_subrayado ? 'on' : ''}`}
+                          onClick={() => actualizarMeta('titulo_subrayado', !draft.meta.titulo_subrayado)}
+                          title="Título subrayado"
+                        >
+                          <u>S</u>
+                        </button>
+                      </div>
+                    </div>
                   </div>
+
                   <div className="field">
-                    <label>Probar vista previa con firma</label>
-                    <select value={previewFirmaId} onChange={(e) => setPreviewFirmaId(e.target.value)}>
-                      <option value="">Sin firma</option>
-                      {firmas.map((f) => (
-                        <option key={f.id} value={f.id}>{f.nombre}</option>
+                    <label>Insertar dato automático donde está el cursor</label>
+                    <div className="row" style={{ gap: 5 }}>
+                      {CAMPOS_POR_USO[draft.uso].map((c) => (
+                        <button
+                          key={c.clave}
+                          type="button"
+                          className="chip"
+                          style={{ padding: '3.5px 9px', fontSize: 11.5 }}
+                          title={`Inserta el dato real. Ejemplo: "${c.ejemplo}"`}
+                          onClick={() => insertarCampoEnCursor(c.clave)}
+                        >
+                          + {c.etiqueta}
+                        </button>
                       ))}
-                    </select>
+                    </div>
+                  </div>
+
+                  <div className="field" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                      <label style={{ margin: 0 }}>Cuerpo de la constancia</label>
+                      <div className="fmt-bar" title="Seleccioná texto abajo y tocá un botón para darle estilo">
+                        <button
+                          type="button"
+                          className="fmt-btn"
+                          onClick={() => envolverSeleccion('**', 'texto en negrita')}
+                          title="Poner en negrita la selección"
+                        >
+                          <strong>N</strong>
+                        </button>
+                        <button
+                          type="button"
+                          className="fmt-btn"
+                          onClick={() => envolverSeleccion('*', 'texto en cursiva')}
+                          title="Poner en cursiva la selección"
+                        >
+                          <em>K</em>
+                        </button>
+                        <button
+                          type="button"
+                          className="fmt-btn"
+                          onClick={() => envolverSeleccion('__', 'texto subrayado')}
+                          title="Subrayar la selección"
+                        >
+                          <u>S</u>
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      ref={cuerpoRef}
+                      rows={8}
+                      style={{ flex: 1, minHeight: 165, resize: 'vertical', lineHeight: 1.5 }}
+                      value={draft.meta.cuerpo}
+                      onChange={(e) => actualizarMeta('cuerpo', e.target.value)}
+                    />
+                    <span className="text-11" style={{ marginTop: 4 }}>
+                      Dejá una línea en blanco entre párrafos. Para resaltar una palabra, seleccionala y tocá <strong>N</strong>, <em>K</em> o <u>S</u>.
+                    </span>
+                  </div>
+
+                  <div className="field">
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                      <label style={{ margin: 0 }}>Texto debajo de la firma</label>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => actualizarMeta('pie_firma', '{{ pie_firma }}')}
+                      >
+                        Usar el elegido al emitir
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={draft.meta.pie_firma}
+                      onChange={(e) => actualizarMeta('pie_firma', e.target.value)}
+                      placeholder="Ej. Dirección de Educación Secundaria o {{ pie_firma }}"
+                    />
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
+              {/* Solapa 2: MEMBRETE */}
+              {editorTab === 'membrete' && (
+                <div className="ed-studio-pane">
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <span className="sub">Elegí el encabezado y mirá al instante cómo queda en la hoja.</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setDraft(null);
+                        setTab('membretes');
+                      }}
+                    >
+                      <Upload size={13} /> Subir otro membrete
+                    </button>
+                  </div>
+
+                  <div className="mem-grid-2">
+                    <div
+                      className={`asset-card selectable ${draft.meta.membrete === 'holters' ? 'selected' : ''}`}
+                      onClick={() => actualizarMeta('membrete', 'holters')}
+                    >
+                      <div className="asset-thumb">
+                        <img src="/membretes/holters_header.png" alt="Hölters" />
+                      </div>
+                      <div className="row" style={{ justifyContent: 'space-between' }}>
+                        <strong style={{ fontSize: 12.5 }}>Hölters oficial</strong>
+                        {draft.meta.membrete === 'holters' && <Check size={14} />}
+                      </div>
+                      <div className="sub">Encabezado + pie institucional</div>
+                    </div>
+
+                    <div
+                      className={`asset-card selectable ${draft.meta.membrete === 'pnfp' ? 'selected' : ''}`}
+                      onClick={() => actualizarMeta('membrete', 'pnfp')}
+                    >
+                      <div className="asset-thumb">
+                        <img src="/membretes/pnfp_header.jpeg" alt="PNFP" />
+                      </div>
+                      <div className="row" style={{ justifyContent: 'space-between' }}>
+                        <strong style={{ fontSize: 12.5 }}>PNFP oficial</strong>
+                        {draft.meta.membrete === 'pnfp' && <Check size={14} />}
+                      </div>
+                      <div className="sub">Jornadas institucionales</div>
+                    </div>
+
+                    {membretesPropios.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`asset-card selectable ${draft.meta.membrete === m.id ? 'selected' : ''}`}
+                        onClick={() => actualizarMeta('membrete', m.id)}
+                      >
+                        <div className="asset-thumb">
+                          {props.assetUrls[m.storage_path] ? (
+                            <img src={props.assetUrls[m.storage_path]} alt={m.nombre} />
+                          ) : (
+                            <span className="sub">Cargando…</span>
+                          )}
+                        </div>
+                        <div className="row" style={{ justifyContent: 'space-between' }}>
+                          <strong style={{ fontSize: 12.5 }}>{m.nombre}</strong>
+                          {draft.meta.membrete === m.id && <Check size={14} />}
+                        </div>
+                        <div className="sub">{m.footer_storage_path ? 'Encabezado + pie' : 'Solo encabezado'}</div>
+                      </div>
+                    ))}
+
+                    <div
+                      className={`asset-card selectable ${draft.meta.membrete === 'texto' ? 'selected' : ''}`}
+                      onClick={() => actualizarMeta('membrete', 'texto')}
+                    >
+                      <div className="asset-thumb" style={{ textAlign: 'center', fontSize: 11, color: '#334155' }}>
+                        <strong>Escuela Secundaria Hölters</strong>
+                        <span>DIEGEP 4258 · Villa Ballester</span>
+                      </div>
+                      <div className="row" style={{ justifyContent: 'space-between' }}>
+                        <strong style={{ fontSize: 12.5 }}>Texto en 3 líneas</strong>
+                        {draft.meta.membrete === 'texto' && <Check size={14} />}
+                      </div>
+                      <div className="sub">Sin imagen, texto editable</div>
+                    </div>
+
+                    <div
+                      className={`asset-card selectable ${draft.meta.membrete === 'ninguno' ? 'selected' : ''}`}
+                      onClick={() => actualizarMeta('membrete', 'ninguno')}
+                    >
+                      <div className="asset-thumb">
+                        <span className="sub">Hoja en blanco</span>
+                      </div>
+                      <div className="row" style={{ justifyContent: 'space-between' }}>
+                        <strong style={{ fontSize: 12.5 }}>Sin membrete</strong>
+                        {draft.meta.membrete === 'ninguno' && <Check size={14} />}
+                      </div>
+                      <div className="sub">Para imprimir en papel preimpreso</div>
+                    </div>
+                  </div>
+
+                  {draft.meta.membrete === 'texto' && (
+                    <div className="card p-sm stack-sm" style={{ background: 'var(--card-2)' }}>
+                      <div className="field">
+                        <label>Línea 1 (principal, en negrita)</label>
+                        <input
+                          type="text"
+                          value={draft.meta.membrete_l1}
+                          onChange={(e) => actualizarMeta('membrete_l1', e.target.value)}
+                        />
+                      </div>
+                      <div className="form-2">
+                        <div className="field">
+                          <label>Línea 2</label>
+                          <input
+                            type="text"
+                            value={draft.meta.membrete_l2}
+                            onChange={(e) => actualizarMeta('membrete_l2', e.target.value)}
+                          />
+                        </div>
+                        <div className="field">
+                          <label>Línea 3</label>
+                          <input
+                            type="text"
+                            value={draft.meta.membrete_l3}
+                            onChange={(e) => actualizarMeta('membrete_l3', e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Solapa 3: DISEÑO Y HOJA */}
+              {editorTab === 'diseno' && (
+                <div className="ed-studio-pane">
+                  <div className="form-3">
+                    <div className="field">
+                      <label>Tipografía</label>
+                      <select
+                        value={draft.meta.fuente}
+                        onChange={(e) =>
+                          actualizarMeta('fuente', e.target.value as Required<PlantillaMeta>['fuente'])
+                        }
+                      >
+                        <option value="Calibri">Calibri</option>
+                        <option value="Arial">Arial</option>
+                        <option value="Times New Roman">Times New Roman</option>
+                        <option value="Georgia">Georgia</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label>Texto ({draft.meta.tamano_cuerpo} pt)</label>
+                      <input
+                        type="number"
+                        min={9}
+                        max={16}
+                        value={draft.meta.tamano_cuerpo}
+                        onChange={(e) => actualizarMeta('tamano_cuerpo', Number(e.target.value) || 12)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Título ({draft.meta.tamano_titulo} pt)</label>
+                      <input
+                        type="number"
+                        min={11}
+                        max={24}
+                        value={draft.meta.tamano_titulo}
+                        onChange={(e) => actualizarMeta('tamano_titulo', Number(e.target.value) || 16)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Alineación del texto</label>
+                    <div className="seg-ctrl">
+                      {([
+                        ['justificado', 'Justificado'],
+                        ['izquierda', 'Izquierda'],
+                        ['centrado', 'Centrado'],
+                      ] as const).map(([val, lbl]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`seg-btn ${draft.meta.alineacion === val ? 'on' : ''}`}
+                          onClick={() => actualizarMeta('alineacion', val)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Interlineado</label>
+                    <div className="seg-ctrl c4">
+                      {([
+                        [1.15, '1.15'],
+                        [1.35, '1.35'],
+                        [1.5, '1.50'],
+                        [1.75, '1.75'],
+                      ] as const).map(([val, lbl]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`seg-btn ${Number(draft.meta.interlineado) === val ? 'on' : ''}`}
+                          onClick={() => actualizarMeta('interlineado', val)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Bajar texto debajo del membrete</label>
+                    <div className="seg-ctrl c4">
+                      {([
+                        ['pegado', 'Pegado'],
+                        ['normal', 'Normal'],
+                        ['medio', 'Más abajo'],
+                        ['centrado', 'Al medio'],
+                      ] as const).map(([val, lbl]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`seg-btn ${draft.meta.posicion_vertical === val ? 'on' : ''}`}
+                          onClick={() => actualizarMeta('posicion_vertical', val)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Espacio antes de la firma</label>
+                    <div className="seg-ctrl">
+                      {([
+                        ['compacto', 'Compacto'],
+                        ['normal', 'Normal'],
+                        ['amplio', 'Amplio'],
+                      ] as const).map(([val, lbl]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`seg-btn ${draft.meta.espacio_firma === val ? 'on' : ''}`}
+                          onClick={() => actualizarMeta('espacio_firma', val)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Panel derecho: Vista previa A4 siempre visible y auto-escalada */}
             <HojaA4Preview
+              studioMode
+              mostrarResaltadoToggle
               meta={draft.meta}
               ctx={ctxPreview}
               headerImgUrl={draftMemImgs.header}
               footerImgUrl={draftMemImgs.footer}
               selloImgUrl={previewSelloAsset ? props.assetUrls[previewSelloAsset.storage_path] : undefined}
               firmaImgUrl={previewFirmaAsset ? props.assetUrls[previewFirmaAsset.storage_path] : undefined}
-              etiqueta={`Vista previa en vivo · ${USO_LABELS[draft.uso].titulo} (datos de ejemplo)`}
+              etiqueta="Vista previa A4 en vivo"
+              toolbarExtra={
+                (sellos.length > 0 || firmas.length > 0) && (
+                  <>
+                    {sellos.length > 0 && (
+                      <select
+                        className="ed-mini-select"
+                        value={previewSelloId}
+                        onChange={(e) => setPreviewSelloId(e.target.value)}
+                        title="Probar vista previa con sello"
+                      >
+                        <option value="">Sin sello</option>
+                        {sellos.map((s) => (
+                          <option key={s.id} value={s.id}>{s.nombre}</option>
+                        ))}
+                      </select>
+                    )}
+                    {firmas.length > 0 && (
+                      <select
+                        className="ed-mini-select"
+                        value={previewFirmaId}
+                        onChange={(e) => setPreviewFirmaId(e.target.value)}
+                        title="Probar vista previa con firma"
+                      >
+                        <option value="">Sin firma</option>
+                        {firmas.map((f) => (
+                          <option key={f.id} value={f.id}>{f.nombre}</option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                )
+              }
             />
           </div>
         </div>

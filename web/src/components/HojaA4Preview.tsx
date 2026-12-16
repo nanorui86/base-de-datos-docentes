@@ -1,5 +1,11 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PlantillaMeta } from '../types';
-import { reemplazarMarcadores, renderLineaHtml } from '../lib/constancias';
+import {
+  escaparHtml,
+  parsearEstilosLinea,
+  reemplazarMarcadores,
+  renderLineaHtml,
+} from '../lib/constancias';
 
 interface HojaA4PreviewProps {
   meta: Required<PlantillaMeta>;
@@ -9,15 +15,81 @@ interface HojaA4PreviewProps {
   selloImgUrl?: string;
   firmaImgUrl?: string;
   etiqueta?: string;
+  /** Modo Estudio: barra de zoom (Hoja entera / 100%) + auto-escalado en panel fijo */
+  studioMode?: boolean;
+  /** Permite mostrar/ocultar resaltado celeste sobre datos automáticos {{ ... }} */
+  mostrarResaltadoToggle?: boolean;
+  /** Controles extra en la barra superior de la vista previa (ej. selectores de sello/firma) */
+  toolbarExtra?: ReactNode;
 }
 
 const POS_PX = { pegado: 8, normal: 22, medio: 40, centrado: 68 } as const;
 const ESP_PX = { compacto: 16, normal: 30, amplio: 52 } as const;
+const POS_PX_STUDIO = { pegado: 12, normal: 30, medio: 56, centrado: 92 } as const;
+const ESP_PX_STUDIO = { compacto: 20, normal: 42, amplio: 76 } as const;
+
+const A4_W = 560;
+const A4_H = 792;
+
+function renderLineaConResaltado(lineaRaw: string, ctx: Record<string, string>): string {
+  return parsearEstilosLinea(lineaRaw)
+    .map((r) => {
+      const partes = r.texto.split(/(\{\{\s*[a-zA-Z0-9_]+\s*\}\})/g);
+      let html = partes
+        .map((parte) => {
+          const m = parte.match(/^\{\{\s*([a-zA-Z0-9_]+)\s*\}\}$/);
+          if (!m) return escaparHtml(parte);
+          const clave = m[1];
+          const val = ctx[clave] !== undefined ? ctx[clave] : '';
+          if (!val) return '';
+          const inner = renderLineaHtml(val);
+          return `<span class="var-hl" title="Dato automático: ${escaparHtml(clave)}">${inner}</span>`;
+        })
+        .join('');
+      if (r.negrita) html = `<strong>${html}</strong>`;
+      if (r.cursiva) html = `<em>${html}</em>`;
+      if (r.subrayado) html = `<u>${html}</u>`;
+      return html;
+    })
+    .join('');
+}
 
 export function HojaA4Preview(props: HojaA4PreviewProps) {
-  const { meta, ctx } = props;
+  const { meta, ctx, studioMode = false } = props;
+  const [zoom, setZoom] = useState<'fit' | '100'>('fit');
+  const [resaltarDatos, setResaltarDatos] = useState(Boolean(props.mostrarResaltadoToggle));
+  const [scale, setScale] = useState(1);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!studioMode) return;
+    const el = stageRef.current;
+    if (!el) return;
+
+    const recalcular = () => {
+      if (zoom === '100') {
+        setScale(1);
+        return;
+      }
+      const availW = Math.max(240, el.clientWidth - 36);
+      const availH = Math.max(280, el.clientHeight - 34);
+      const s = Math.min(1, availW / A4_W, availH / A4_H);
+      setScale(Math.max(0.45, Number(s.toFixed(3))));
+    };
+
+    recalcular();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(recalcular);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', recalcular);
+    return () => window.removeEventListener('resize', recalcular);
+  }, [studioMode, zoom]);
+
   const titulo = reemplazarMarcadores(meta.titulo || '', ctx);
-  const cuerpo = reemplazarMarcadores(meta.cuerpo || '', ctx);
+  const cuerpoRaw = meta.cuerpo || '';
+  const cuerpoResuelto = reemplazarMarcadores(cuerpoRaw, ctx);
   const pie = reemplazarMarcadores(meta.pie_firma || '{{ pie_firma }}', ctx);
 
   const align =
@@ -26,8 +98,193 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
       : meta.alineacion === 'centrado'
         ? 'center'
         : 'justify';
-  const topSpace = POS_PX[meta.posicion_vertical || 'normal'] || 22;
-  const firmaSpace = ESP_PX[meta.espacio_firma || 'normal'] || 30;
+
+  const topSpace = studioMode
+    ? POS_PX_STUDIO[meta.posicion_vertical || 'normal'] || 30
+    : POS_PX[meta.posicion_vertical || 'normal'] || 22;
+  const firmaSpace = studioMode
+    ? ESP_PX_STUDIO[meta.espacio_firma || 'normal'] || 42
+    : ESP_PX[meta.espacio_firma || 'normal'] || 30;
+
+  const fuenteFactor = studioMode ? 1.04 : 0.96;
+
+  const bloques = (resaltarDatos && props.mostrarResaltadoToggle ? cuerpoRaw : cuerpoResuelto).split(/\n{2,}/);
+
+  const contenidoHoja = (
+    <div
+      className={studioMode ? 'ed-a4-sheet' : 'paper-sheet'}
+      style={{
+        fontFamily: `'${meta.fuente}', sans-serif`,
+        fontSize: `${Math.max(10, Math.min(17, (meta.tamano_cuerpo || 12) * fuenteFactor))}px`,
+        lineHeight: meta.interlineado || 1.35,
+      }}
+    >
+      {/* Membrete superior */}
+      {props.headerImgUrl ? (
+        <div style={{ marginBottom: 6 }}>
+          <img
+            src={props.headerImgUrl}
+            alt="Membrete"
+            style={{ width: '100%', maxHeight: studioMode ? 82 : 74, objectFit: 'contain', margin: '0 auto' }}
+          />
+        </div>
+      ) : meta.membrete === 'texto' ? (
+        <div style={{ textAlign: 'center', borderBottom: '1.5px solid #1E293B', paddingBottom: 8 }}>
+          {meta.membrete_l1 && (
+            <div style={{ fontWeight: 700, fontSize: 14 }}>
+              {reemplazarMarcadores(meta.membrete_l1, ctx)}
+            </div>
+          )}
+          {meta.membrete_l2 && (
+            <div style={{ fontSize: 10.5, color: '#475569' }}>
+              {reemplazarMarcadores(meta.membrete_l2, ctx)}
+            </div>
+          )}
+          {meta.membrete_l3 && (
+            <div style={{ fontSize: 10.5, color: '#475569' }}>
+              {reemplazarMarcadores(meta.membrete_l3, ctx)}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Título + Cuerpo */}
+      <div style={{ marginTop: topSpace, textAlign: align }}>
+        {titulo.trim() && (
+          <div
+            style={{
+              textAlign: 'center',
+              marginBottom: studioMode ? 20 : 16,
+              fontSize: `${Math.max(13, (meta.tamano_titulo || 16) * fuenteFactor)}px`,
+              fontWeight: meta.titulo_negrita !== false ? 700 : 400,
+              fontStyle: meta.titulo_cursiva ? 'italic' : 'normal',
+              textDecoration: meta.titulo_subrayado !== false ? 'underline' : 'none',
+            }}
+          >
+            {titulo}
+          </div>
+        )}
+
+        {bloques.map((bloque, i) => (
+          <p
+            key={i}
+            style={{ margin: '0 0 11px' }}
+            dangerouslySetInnerHTML={{
+              __html: bloque
+                .split('\n')
+                .map((linea) =>
+                  resaltarDatos && props.mostrarResaltadoToggle
+                    ? renderLineaConResaltado(linea, ctx)
+                    : renderLineaHtml(linea)
+                )
+                .join('<br/>'),
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Bloque inferior 1x2: Sello a la izquierda + Firma y pie a la derecha */}
+      <div
+        style={{
+          marginTop: 'auto',
+          paddingTop: firmaSpace,
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          gap: 16,
+        }}
+      >
+        <div style={{ width: '44%', textAlign: 'left' }}>
+          {props.selloImgUrl && (
+            <img
+              src={props.selloImgUrl}
+              alt="Sello de la escuela"
+              style={{ maxWidth: 96, maxHeight: 76, objectFit: 'contain' }}
+            />
+          )}
+        </div>
+        <div style={{ width: '48%', textAlign: 'center' }}>
+          {props.firmaImgUrl ? (
+            <img
+              src={props.firmaImgUrl}
+              alt="Firma"
+              style={{ maxWidth: 118, maxHeight: 54, objectFit: 'contain', margin: '0 auto 4px' }}
+            />
+          ) : (
+            <div style={{ height: 34 }} />
+          )}
+          {pie.trim() && (
+            <div style={{ borderTop: '1px solid #334155', paddingTop: 4, fontSize: 11, fontWeight: 600 }}>
+              {pie}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Pie institucional */}
+      {props.footerImgUrl && (
+        <div style={{ marginTop: 14 }}>
+          <img
+            src={props.footerImgUrl}
+            alt="Pie de página"
+            style={{ width: '100%', maxHeight: 46, objectFit: 'contain', margin: '0 auto' }}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  if (studioMode) {
+    const scaledMarginBottom = zoom === 'fit' ? -Math.round(A4_H * (1 - scale)) : 0;
+    return (
+      <div className="ed-studio-preview">
+        <div className="ed-preview-bar">
+          <div className="row" style={{ gap: 8 }}>
+            <span className="badge b-ok">{props.etiqueta || 'Vista previa A4 en vivo'}</span>
+            {props.mostrarResaltadoToggle && (
+              <label className="check-inline" style={{ fontSize: 11.5 }}>
+                <input
+                  type="checkbox"
+                  checked={resaltarDatos}
+                  onChange={(e) => setResaltarDatos(e.target.checked)}
+                />
+                Resaltar datos
+              </label>
+            )}
+            {props.toolbarExtra}
+          </div>
+          <div className="fmt-bar" title="Zoom de la hoja A4">
+            <button
+              type="button"
+              className={`fmt-btn ${zoom === 'fit' ? 'on' : ''}`}
+              onClick={() => setZoom('fit')}
+            >
+              Hoja entera
+            </button>
+            <button
+              type="button"
+              className={`fmt-btn ${zoom === '100' ? 'on' : ''}`}
+              onClick={() => setZoom('100')}
+            >
+              100%
+            </button>
+          </div>
+        </div>
+
+        <div className="ed-preview-stage" ref={stageRef}>
+          <div
+            className="ed-a4-wrap"
+            style={{
+              transform: `scale(${scale})`,
+              marginBottom: scaledMarginBottom,
+            }}
+          >
+            {contenidoHoja}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="paper-frame">
@@ -37,121 +294,7 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
         </span>
         <span className="badge b-ok">Hoja A4</span>
       </div>
-
-      <div
-        className="paper-sheet"
-        style={{
-          fontFamily: `'${meta.fuente}', sans-serif`,
-          fontSize: `${Math.max(10, Math.min(16, (meta.tamano_cuerpo || 12) * 0.96))}px`,
-          lineHeight: meta.interlineado || 1.35,
-        }}
-      >
-        {/* Membrete superior */}
-        {props.headerImgUrl ? (
-          <div style={{ marginBottom: 6 }}>
-            <img
-              src={props.headerImgUrl}
-              alt="Membrete"
-              style={{ width: '100%', maxHeight: 74, objectFit: 'contain', margin: '0 auto' }}
-            />
-          </div>
-        ) : meta.membrete === 'texto' ? (
-          <div style={{ textAlign: 'center', borderBottom: '1.5px solid #1E293B', paddingBottom: 8 }}>
-            {meta.membrete_l1 && (
-              <div style={{ fontWeight: 700, fontSize: 14 }}>
-                {reemplazarMarcadores(meta.membrete_l1, ctx)}
-              </div>
-            )}
-            {meta.membrete_l2 && (
-              <div style={{ fontSize: 10.5, color: '#475569' }}>
-                {reemplazarMarcadores(meta.membrete_l2, ctx)}
-              </div>
-            )}
-            {meta.membrete_l3 && (
-              <div style={{ fontSize: 10.5, color: '#475569' }}>
-                {reemplazarMarcadores(meta.membrete_l3, ctx)}
-              </div>
-            )}
-          </div>
-        ) : null}
-
-        {/* Título + Cuerpo */}
-        <div style={{ marginTop: topSpace, textAlign: align }}>
-          {titulo.trim() && (
-            <div
-              style={{
-                textAlign: 'center',
-                marginBottom: 16,
-                fontSize: `${Math.max(13, (meta.tamano_titulo || 16) * 0.96)}px`,
-                fontWeight: meta.titulo_negrita !== false ? 700 : 400,
-                fontStyle: meta.titulo_cursiva ? 'italic' : 'normal',
-                textDecoration: meta.titulo_subrayado !== false ? 'underline' : 'none',
-              }}
-            >
-              {titulo}
-            </div>
-          )}
-
-          {cuerpo.split(/\n{2,}/).map((bloque, i) => (
-            <p
-              key={i}
-              style={{ margin: '0 0 10px' }}
-              dangerouslySetInnerHTML={{
-                __html: bloque.split('\n').map(renderLineaHtml).join('<br/>'),
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Bloque inferior 1x2: Sello a la izquierda + Firma y pie a la derecha */}
-        <div
-          style={{
-            marginTop: 'auto',
-            paddingTop: firmaSpace,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: 16,
-          }}
-        >
-          <div style={{ width: '44%', textAlign: 'left' }}>
-            {props.selloImgUrl && (
-              <img
-                src={props.selloImgUrl}
-                alt="Sello de la escuela"
-                style={{ maxWidth: 96, maxHeight: 74, objectFit: 'contain' }}
-              />
-            )}
-          </div>
-          <div style={{ width: '48%', textAlign: 'center' }}>
-            {props.firmaImgUrl ? (
-              <img
-                src={props.firmaImgUrl}
-                alt="Firma"
-                style={{ maxWidth: 118, maxHeight: 54, objectFit: 'contain', margin: '0 auto 4px' }}
-              />
-            ) : (
-              <div style={{ height: 34 }} />
-            )}
-            {pie.trim() && (
-              <div style={{ borderTop: '1px solid #334155', paddingTop: 4, fontSize: 11, fontWeight: 600 }}>
-                {pie}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Pie institucional */}
-        {props.footerImgUrl && (
-          <div style={{ marginTop: 14 }}>
-            <img
-              src={props.footerImgUrl}
-              alt="Pie de página"
-              style={{ width: '100%', maxHeight: 46, objectFit: 'contain', margin: '0 auto' }}
-            />
-          </div>
-        )}
-      </div>
+      {contenidoHoja}
     </div>
   );
 }
