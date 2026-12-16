@@ -522,6 +522,11 @@ export async function vaciarHorasAnio(anio: number, userEmail: string): Promise<
   if (error) throw error;
 }
 
+export async function eliminarPlanillaHorasAnio(anio: number): Promise<void> {
+  const { error } = await supabase.from('hs_anios').delete().eq('anio', anio);
+  if (error) throw error;
+}
+
 export async function agregarDocenteAPlanilla(anio: number, docente: DocenteRow, orden: number, userEmail: string) {
   const { error } = await supabase.from('hs_filas').insert({
     anio,

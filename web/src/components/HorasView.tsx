@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Download, Eraser, FileText, Maximize2, Plus, Search, Upload, UserPlus } from 'lucide-react';
+import { AlertTriangle, Download, Eraser, FileText, Maximize2, Plus, Search, Trash2, Upload, UserPlus } from 'lucide-react';
 import {
   agregarDocenteAPlanilla,
   crearDocente,
   crearPlanillaHorasAnio,
+  eliminarPlanillaHorasAnio,
   guardarFilaHoras,
   guardarMetadatosHorasAnio,
   quitarFilaHoras,
@@ -75,11 +76,13 @@ export function HorasView(props: HorasViewProps) {
   const [docAgregarId, setDocAgregarId] = useState('');
   const [vincularSel, setVincularSel] = useState<Record<number, string>>({});
   const [reemplazarCheck, setReemplazarCheck] = useState(false);
+  const [eliminarCheck, setEliminarCheck] = useState(false);
   const [importando, setImportando] = useState(false);
 
   useEffect(() => {
     setEditsLocales({});
     setGuardandoFila({});
+    setEliminarCheck(false);
     setCorte(anioObj?.corte || `AL 31/03/${anioSel}`);
     setEsc1(anioObj?.escuela_1 || '4258');
     setEsc2(anioObj?.escuela_2 || '4991');
@@ -212,6 +215,29 @@ export function HorasView(props: HorasViewProps) {
       await props.onRefresh();
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error vaciando horas', true);
+    }
+  }
+
+  async function handleEliminarPlanillaAnio() {
+    if (!eliminarCheck) {
+      props.onToast('Marcá la casilla de confirmación antes de eliminar la planilla.', true);
+      return;
+    }
+    if (
+      !window.confirm(
+        `¿Eliminar por completo la planilla de Horas Planta ${anioSel} (${filasConEdits.length} filas)? Los docentes y los demás años no se modifican.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await eliminarPlanillaHorasAnio(anioSel);
+      setEditsLocales({});
+      setEliminarCheck(false);
+      props.onToast(`Planilla ${anioSel} eliminada`);
+      await props.onRefresh();
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : 'Error eliminando planilla', true);
     }
   }
 
@@ -734,20 +760,46 @@ export function HorasView(props: HorasViewProps) {
                   <div className="row" style={{ gap: 10 }}>
                     <div className="ico-sq warn"><Eraser size={16} /></div>
                     <div>
-                      <strong style={{ display: 'block', fontSize: 13.5 }}>Vaciar horas y notas de {anioSel}</strong>
-                      <span className="sub">Dejar en blanco las columnas de {anioSel} conservando los docentes y el total de {anioSel - 1}</span>
+                      <strong style={{ display: 'block', fontSize: 13.5 }}>Vaciar o eliminar planilla {anioSel}</strong>
+                      <span className="sub">Limpiar horas cargadas o borrar por completo el año {anioSel}</span>
                     </div>
                   </div>
                   <span className="sub">▾</span>
                 </summary>
-                <div className="cbody stack-sm">
-                  <div className="banner banner-warn">
-                    Borra todas las horas y notas cargadas en <strong>{anioSel}</strong> (útil si querés empezar a cargar el año desde cero manteniendo los totales de {anioSel - 1}).
+                <div className="cbody stack-md">
+                  <div className="stack-sm">
+                    <div className="banner banner-warn">
+                      <strong>Vaciar horas:</strong> borra las horas y notas de <strong>{anioSel}</strong> conservando la lista de docentes y los totales de {anioSel - 1}.
+                    </div>
+                    <div>
+                      <button type="button" className="btn btn-sm" onClick={handleVaciarHorasAnio}>
+                        <Eraser size={14} /> Vaciar horas y notas de {anioSel}
+                      </button>
+                    </div>
                   </div>
-                  <div>
-                    <button type="button" className="btn btn-sm btn-danger" onClick={handleVaciarHorasAnio}>
-                      <Eraser size={14} /> Vaciar horas de {anioSel}
-                    </button>
+
+                  <div className="stack-sm" style={{ paddingTop: 10, borderTop: '1px solid var(--border-soft)' }}>
+                    <div className="banner banner-err">
+                      <strong>Eliminar planilla {anioSel}:</strong> borra por completo el año {anioSel} y todas sus filas (los docentes y los demás años quedan intactos). Luego podés volver a crear {anioSel} desde cero.
+                    </div>
+                    <label className="check-inline">
+                      <input
+                        type="checkbox"
+                        checked={eliminarCheck}
+                        onChange={(e) => setEliminarCheck(e.target.checked)}
+                      />
+                      Confirmo que quiero eliminar la planilla de Horas Planta {anioSel}
+                    </label>
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        disabled={!eliminarCheck}
+                        onClick={handleEliminarPlanillaAnio}
+                      >
+                        <Trash2 size={14} /> Eliminar planilla {anioSel}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </details>
