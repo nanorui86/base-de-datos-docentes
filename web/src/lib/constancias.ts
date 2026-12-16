@@ -174,9 +174,40 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
   ],
 };
 
-export function resolverMeta(uso: UsoPlantilla, meta?: PlantillaMeta | null): Required<PlantillaMeta> {
+export function resolverMeta(uso: UsoPlantilla, meta?: PlantillaMeta | string | null): Required<PlantillaMeta> {
   const base = PRESETS_OFICIALES[uso];
-  return { ...base, ...(meta || {}), uso };
+  let obj: Partial<PlantillaMeta> = {};
+  if (typeof meta === 'string') {
+    try {
+      const parsed = JSON.parse(meta);
+      if (parsed && typeof parsed === 'object') obj = parsed as Partial<PlantillaMeta>;
+    } catch {
+      obj = {};
+    }
+  } else if (meta && typeof meta === 'object') {
+    obj = meta;
+  }
+  const limpio: Partial<PlantillaMeta> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined && v !== null) {
+      (limpio as Record<string, unknown>)[k] = v;
+    }
+  }
+  return { ...base, ...limpio, uso };
+}
+
+export function combinarFormatoMeta(
+  base: Required<PlantillaMeta>,
+  override?: Partial<FormatoConstancia> | null
+): Required<PlantillaMeta> {
+  if (!override) return base;
+  const out: Required<PlantillaMeta> = { ...base };
+  for (const [k, v] of Object.entries(override)) {
+    if (v !== undefined && v !== null && String(v) !== '') {
+      (out as Record<string, unknown>)[k] = v;
+    }
+  }
+  return out;
 }
 
 export function armarContextoDocente(params: {

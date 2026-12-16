@@ -23,10 +23,10 @@ interface HojaA4PreviewProps {
   toolbarExtra?: ReactNode;
 }
 
-const POS_PX = { pegado: 8, normal: 22, medio: 40, centrado: 68 } as const;
-const ESP_PX = { compacto: 16, normal: 30, amplio: 52 } as const;
-const POS_PX_STUDIO = { pegado: 12, normal: 30, medio: 56, centrado: 92 } as const;
-const ESP_PX_STUDIO = { compacto: 20, normal: 42, amplio: 76 } as const;
+const POS_PX = { pegado: 10, normal: 28, medio: 52, centrado: 84 } as const;
+const ESP_PX = { compacto: 20, normal: 42, amplio: 78 } as const;
+const POS_PX_STUDIO = { pegado: 16, normal: 42, medio: 76, centrado: 122 } as const;
+const ESP_PX_STUDIO = { compacto: 26, normal: 56, amplio: 104 } as const;
 
 const A4_W = 560;
 const A4_H = 792;
@@ -186,8 +186,7 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
       {/* Bloque inferior 1x2: Sello a la izquierda + Firma y pie a la derecha */}
       <div
         style={{
-          marginTop: 'auto',
-          paddingTop: firmaSpace,
+          marginTop: firmaSpace,
           display: 'flex',
           alignItems: 'flex-end',
           justifyContent: 'space-between',
@@ -221,9 +220,9 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
         </div>
       </div>
 
-      {/* Pie institucional */}
+      {/* Pie institucional siempre anclado al borde inferior de la hoja A4 */}
       {props.footerImgUrl && (
-        <div style={{ marginTop: 14 }}>
+        <div style={{ marginTop: 'auto', paddingTop: 18 }}>
           <img
             src={props.footerImgUrl}
             alt="Pie de página"

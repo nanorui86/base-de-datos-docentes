@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  ArrowRight,
   Download,
   Eye,
   FileText,
@@ -24,6 +25,7 @@ import {
 import {
   armarContextoDocente,
   armarContextoGeneral,
+  combinarFormatoMeta,
   resolverMeta,
 } from '../lib/constancias';
 import {
@@ -114,6 +116,14 @@ function PanelAjusteFormato(props: {
   const posActual = fmt.posicion_vertical ?? metaBase.posicion_vertical;
   const espActual = fmt.espacio_firma ?? metaBase.espacio_firma;
   const alignActual = fmt.alineacion ?? metaBase.alineacion;
+  const interActual = Number(fmt.interlineado ?? metaBase.interlineado);
+
+  function setCampo<K extends keyof FormatoConstancia>(clave: K, valor: FormatoConstancia[K] | undefined) {
+    const next: Partial<FormatoConstancia> = { ...fmt };
+    if (valor === undefined) delete next[clave];
+    else next[clave] = valor;
+    onChange(next);
+  }
 
   return (
     <div className="stack-sm" style={{ paddingTop: 12, borderTop: '1px solid var(--border-soft)' }}>
@@ -142,7 +152,7 @@ function PanelAjusteFormato(props: {
           <select
             value={fmt.fuente || ''}
             onChange={(e) =>
-              onChange({ ...fmt, fuente: (e.target.value || undefined) as FormatoConstancia['fuente'] })
+              setCampo('fuente', (e.target.value || undefined) as FormatoConstancia['fuente'] | undefined)
             }
           >
             <option value="">Según el modelo ({metaBase.fuente})</option>
@@ -157,7 +167,7 @@ function PanelAjusteFormato(props: {
           <select
             value={fmt.tamano_cuerpo || ''}
             onChange={(e) =>
-              onChange({ ...fmt, tamano_cuerpo: e.target.value ? Number(e.target.value) : undefined })
+              setCampo('tamano_cuerpo', e.target.value ? Number(e.target.value) : undefined)
             }
           >
             <option value="">Según el modelo ({metaBase.tamano_cuerpo} pt)</option>
@@ -166,6 +176,7 @@ function PanelAjusteFormato(props: {
             <option value="12">12 pt</option>
             <option value="13">13 pt</option>
             <option value="14">14 pt</option>
+            <option value="15">15 pt</option>
           </select>
         </div>
       </div>
@@ -182,7 +193,28 @@ function PanelAjusteFormato(props: {
               key={val}
               type="button"
               className={`seg-btn ${alignActual === val ? 'on' : ''}`}
-              onClick={() => onChange({ ...fmt, alineacion: val })}
+              onClick={() => setCampo('alineacion', val)}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="field">
+        <label>Interlineado</label>
+        <div className="seg-ctrl c4">
+          {([
+            [1.15, '1.15'],
+            [1.35, '1.35'],
+            [1.5, '1.50'],
+            [1.75, '1.75'],
+          ] as const).map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              className={`seg-btn ${interActual === val ? 'on' : ''}`}
+              onClick={() => setCampo('interlineado', val)}
             >
               {lbl}
             </button>
@@ -203,7 +235,7 @@ function PanelAjusteFormato(props: {
               key={val}
               type="button"
               className={`seg-btn ${posActual === val ? 'on' : ''}`}
-              onClick={() => onChange({ ...fmt, posicion_vertical: val })}
+              onClick={() => setCampo('posicion_vertical', val)}
             >
               {lbl}
             </button>
@@ -223,7 +255,7 @@ function PanelAjusteFormato(props: {
               key={val}
               type="button"
               className={`seg-btn ${espActual === val ? 'on' : ''}`}
-              onClick={() => onChange({ ...fmt, espacio_firma: val })}
+              onClick={() => setCampo('espacio_firma', val)}
             >
               {lbl}
             </button>
@@ -236,8 +268,8 @@ function PanelAjusteFormato(props: {
 
 export function ConstanciasView(props: ConstanciasViewProps) {
   const [tab, setTab] = useState<'laboral' | 'jornadas' | 'generales'>('laboral');
-  const [labSubTab, setLabSubTab] = useState<'cont' | 'fmt' | 'hist'>('cont');
-  const [genSubTab, setGenSubTab] = useState<'cont' | 'fmt' | 'hist'>('cont');
+  const [labSubTab, setLabSubTab] = useState<'fmt' | 'cont' | 'hist'>('fmt');
+  const [genSubTab, setGenSubTab] = useState<'fmt' | 'cont' | 'hist'>('fmt');
   const [jornSubView, setJornSubView] = useState<'asist' | 'prev' | 'fmt'>('asist');
 
   const hoy = new Date().toISOString().slice(0, 10);
@@ -341,7 +373,20 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     return resolverMeta('laboral', pl?.meta);
   }, [props.plantillas, labPlantillaId]);
 
-  const metaLab = useMemo(() => ({ ...metaLabBase, ...labFmt }), [metaLabBase, labFmt]);
+  const metaLab = useMemo(
+    () => ({ ...combinarFormatoMeta(metaLabBase, labFmt), pie_firma: labPie }),
+    [metaLabBase, labFmt, labPie]
+  );
+
+  function seleccionarModeloLab(nuevoId: string) {
+    setLabPlantillaId(nuevoId);
+    setLabFmt({});
+    const pl = props.plantillas.find((p) => String(p.id) === nuevoId);
+    const m = resolverMeta('laboral', pl?.meta);
+    if (m.pie_firma && !m.pie_firma.includes('{{')) {
+      setLabPie(m.pie_firma);
+    }
+  }
 
   const ctxLab = useMemo(() => {
     if (!docLabSel) return {};
@@ -435,7 +480,20 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     return resolverMeta('general', pl?.meta);
   }, [props.plantillas, genPlantillaId]);
 
-  const metaGen = useMemo(() => ({ ...metaGenBase, ...genFmt }), [metaGenBase, genFmt]);
+  const metaGen = useMemo(
+    () => ({ ...combinarFormatoMeta(metaGenBase, genFmt), pie_firma: genPie }),
+    [metaGenBase, genFmt, genPie]
+  );
+
+  function seleccionarModeloGen(nuevoId: string) {
+    setGenPlantillaId(nuevoId);
+    setGenFmt({});
+    const pl = props.plantillas.find((p) => String(p.id) === nuevoId);
+    const m = resolverMeta('general', pl?.meta);
+    if (m.pie_firma && !m.pie_firma.includes('{{')) {
+      setGenPie(m.pie_firma);
+    }
+  }
 
   const ctxGen = useMemo(
     () =>
@@ -553,7 +611,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     return resolverMeta('jornada', pl?.meta);
   }, [props.plantillas, jornPlantillaId]);
 
-  const metaJorn = useMemo(() => ({ ...metaJornBase, ...jornFmt }), [metaJornBase, jornFmt]);
+  const metaJorn = useMemo(() => combinarFormatoMeta(metaJornBase, jornFmt), [metaJornBase, jornFmt]);
   const imgsJorn = resolverImagenes(metaJorn.membrete, jornSello, jornFirma);
 
   const ctxJornPreview = useMemo(() => {
@@ -674,17 +732,17 @@ export function ConstanciasView(props: ConstanciasViewProps) {
             <div className="ed-studio-tabs">
               <button
                 type="button"
-                className={`ed-studio-tab ${labSubTab === 'cont' ? 'on' : ''}`}
-                onClick={() => setLabSubTab('cont')}
-              >
-                1. Contenido
-              </button>
-              <button
-                type="button"
                 className={`ed-studio-tab ${labSubTab === 'fmt' ? 'on' : ''}`}
                 onClick={() => setLabSubTab('fmt')}
               >
-                2. Formato y firma
+                1. Formato y firma
+              </button>
+              <button
+                type="button"
+                className={`ed-studio-tab ${labSubTab === 'cont' ? 'on' : ''}`}
+                onClick={() => setLabSubTab('cont')}
+              >
+                2. Contenido
               </button>
               <button
                 type="button"
@@ -796,7 +854,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 <div className="form-2">
                   <div className="field">
                     <label>Modelo</label>
-                    <select value={labPlantillaId} onChange={(e) => setLabPlantillaId(e.target.value)}>
+                    <select value={labPlantillaId} onChange={(e) => seleccionarModeloLab(e.target.value)}>
                       <option value="">Constancia laboral oficial (Hölters)</option>
                       {props.plantillas
                         .filter((p) => p.uso === 'laboral')
@@ -845,6 +903,16 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onReset={() => setLabFmt({})}
                   onIrModelos={props.onIrModelos}
                 />
+
+                <div className="row" style={{ justifyContent: 'flex-end', paddingTop: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => setLabSubTab('cont')}
+                  >
+                    Siguiente: 2. Contenido <ArrowRight size={13} />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -952,17 +1020,17 @@ export function ConstanciasView(props: ConstanciasViewProps) {
             <div className="ed-studio-tabs">
               <button
                 type="button"
-                className={`ed-studio-tab ${genSubTab === 'cont' ? 'on' : ''}`}
-                onClick={() => setGenSubTab('cont')}
-              >
-                1. Persona y motivo
-              </button>
-              <button
-                type="button"
                 className={`ed-studio-tab ${genSubTab === 'fmt' ? 'on' : ''}`}
                 onClick={() => setGenSubTab('fmt')}
               >
-                2. Formato y firma
+                1. Formato y firma
+              </button>
+              <button
+                type="button"
+                className={`ed-studio-tab ${genSubTab === 'cont' ? 'on' : ''}`}
+                onClick={() => setGenSubTab('cont')}
+              >
+                2. Persona y motivo
               </button>
               <button
                 type="button"
@@ -1063,7 +1131,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 <div className="form-2">
                   <div className="field">
                     <label>Modelo</label>
-                    <select value={genPlantillaId} onChange={(e) => setGenPlantillaId(e.target.value)}>
+                    <select value={genPlantillaId} onChange={(e) => seleccionarModeloGen(e.target.value)}>
                       <option value="">Constancia general oficial (Hölters)</option>
                       {props.plantillas
                         .filter((p) => p.uso === 'general')
@@ -1112,6 +1180,16 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onReset={() => setGenFmt({})}
                   onIrModelos={props.onIrModelos}
                 />
+
+                <div className="row" style={{ justifyContent: 'flex-end', paddingTop: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => setGenSubTab('cont')}
+                  >
+                    Siguiente: 2. Persona y motivo <ArrowRight size={13} />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1432,7 +1510,13 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       <div className="form-3">
                         <div className="field">
                           <label>Modelo de jornada</label>
-                          <select value={jornPlantillaId} onChange={(e) => setJornPlantillaId(e.target.value)}>
+                          <select
+                            value={jornPlantillaId}
+                            onChange={(e) => {
+                              setJornPlantillaId(e.target.value);
+                              setJornFmt({});
+                            }}
+                          >
                             <option value="">Certificado PNFP oficial</option>
                             {props.plantillas
                               .filter((p) => p.uso === 'jornada')

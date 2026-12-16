@@ -385,7 +385,7 @@ export interface PaginaConstanciaPdf {
 }
 
 const POS_MM = { pegado: 6, normal: 16, medio: 28, centrado: 45 } as const;
-const ESP_MM = { compacto: 10, normal: 18, amplio: 30 } as const;
+const ESP_MM = { compacto: 10, normal: 21, amplio: 38 } as const;
 
 export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVentana: string): void {
   const win = window.open('', '_blank', 'width=900,height=780');
@@ -465,7 +465,8 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
     .hdr-txt .l2 { font-size: 9.5pt; color: #475569; }
     .titulo { text-align: center; margin-bottom: 8mm; }
     .contenido p { margin: 0 0 4.5mm; }
-    .firmas { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 16mm; }
+    .firmas { display: flex; align-items: flex-end; justify-content: space-between; gap: 16mm; }
+    .ftr-img { margin-top: auto; padding-top: 6mm; }
     .sello-col { width: 45%; text-align: left; }
     .sello-col img { max-width: 40mm; max-height: 36mm; object-fit: contain; }
     .firma-col { width: 48%; text-align: center; }
