@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Download, FileText, Plus, Printer, RotateCcw, Settings, Trash2, Users } from 'lucide-react';
+import {
+  Download,
+  Eye,
+  FileText,
+  Plus,
+  Printer,
+  RotateCcw,
+  Settings,
+  SlidersHorizontal,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import {
   crearEvento,
   eliminarConstanciaGeneral,
@@ -69,8 +80,166 @@ const MOTIVOS_GEN = [
   { label: 'Acto escolar', txt: 'participó del acto escolar realizado en las instalaciones del colegio' },
 ];
 
+const DOCENTE_PREVIEW_FALLBACK: DocenteRow = {
+  id: 0,
+  apellido: 'GARCÍA',
+  nombre: 'Laura Beatriz',
+  tratamiento: 'Prof.',
+  dni: '28451902',
+  cohorte: '2018',
+  email: '',
+  telefono: '',
+  telefono2: '',
+  fecha_nacimiento: null,
+  cargo: 'Profesora',
+  turno: 'MAÑANA',
+  estado: 'activo',
+  fecha_ingreso: null,
+  fecha_baja: null,
+  observaciones: '',
+  busqueda: '',
+  institucion_id: null,
+  en_listas: true,
+};
+
+function PanelAjusteFormato(props: {
+  fmt: Partial<FormatoConstancia>;
+  metaBase: Required<FormatoConstancia>;
+  onChange: (next: Partial<FormatoConstancia>) => void;
+  onReset: () => void;
+  onIrModelos: () => void;
+}) {
+  const { fmt, metaBase, onChange } = props;
+  const hayAjustes = Object.values(fmt).some((v) => v !== undefined);
+  const posActual = fmt.posicion_vertical ?? metaBase.posicion_vertical;
+  const espActual = fmt.espacio_firma ?? metaBase.espacio_firma;
+  const alignActual = fmt.alineacion ?? metaBase.alineacion;
+
+  return (
+    <div className="stack-sm" style={{ paddingTop: 12, borderTop: '1px solid var(--border-soft)' }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <strong style={{ fontSize: 12.5 }}>Ajustar formato de esta hoja</strong>
+        <div className="row" style={{ gap: 4 }}>
+          {hayAjustes && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={props.onReset}>
+              <RotateCcw size={12} /> Del modelo
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={props.onIrModelos}
+            title="Ir a editar el modelo base, membretes, sellos o firmas para todas las constancias futuras"
+          >
+            <Settings size={12} /> Editar modelo base
+          </button>
+        </div>
+      </div>
+
+      <div className="form-2">
+        <div className="field">
+          <label>Tipografía</label>
+          <select
+            value={fmt.fuente || ''}
+            onChange={(e) =>
+              onChange({ ...fmt, fuente: (e.target.value || undefined) as FormatoConstancia['fuente'] })
+            }
+          >
+            <option value="">Según el modelo ({metaBase.fuente})</option>
+            <option value="Calibri">Calibri</option>
+            <option value="Arial">Arial</option>
+            <option value="Times New Roman">Times New Roman</option>
+            <option value="Georgia">Georgia</option>
+          </select>
+        </div>
+        <div className="field">
+          <label>Tamaño de letra</label>
+          <select
+            value={fmt.tamano_cuerpo || ''}
+            onChange={(e) =>
+              onChange({ ...fmt, tamano_cuerpo: e.target.value ? Number(e.target.value) : undefined })
+            }
+          >
+            <option value="">Según el modelo ({metaBase.tamano_cuerpo} pt)</option>
+            <option value="10">10 pt</option>
+            <option value="11">11 pt</option>
+            <option value="12">12 pt</option>
+            <option value="13">13 pt</option>
+            <option value="14">14 pt</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="field">
+        <label>Alineación</label>
+        <div className="seg-ctrl">
+          {([
+            ['justificado', 'Justificado'],
+            ['izquierda', 'Izquierda'],
+            ['centrado', 'Centrado'],
+          ] as const).map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              className={`seg-btn ${alignActual === val ? 'on' : ''}`}
+              onClick={() => onChange({ ...fmt, alineacion: val })}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="field">
+        <label>Bajar texto debajo del membrete</label>
+        <div className="seg-ctrl c4">
+          {([
+            ['pegado', 'Pegado'],
+            ['normal', 'Normal'],
+            ['medio', 'Más abajo'],
+            ['centrado', 'Al medio'],
+          ] as const).map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              className={`seg-btn ${posActual === val ? 'on' : ''}`}
+              onClick={() => onChange({ ...fmt, posicion_vertical: val })}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="field">
+        <label>Espacio antes de la firma</label>
+        <div className="seg-ctrl">
+          {([
+            ['compacto', 'Compacto'],
+            ['normal', 'Normal'],
+            ['amplio', 'Amplio'],
+          ] as const).map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              className={`seg-btn ${espActual === val ? 'on' : ''}`}
+              onClick={() => onChange({ ...fmt, espacio_firma: val })}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ConstanciasView(props: ConstanciasViewProps) {
   const [tab, setTab] = useState<'laboral' | 'jornadas' | 'generales'>('laboral');
+  const [labSubTab, setLabSubTab] = useState<'cont' | 'fmt' | 'hist'>('cont');
+  const [genSubTab, setGenSubTab] = useState<'cont' | 'fmt' | 'hist'>('cont');
+  const [jornSubView, setJornSubView] = useState<'asist' | 'prev' | 'fmt'>('asist');
+
   const hoy = new Date().toISOString().slice(0, 10);
 
   const sellos = useMemo(() => props.assets.filter((a) => a.tipo === 'sello'), [props.assets]);
@@ -112,6 +281,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   );
 
   const [labBuscar, setLabBuscar] = useState('');
+  const [labHistBuscar, setLabHistBuscar] = useState('');
   const [labDocId, setLabDocId] = useState<number>(docsOrdenados[0]?.id || 0);
   const [labTexto, setLabTexto] = useState(MOTIVOS_LAB[0].txt);
   const [labFecha, setLabFecha] = useState(hoy);
@@ -127,6 +297,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   useEffect(() => {
     if (props.preselectDocenteId) {
       setTab('laboral');
+      setLabSubTab('cont');
       setLabDocId(props.preselectDocenteId);
       props.onClearPreselect?.();
     } else if (!labDocId && docsOrdenados[0]) {
@@ -134,7 +305,6 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     }
   }, [props.preselectDocenteId, docsOrdenados]);
 
-  // Predeterminados al iniciar
   const predLab = useMemo(
     () => props.plantillas.find((p) => p.predeterminada_para === 'laboral'),
     [props.plantillas]
@@ -166,10 +336,12 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     if (instLab?.sello && !labSello) setLabSello(instLab.sello);
   }, [instLab]);
 
-  const metaLab = useMemo(() => {
+  const metaLabBase = useMemo(() => {
     const pl = props.plantillas.find((p) => String(p.id) === labPlantillaId);
-    return { ...resolverMeta('laboral', pl?.meta), ...labFmt };
-  }, [props.plantillas, labPlantillaId, labFmt]);
+    return resolverMeta('laboral', pl?.meta);
+  }, [props.plantillas, labPlantillaId]);
+
+  const metaLab = useMemo(() => ({ ...metaLabBase, ...labFmt }), [metaLabBase, labFmt]);
 
   const ctxLab = useMemo(() => {
     if (!docLabSel) return {};
@@ -227,6 +399,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     }
   }
 
+  const histLabFiltrado = useMemo(() => {
+    const q = sinTildes(labHistBuscar).trim();
+    const lista = props.constanciasLaborales;
+    if (!q) return lista.slice(0, 30);
+    return lista
+      .filter((h) => sinTildes(`${h.docente_nombre} ${h.texto_laboral} ${h.destinatario}`).includes(q))
+      .slice(0, 30);
+  }, [props.constanciasLaborales, labHistBuscar]);
+
   // ── ESTADO TAB GENERALES ─────────────────────────────────────────────────
   const [genTrat, setGenTrat] = useState('Sra.');
   const [genNombre, setGenNombre] = useState('');
@@ -242,15 +423,19 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [genSello, setGenSello] = useState(props.instituciones[0]?.sello || '');
   const [genFirma, setGenFirma] = useState('');
   const [genPie, setGenPie] = useState('Dirección de Educación Secundaria');
+  const [genFmt, setGenFmt] = useState<Partial<FormatoConstancia>>({});
+  const [genHistBuscar, setGenHistBuscar] = useState('');
 
   useEffect(() => {
     if (predGen && !genPlantillaId) setGenPlantillaId(String(predGen.id));
   }, [predGen]);
 
-  const metaGen = useMemo(() => {
+  const metaGenBase = useMemo(() => {
     const pl = props.plantillas.find((p) => String(p.id) === genPlantillaId);
     return resolverMeta('general', pl?.meta);
   }, [props.plantillas, genPlantillaId]);
+
+  const metaGen = useMemo(() => ({ ...metaGenBase, ...genFmt }), [metaGenBase, genFmt]);
 
   const ctxGen = useMemo(
     () =>
@@ -316,20 +501,38 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     }
   }
 
+  const histGenFiltrado = useMemo(() => {
+    const q = sinTildes(genHistBuscar).trim();
+    const lista = props.constanciasGenerales;
+    if (!q) return lista.slice(0, 30);
+    return lista
+      .filter((h) => sinTildes(`${h.nombre_completo} ${h.motivo} ${h.alumno}`).includes(q))
+      .slice(0, 30);
+  }, [props.constanciasGenerales, genHistBuscar]);
+
   // ── ESTADO TAB JORNADAS ──────────────────────────────────────────────────
+  const [evFormAbierto, setEvFormAbierto] = useState(false);
   const [evTitulo, setEvTitulo] = useState('');
   const [evFecha, setEvFecha] = useState(hoy);
   const [evHoras, setEvHoras] = useState(4);
-  const [evAbiertoId, setEvAbiertoId] = useState<number | null>(null);
+  const [evAbiertoId, setEvAbiertoId] = useState<number | null>(props.eventos[0]?.id ?? null);
+  const [jornBuscar, setJornBuscar] = useState('');
   const [ocultarEmitidas, setOcultarEmitidas] = useState(true);
   const [jornSelEmit, setJornSelEmit] = useState<Set<number>>(new Set());
   const [jornPlantillaId, setJornPlantillaId] = useState('');
   const [jornSello, setJornSello] = useState(props.instituciones[0]?.sello || '');
   const [jornFirma, setJornFirma] = useState('');
+  const [jornFmt, setJornFmt] = useState<Partial<FormatoConstancia>>({});
 
   useEffect(() => {
     if (predJorn && !jornPlantillaId) setJornPlantillaId(String(predJorn.id));
   }, [predJorn]);
+
+  useEffect(() => {
+    if (!evAbiertoId && props.eventos[0]) {
+      setEvAbiertoId(props.eventos[0].id);
+    }
+  }, [props.eventos, evAbiertoId]);
 
   const evAbierto = props.eventos.find((e) => e.id === evAbiertoId) || null;
   const asistDelEv = useMemo(
@@ -339,8 +542,34 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const docActivosEv = useMemo(() => {
     if (!evAbierto) return [];
     const y = Number(evAbierto.fecha.slice(0, 4)) || new Date().getFullYear();
-    return activosEn(props.docentes, props.periodos, y, { excluirBajas: y >= new Date().getFullYear() });
-  }, [evAbierto, props.docentes, props.periodos]);
+    const lista = activosEn(props.docentes, props.periodos, y, { excluirBajas: y >= new Date().getFullYear() });
+    const q = sinTildes(jornBuscar).trim();
+    if (!q) return lista;
+    return lista.filter((d) => sinTildes(`${d.apellido} ${d.nombre} ${d.dni || ''}`).includes(q));
+  }, [evAbierto, props.docentes, props.periodos, jornBuscar]);
+
+  const metaJornBase = useMemo(() => {
+    const pl = props.plantillas.find((p) => String(p.id) === jornPlantillaId);
+    return resolverMeta('jornada', pl?.meta);
+  }, [props.plantillas, jornPlantillaId]);
+
+  const metaJorn = useMemo(() => ({ ...metaJornBase, ...jornFmt }), [metaJornBase, jornFmt]);
+  const imgsJorn = resolverImagenes(metaJorn.membrete, jornSello, jornFirma);
+
+  const ctxJornPreview = useMemo(() => {
+    if (!evAbierto) return {};
+    const primerPresenteId = asistDelEv[0]?.docente_id;
+    const docEjemplo =
+      props.docentes.find((d) => d.id === primerPresenteId) || docsOrdenados[0] || DOCENTE_PREVIEW_FALLBACK;
+    const inst =
+      props.instituciones.find((i) => i.id === docEjemplo.institucion_id) || props.instituciones[0] || null;
+    return armarContextoDocente({
+      docente: docEjemplo,
+      institucion: inst,
+      evento: evAbierto,
+      fecha: evAbierto.fecha,
+    });
+  }, [evAbierto, asistDelEv, props.docentes, docsOrdenados, props.instituciones]);
 
   async function handleCrearEvento(e: FormEvent) {
     e.preventDefault();
@@ -348,9 +577,11 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     try {
       const nuevo = await crearEvento(evTitulo, evFecha, evHoras, props.userEmail);
       setEvTitulo('');
+      setEvFormAbierto(false);
       props.onToast('Jornada creada');
       await props.onRefresh();
       setEvAbiertoId(nuevo.id);
+      setJornSubView('asist');
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error creando jornada', true);
     }
@@ -370,18 +601,14 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       props.onToast('Seleccioná al menos un docente presente pendiente.', true);
       return;
     }
-    const pl = props.plantillas.find((p) => String(p.id) === jornPlantillaId);
-    const meta = resolverMeta('jornada', pl?.meta);
-    const imgs = resolverImagenes(meta.membrete, jornSello, jornFirma);
     const elegidos = props.docentes.filter((d) => jornSelEmit.has(d.id));
-
     const paginas = elegidos.map((d) => {
       const inst =
         props.instituciones.find((i) => i.id === d.institucion_id) || props.instituciones[0] || null;
       return {
-        meta,
+        meta: metaJorn,
         ctx: armarContextoDocente({ docente: d, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
-        ...imgs,
+        ...imgsJorn,
       };
     });
 
@@ -398,82 +625,97 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     return docsOrdenados.filter((d) => sinTildes(`${d.apellido} ${d.nombre} ${d.dni || ''}`).includes(q));
   }, [docsOrdenados, labBuscar]);
 
+  const emitidasEvCount = asistDelEv.filter((a) => a.emitida).length;
+  const pendientesEvCount = asistDelEv.length - emitidasEvCount;
+
   return (
-    <div className="page-stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Centro de Constancias</h1>
-          <p className="page-sub">
-            Emisión instantánea en PDF y Word (.docx) directo desde el navegador, con vista previa A4 en vivo e historial guardado.
-          </p>
+    <div className="c-studio">
+      {/* ── BARRA SUPERIOR COMPACTA Y FIJA ──────────────────────────────── */}
+      <div className="c-studio-top">
+        <div className="c-mode-seg" role="tablist" aria-label="Tipo de constancia">
+          <button
+            type="button"
+            className={`c-mode-btn ${tab === 'laboral' ? 'on' : ''}`}
+            onClick={() => setTab('laboral')}
+          >
+            <FileText size={14} /> De un docente <span className="pill-cnt">Laboral</span>
+          </button>
+          <button
+            type="button"
+            className={`c-mode-btn ${tab === 'generales' ? 'on' : ''}`}
+            onClick={() => setTab('generales')}
+          >
+            <FileText size={14} /> Generales / Familias
+          </button>
+          <button
+            type="button"
+            className={`c-mode-btn ${tab === 'jornadas' ? 'on' : ''}`}
+            onClick={() => setTab('jornadas')}
+          >
+            <Users size={14} /> De jornadas (masivas)
+            {props.eventos.length > 0 && <span className="pill-cnt">{props.eventos.length}</span>}
+          </button>
         </div>
-        <button className="btn btn-sm" onClick={props.onIrModelos}>
-          <Settings size={14} /> Configurar modelos, membretes y sellos
+
+        <button
+          type="button"
+          className="btn btn-sm ml-auto"
+          onClick={props.onIrModelos}
+          title="Editar plantillas base, membretes, sellos y firmas"
+        >
+          <Settings size={13} /> Editar modelos y membretes
         </button>
       </div>
 
-      <nav className="c-tabs">
-        <button className={`c-tab ${tab === 'jornadas' ? 'active' : ''}`} onClick={() => setTab('jornadas')}>
-          <div className="ico-sq"><Users size={16} /></div>
-          <div>
-            <span className="t-title">De jornadas (masivas)</span>
-            <span className="t-sub">Presentes y emisión sin duplicar</span>
-          </div>
-        </button>
-        <button className={`c-tab ${tab === 'laboral' ? 'active' : ''}`} onClick={() => setTab('laboral')}>
-          <div className="ico-sq"><FileText size={16} /></div>
-          <div>
-            <span className="t-title">De un docente (laboral)</span>
-            <span className="t-sub">Individual + historial reutilizable</span>
-          </div>
-        </button>
-        <button className={`c-tab ${tab === 'generales' ? 'active' : ''}`} onClick={() => setTab('generales')}>
-          <div className="ico-sq"><FileText size={16} /></div>
-          <div>
-            <span className="t-title">Generales / Familias</span>
-            <span className="t-sub">Padres, visitas o reuniones</span>
-          </div>
-        </button>
-      </nav>
-
-      {/* ── PESTAÑA LABORAL ── */}
+      {/* ══ MODO 1: DE UN DOCENTE (LABORAL) ═══════════════════════════════ */}
       {tab === 'laboral' && (
-        <div className="split-2">
-          <div className="stack-md">
-            <div className="card stack-md">
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <div className="row">
-                  <span className="step-num">1</span>
-                  <h2 className="sec-title">Docente y contenido</h2>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={!undoLab.length}
-                  onClick={() => {
-                    const prev = undoLab[undoLab.length - 1];
-                    setUndoLab((s) => s.slice(0, -1));
-                    setLabTexto(prev);
-                  }}
-                >
-                  <RotateCcw size={13} /> Deshacer
-                </button>
-              </div>
+        <div className="ed-studio-body">
+          <div className="ed-studio-left">
+            <div className="ed-studio-tabs">
+              <button
+                type="button"
+                className={`ed-studio-tab ${labSubTab === 'cont' ? 'on' : ''}`}
+                onClick={() => setLabSubTab('cont')}
+              >
+                1. Contenido
+              </button>
+              <button
+                type="button"
+                className={`ed-studio-tab ${labSubTab === 'fmt' ? 'on' : ''}`}
+                onClick={() => setLabSubTab('fmt')}
+              >
+                2. Formato y firma
+              </button>
+              <button
+                type="button"
+                className={`ed-studio-tab ${labSubTab === 'hist' ? 'on' : ''}`}
+                onClick={() => setLabSubTab('hist')}
+              >
+                3. Historial ({props.constanciasLaborales.length})
+              </button>
+            </div>
 
-              <div className="stack-sm">
-                <input
-                  type="search"
-                  placeholder="Filtrar docente por apellido o DNI…"
-                  value={labBuscar}
-                  onChange={(e) => setLabBuscar(e.target.value)}
-                />
-                <select value={labDocId} onChange={(e) => setLabDocId(Number(e.target.value))}>
-                  {docsFiltradosLab.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.apellido}, {d.nombre} · {d.dni ? `DNI ${formatearDni(d.dni)}` : 'Sin DNI'}
-                    </option>
-                  ))}
-                </select>
+            {labSubTab === 'cont' && (
+              <div className="ed-studio-pane">
+                <div className="field">
+                  <label>Docente</label>
+                  <div className="form-2" style={{ gap: 7 }}>
+                    <input
+                      type="search"
+                      placeholder="Buscar apellido o DNI…"
+                      value={labBuscar}
+                      onChange={(e) => setLabBuscar(e.target.value)}
+                    />
+                    <select value={labDocId} onChange={(e) => setLabDocId(Number(e.target.value))}>
+                      {docsFiltradosLab.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.apellido}, {d.nombre} · {d.dni ? `DNI ${formatearDni(d.dni)}` : 'Sin DNI'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
                 {docLabSel && (
                   <div className="item-box">
                     <span>
@@ -484,471 +726,795 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     </span>
                   </div>
                 )}
-              </div>
 
-              <div className="stack-sm">
-                <label style={{ margin: 0 }}>Motivos rápidos (1 clic) y texto editable</label>
-                <div className="row" style={{ gap: 6 }}>
-                  {MOTIVOS_LAB.map((m) => (
+                <div className="field">
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                    <label style={{ margin: 0 }}>Motivos rápidos (1 clic)</label>
                     <button
-                      key={m.label}
                       type="button"
-                      className="chip"
-                      onClick={() => { pushUndoLab(); setLabTexto(m.txt); }}
+                      className="btn btn-sm btn-ghost"
+                      disabled={!undoLab.length}
+                      onClick={() => {
+                        const prev = undoLab[undoLab.length - 1];
+                        setUndoLab((s) => s.slice(0, -1));
+                        setLabTexto(prev);
+                      }}
                     >
-                      {m.label}
+                      <RotateCcw size={12} /> Deshacer
                     </button>
-                  ))}
+                  </div>
+                  <div className="row" style={{ gap: 5 }}>
+                    {MOTIVOS_LAB.map((m) => (
+                      <button
+                        key={m.label}
+                        type="button"
+                        className="chip"
+                        style={{ padding: '3.5px 9px', fontSize: 11.5 }}
+                        onClick={() => {
+                          pushUndoLab();
+                          setLabTexto(m.txt);
+                        }}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <textarea
-                  rows={3}
-                  value={labTexto}
-                  onChange={(e) => { pushUndoLab(); setLabTexto(e.target.value); }}
+
+                <div className="field" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                  <label>Texto de la constancia</label>
+                  <textarea
+                    rows={5}
+                    style={{ flex: 1, minHeight: 110, resize: 'vertical', lineHeight: 1.48 }}
+                    value={labTexto}
+                    onChange={(e) => {
+                      pushUndoLab();
+                      setLabTexto(e.target.value);
+                    }}
+                  />
+                </div>
+
+                <div className="form-3">
+                  <div className="field">
+                    <label>Fecha</label>
+                    <input type="date" value={labFecha} onChange={(e) => setLabFecha(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Localidad</label>
+                    <input type="text" value={labLoc} onChange={(e) => setLabLoc(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Ante quién</label>
+                    <input type="text" value={labDest} onChange={(e) => setLabDest(e.target.value)} />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {labSubTab === 'fmt' && (
+              <div className="ed-studio-pane">
+                <div className="form-2">
+                  <div className="field">
+                    <label>Modelo</label>
+                    <select value={labPlantillaId} onChange={(e) => setLabPlantillaId(e.target.value)}>
+                      <option value="">Constancia laboral oficial (Hölters)</option>
+                      {props.plantillas
+                        .filter((p) => p.uso === 'laboral')
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nombre}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Pie de firma</label>
+                    <input type="text" value={labPie} onChange={(e) => setLabPie(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="form-2">
+                  <div className="field">
+                    <label>Sello de la escuela (izquierda)</label>
+                    <select value={labSello} onChange={(e) => setLabSello(e.target.value)}>
+                      <option value="">Sin sello</option>
+                      {sellos.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Firma (derecha, opcional)</label>
+                    <select value={labFirma} onChange={(e) => setLabFirma(e.target.value)}>
+                      <option value="">Sin firma</option>
+                      {firmas.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <PanelAjusteFormato
+                  fmt={labFmt}
+                  metaBase={metaLabBase}
+                  onChange={setLabFmt}
+                  onReset={() => setLabFmt({})}
+                  onIrModelos={props.onIrModelos}
                 />
               </div>
+            )}
 
-              <div className="form-3">
-                <div><label>Fecha</label><input type="date" value={labFecha} onChange={(e) => setLabFecha(e.target.value)} /></div>
-                <div><label>Localidad</label><input type="text" value={labLoc} onChange={(e) => setLabLoc(e.target.value)} /></div>
-                <div><label>Ante quién</label><input type="text" value={labDest} onChange={(e) => setLabDest(e.target.value)} /></div>
+            {labSubTab === 'hist' && (
+              <div className="ed-studio-pane">
+                <input
+                  type="search"
+                  placeholder="Filtrar historial por docente o motivo…"
+                  value={labHistBuscar}
+                  onChange={(e) => setLabHistBuscar(e.target.value)}
+                />
+                {histLabFiltrado.length === 0 ? (
+                  <p className="sub" style={{ margin: 0 }}>
+                    {props.constanciasLaborales.length === 0
+                      ? 'Todavía no se emitieron constancias laborales desde la web.'
+                      : 'Ninguna constancia coincide con el filtro.'}
+                  </p>
+                ) : (
+                  histLabFiltrado.map((h) => (
+                    <div key={h.id} className="item-box">
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <strong>{h.docente_nombre}</strong>{' '}
+                        <span className="text-11">
+                          · {formatearFecha(h.fecha)} · {h.formato.toUpperCase()}
+                        </span>
+                        <div className="text-11">{h.texto_laboral.slice(0, 78)}…</div>
+                      </div>
+                      <div className="row" style={{ gap: 5 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            if (h.docente_id) setLabDocId(h.docente_id);
+                            setLabTexto(h.texto_laboral);
+                            setLabDest(h.destinatario);
+                            setLabLoc(h.localidad);
+                            if (h.pie_firma) setLabPie(h.pie_firma);
+                            setLabSubTab('cont');
+                            props.onToast('Datos cargados en el formulario');
+                          }}
+                        >
+                          Reutilizar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={async () => {
+                            if (!window.confirm('¿Borrar del historial?')) return;
+                            await eliminarConstanciaLaboral(h.id);
+                            await props.onRefresh();
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
+            )}
+          </div>
 
-              <div className="row" style={{ paddingTop: 10, borderTop: '1px solid var(--border-soft)' }}>
-                <span className="step-num">2</span>
-                <h2 className="sec-title">Modelo, sello y firma</h2>
-              </div>
-
-              <div className="form-2">
-                <div>
-                  <label>Modelo</label>
-                  <select value={labPlantillaId} onChange={(e) => setLabPlantillaId(e.target.value)}>
-                    <option value="">Constancia laboral oficial (Hölters)</option>
-                    {props.plantillas.filter((p) => p.uso === 'laboral').map((p) => (
-                      <option key={p.id} value={p.id}>{p.nombre}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>Sello de la escuela (izquierda)</label>
-                  <select value={labSello} onChange={(e) => setLabSello(e.target.value)}>
-                    <option value="">Sin sello</option>
-                    {sellos.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label>Firma (derecha, opcional)</label>
-                  <select value={labFirma} onChange={(e) => setLabFirma(e.target.value)}>
-                    <option value="">Sin firma</option>
-                    {firmas.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label>Pie de firma</label>
-                  <input type="text" value={labPie} onChange={(e) => setLabPie(e.target.value)} />
-                </div>
-              </div>
-
-              <details className="collap">
-                <summary>
-                  <strong style={{ fontSize: 12.5 }}>Ajustar formato y posición (opcional)</strong>
-                  <span className="sub">▾</span>
-                </summary>
-                <div className="cbody form-2">
-                  <div>
-                    <label>Tipografía</label>
-                    <select
-                      value={labFmt.fuente || ''}
-                      onChange={(e) => setLabFmt((p) => ({ ...p, fuente: (e.target.value || undefined) as FormatoConstancia['fuente'] }))}
-                    >
-                      <option value="">Según el modelo</option>
-                      <option value="Calibri">Calibri</option>
-                      <option value="Arial">Arial</option>
-                      <option value="Times New Roman">Times New Roman</option>
-                      <option value="Georgia">Georgia</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label>Tamaño de letra</label>
-                    <select
-                      value={labFmt.tamano_cuerpo || ''}
-                      onChange={(e) => setLabFmt((p) => ({ ...p, tamano_cuerpo: e.target.value ? Number(e.target.value) : undefined }))}
-                    >
-                      <option value="">Según el modelo</option>
-                      <option value="11">11 pt</option>
-                      <option value="12">12 pt</option>
-                      <option value="13">13 pt</option>
-                      <option value="14">14 pt</option>
-                    </select>
-                  </div>
-                </div>
-              </details>
-
-              <div className="row">
-                <button className="btn btn-primary" disabled={!docLabSel} onClick={() => emitirLaboral('pdf')}>
-                  <Printer size={14} /> Imprimir / Guardar PDF
+          <HojaA4Preview
+            studioMode
+            meta={metaLab}
+            ctx={ctxLab}
+            {...imgsLab}
+            etiqueta="Hoja A4"
+            toolbarExtra={
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!docLabSel}
+                  onClick={() => emitirLaboral('pdf')}
+                >
+                  <Printer size={13} /> Imprimir / PDF
                 </button>
-                <button className="btn" disabled={!docLabSel} onClick={() => emitirLaboral('docx')}>
-                  <Download size={14} /> Descargar Word (.docx)
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!docLabSel}
+                  onClick={() => emitirLaboral('docx')}
+                >
+                  <Download size={13} /> Word (.docx)
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${labSubTab === 'fmt' ? 'btn-primary' : ''}`}
+                  onClick={() => setLabSubTab((cur) => (cur === 'fmt' ? 'cont' : 'fmt'))}
+                  title="Ajustar letra, posición del texto, sello, firma o modelo"
+                >
+                  <SlidersHorizontal size={13} /> Ajustar formato
                 </button>
               </div>
+            }
+          />
+        </div>
+      )}
+
+      {/* ══ MODO 2: GENERALES / FAMILIAS ══════════════════════════════════ */}
+      {tab === 'generales' && (
+        <div className="ed-studio-body">
+          <div className="ed-studio-left">
+            <div className="ed-studio-tabs">
+              <button
+                type="button"
+                className={`ed-studio-tab ${genSubTab === 'cont' ? 'on' : ''}`}
+                onClick={() => setGenSubTab('cont')}
+              >
+                1. Persona y motivo
+              </button>
+              <button
+                type="button"
+                className={`ed-studio-tab ${genSubTab === 'fmt' ? 'on' : ''}`}
+                onClick={() => setGenSubTab('fmt')}
+              >
+                2. Formato y firma
+              </button>
+              <button
+                type="button"
+                className={`ed-studio-tab ${genSubTab === 'hist' ? 'on' : ''}`}
+                onClick={() => setGenSubTab('hist')}
+              >
+                3. Historial ({props.constanciasGenerales.length})
+              </button>
             </div>
 
-            <div className="card stack-sm">
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <h2 className="sec-title">Historial de constancias laborales ({props.constanciasLaborales.length})</h2>
-                <span className="badge b-ok">Reutilizable</span>
+            {genSubTab === 'cont' && (
+              <div className="ed-studio-pane">
+                <div className="form-3">
+                  <div className="field">
+                    <label>Tratamiento</label>
+                    <input type="text" value={genTrat} onChange={(e) => setGenTrat(e.target.value)} />
+                  </div>
+                  <div className="field" style={{ gridColumn: 'span 2' }}>
+                    <label>Nombre y apellido *</label>
+                    <input
+                      type="text"
+                      placeholder="Ej.: PÉREZ, Ana María"
+                      value={genNombre}
+                      onChange={(e) => setGenNombre(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-3">
+                  <div className="field">
+                    <label>DNI (opcional)</label>
+                    <input type="text" value={genDni} onChange={(e) => setGenDni(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Vínculo (opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="madre del alumno"
+                      value={genVinc}
+                      onChange={(e) => setGenVinc(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Alumno/a (opcional)</label>
+                    <input type="text" value={genAlum} onChange={(e) => setGenAlum(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="form-2">
+                  <div className="field">
+                    <label>Curso (opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="4º Cs. Sociales"
+                      value={genCurso}
+                      onChange={(e) => setGenCurso(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Fecha</label>
+                    <input type="date" value={genFecha} onChange={(e) => setGenFecha(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label>Motivos rápidos y detalle *</label>
+                  <div className="row" style={{ gap: 5, marginBottom: 6 }}>
+                    {MOTIVOS_GEN.map((m) => (
+                      <button
+                        key={m.label}
+                        type="button"
+                        className="chip"
+                        style={{ padding: '3.5px 9px', fontSize: 11.5 }}
+                        onClick={() => setGenMotivo(m.txt)}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea rows={3} value={genMotivo} onChange={(e) => setGenMotivo(e.target.value)} />
+                </div>
+
+                <div className="form-2">
+                  <div className="field">
+                    <label>Localidad</label>
+                    <input type="text" value={genLoc} onChange={(e) => setGenLoc(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Ante quién</label>
+                    <input type="text" value={genDest} onChange={(e) => setGenDest(e.target.value)} />
+                  </div>
+                </div>
               </div>
-              {props.constanciasLaborales.length === 0 ? (
-                <p className="sub" style={{ margin: 0 }}>Todavía no se emitieron constancias laborales desde la web.</p>
-              ) : (
-                props.constanciasLaborales.slice(0, 15).map((h) => (
-                  <div key={h.id} className="item-box">
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <strong>{h.docente_nombre}</strong>{' '}
-                      <span className="text-11">· {formatearFecha(h.fecha)} · {h.formato.toUpperCase()}</span>
-                      <div className="text-11">{h.texto_laboral.slice(0, 72)}…</div>
+            )}
+
+            {genSubTab === 'fmt' && (
+              <div className="ed-studio-pane">
+                <div className="form-2">
+                  <div className="field">
+                    <label>Modelo</label>
+                    <select value={genPlantillaId} onChange={(e) => setGenPlantillaId(e.target.value)}>
+                      <option value="">Constancia general oficial (Hölters)</option>
+                      {props.plantillas
+                        .filter((p) => p.uso === 'general')
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nombre}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Pie de firma</label>
+                    <input type="text" value={genPie} onChange={(e) => setGenPie(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="form-2">
+                  <div className="field">
+                    <label>Sello (izquierda)</label>
+                    <select value={genSello} onChange={(e) => setGenSello(e.target.value)}>
+                      <option value="">Sin sello</option>
+                      {sellos.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Firma (derecha)</label>
+                    <select value={genFirma} onChange={(e) => setGenFirma(e.target.value)}>
+                      <option value="">Sin firma</option>
+                      {firmas.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <PanelAjusteFormato
+                  fmt={genFmt}
+                  metaBase={metaGenBase}
+                  onChange={setGenFmt}
+                  onReset={() => setGenFmt({})}
+                  onIrModelos={props.onIrModelos}
+                />
+              </div>
+            )}
+
+            {genSubTab === 'hist' && (
+              <div className="ed-studio-pane">
+                <input
+                  type="search"
+                  placeholder="Filtrar por persona, alumno o motivo…"
+                  value={genHistBuscar}
+                  onChange={(e) => setGenHistBuscar(e.target.value)}
+                />
+                {histGenFiltrado.length === 0 ? (
+                  <p className="sub" style={{ margin: 0 }}>
+                    {props.constanciasGenerales.length === 0
+                      ? 'Todavía no se emitieron constancias generales.'
+                      : 'Ninguna constancia coincide con el filtro.'}
+                  </p>
+                ) : (
+                  histGenFiltrado.map((h) => (
+                    <div key={h.id} className="item-box">
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <strong>{h.nombre_completo}</strong>{' '}
+                        <span className="text-11">· {formatearFecha(h.fecha)}</span>
+                        <div className="text-11">{h.motivo.slice(0, 78)}…</div>
+                      </div>
+                      <div className="row" style={{ gap: 5 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setGenTrat(h.tratamiento);
+                            setGenNombre(h.nombre_completo);
+                            setGenDni(h.dni);
+                            setGenVinc(h.vinculo);
+                            setGenAlum(h.alumno);
+                            setGenCurso(h.curso);
+                            setGenMotivo(h.motivo);
+                            setGenDest(h.destinatario);
+                            setGenLoc(h.localidad);
+                            setGenSubTab('cont');
+                            props.onToast('Datos cargados para reutilizar');
+                          }}
+                        >
+                          Reutilizar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={async () => {
+                            if (!window.confirm('¿Borrar del historial?')) return;
+                            await eliminarConstanciaGeneral(h.id);
+                            await props.onRefresh();
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="row" style={{ gap: 5 }}>
-                      <button
-                        className="btn btn-sm"
-                        onClick={() => {
-                          if (h.docente_id) setLabDocId(h.docente_id);
-                          setLabTexto(h.texto_laboral);
-                          setLabDest(h.destinatario);
-                          setLabLoc(h.localidad);
-                          if (h.pie_firma) setLabPie(h.pie_firma);
-                          props.onToast('Datos cargados en el formulario');
-                        }}
-                      >
-                        Reutilizar
-                      </button>
-                      <button
-                        className="btn btn-danger btn-sm"
-                        onClick={async () => {
-                          if (!window.confirm('¿Borrar del historial?')) return;
-                          await eliminarConstanciaLaboral(h.id);
-                          await props.onRefresh();
-                        }}
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <HojaA4Preview
+            studioMode
+            meta={metaGen}
+            ctx={ctxGen}
+            {...imgsGen}
+            etiqueta="Hoja A4"
+            toolbarExtra={
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => emitirGeneral('pdf')}
+                >
+                  <Printer size={13} /> Imprimir / PDF
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => emitirGeneral('docx')}
+                >
+                  <Download size={13} /> Word (.docx)
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${genSubTab === 'fmt' ? 'btn-primary' : ''}`}
+                  onClick={() => setGenSubTab((cur) => (cur === 'fmt' ? 'cont' : 'fmt'))}
+                  title="Ajustar letra, posición del texto, sello, firma o modelo"
+                >
+                  <SlidersHorizontal size={13} /> Ajustar formato
+                </button>
+              </div>
+            }
+          />
+        </div>
+      )}
+
+      {/* ══ MODO 3: DE JORNADAS (MASIVAS) — 2 PANELES FIJOS + PREVIEW A4 ══ */}
+      {tab === 'jornadas' && (
+        <div className="j-body">
+          {/* Panel izquierdo: Lista de jornadas + crear nueva */}
+          <div className="j-list-pane">
+            <div className="j-list-head">
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <strong style={{ fontSize: 13 }}>Jornadas ({props.eventos.length})</strong>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setEvFormAbierto((v) => !v)}
+                >
+                  <Plus size={13} /> {evFormAbierto ? 'Cerrar' : 'Nueva'}
+                </button>
+              </div>
+
+              {evFormAbierto && (
+                <form onSubmit={handleCrearEvento} className="card p-sm stack-sm">
+                  <div className="field">
+                    <label>Nombre de la jornada *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej.: Primera jornada institucional"
+                      value={evTitulo}
+                      onChange={(e) => setEvTitulo(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-2">
+                    <div className="field">
+                      <label>Fecha *</label>
+                      <input type="date" required value={evFecha} onChange={(e) => setEvFecha(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Horas</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={24}
+                        value={evHoras}
+                        onChange={(e) => setEvHoras(Number(e.target.value))}
+                      />
                     </div>
                   </div>
-                ))
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    <Plus size={13} /> Crear jornada
+                  </button>
+                </form>
+              )}
+            </div>
+
+            <div className="j-list">
+              {props.eventos.length === 0 ? (
+                <p className="sub" style={{ padding: 12, margin: 0 }}>
+                  Sin jornadas registradas todavía. Tocá «+ Nueva» arriba para crear una.
+                </p>
+              ) : (
+                props.eventos.map((ev) => {
+                  const asis = props.asistencias.filter((a) => a.evento_id === ev.id);
+                  const emit = asis.filter((a) => a.emitida).length;
+                  const pend = asis.length - emit;
+                  const activa = evAbiertoId === ev.id;
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`j-card ${activa ? 'on' : ''}`}
+                      onClick={() => {
+                        setEvAbiertoId(ev.id);
+                        setJornSelEmit(new Set());
+                      }}
+                    >
+                      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <strong style={{ fontSize: 13 }}>{ev.titulo}</strong>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          style={{ padding: '2px 5px' }}
+                          title={`Eliminar "${ev.titulo}"`}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (!window.confirm(`¿Eliminar la jornada "${ev.titulo}"?`)) return;
+                            await eliminarEvento(ev.id);
+                            if (evAbiertoId === ev.id) setEvAbiertoId(null);
+                            await props.onRefresh();
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      <div className="text-11">
+                        {formatearFecha(ev.fecha)} · {ev.horas} hs
+                      </div>
+                      <div className="row" style={{ gap: 5 }}>
+                        {emit > 0 && <span className="badge b-ok">{emit} emitida(s)</span>}
+                        {pend > 0 && <span className="badge b-warn">{pend} pendiente(s)</span>}
+                        {!asis.length && <span className="badge b-mut">Sin presentes</span>}
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
 
-          <HojaA4Preview meta={metaLab} ctx={ctxLab} {...imgsLab} />
-        </div>
-      )}
-
-      {/* ── PESTAÑA JORNADAS ── */}
-      {tab === 'jornadas' && (
-        <div className="stack-md">
-          <form onSubmit={handleCrearEvento} className="card stack-sm">
-            <h2 className="sec-title">Nueva jornada institucional</h2>
-            <div className="form-3">
-              <div>
-                <label>Nombre de la jornada *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej.: Primera jornada de noviembre"
-                  value={evTitulo}
-                  onChange={(e) => setEvTitulo(e.target.value)}
-                />
+          {/* Panel derecho: Asistencia, Formato y Vista previa A4 */}
+          <div className="j-detail">
+            {!evAbierto ? (
+              <div className="ed-studio-pane" style={{ justifyContent: 'center', alignItems: 'center' }}>
+                <p className="sub">Elegí una jornada a la izquierda o creá una nueva para tomar asistencia y emitir certificados.</p>
               </div>
-              <div>
-                <label>Fecha *</label>
-                <input type="date" required value={evFecha} onChange={(e) => setEvFecha(e.target.value)} />
-              </div>
-              <div>
-                <label>Horas</label>
-                <input type="number" min={1} max={24} value={evHoras} onChange={(e) => setEvHoras(Number(e.target.value))} />
-              </div>
-            </div>
-            <div>
-              <button type="submit" className="btn btn-primary btn-sm"><Plus size={14} /> Crear jornada</button>
-            </div>
-          </form>
-
-          <div className="card stack-sm">
-            <h2 className="sec-title">Jornadas registradas ({props.eventos.length})</h2>
-            {props.eventos.length === 0 ? (
-              <p className="sub">Sin jornadas registradas todavía.</p>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Jornada</th>
-                    <th>Fecha</th>
-                    <th>Horas</th>
-                    <th>Presentes</th>
-                    <th>Constancias</th>
-                    <th style={{ textAlign: 'right' }}>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {props.eventos.map((ev) => {
-                    const asis = props.asistencias.filter((a) => a.evento_id === ev.id);
-                    const emit = asis.filter((a) => a.emitida).length;
-                    const pend = asis.length - emit;
-                    return (
-                      <tr key={ev.id}>
-                        <td><strong>{ev.titulo}</strong></td>
-                        <td className="tabular">{formatearFecha(ev.fecha)}</td>
-                        <td>{ev.horas} hs</td>
-                        <td className="tabular">{asis.length}</td>
-                        <td>
-                          {emit > 0 && <span className="badge b-ok">{emit} emitida(s)</span>}{' '}
-                          {pend > 0 && <span className="badge b-warn">{pend} pendiente(s)</span>}
-                          {!asis.length && <span className="badge b-mut">Sin presentes</span>}
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-                            <button className="btn btn-sm btn-primary" onClick={() => { setEvAbiertoId(ev.id); setJornSelEmit(new Set()); }}>
-                              Abrir
-                            </button>
-                            <button
-                              className="btn btn-danger btn-sm"
-                              onClick={async () => {
-                                if (!window.confirm(`¿Eliminar la jornada "${ev.titulo}"?`)) return;
-                                await eliminarEvento(ev.id);
-                                if (evAbiertoId === ev.id) setEvAbiertoId(null);
-                                await props.onRefresh();
-                              }}
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
+              <>
+                <div className="j-detail-top">
+                  <div>
+                    <strong style={{ fontSize: 14 }}>{evAbierto.titulo}</strong>
+                    <span className="sub" style={{ marginLeft: 8 }}>
+                      {formatearFecha(evAbierto.fecha)} · {evAbierto.horas} hs
+                    </span>
+                  </div>
+                  <div className="fmt-bar">
+                    <button
+                      type="button"
+                      className={`fmt-btn ${jornSubView === 'asist' ? 'on' : ''}`}
+                      onClick={() => setJornSubView('asist')}
+                    >
+                      <Users size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                      Asistencia y emisión
+                    </button>
+                    <button
+                      type="button"
+                      className={`fmt-btn ${jornSubView === 'fmt' ? 'on' : ''}`}
+                      onClick={() => setJornSubView('fmt')}
+                    >
+                      <SlidersHorizontal size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                      Ajustar formato
+                    </button>
+                    <button
+                      type="button"
+                      className={`fmt-btn ${jornSubView === 'prev' ? 'on' : ''}`}
+                      onClick={() => setJornSubView('prev')}
+                    >
+                      <Eye size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                      Vista previa A4
+                    </button>
+                  </div>
+                </div>
 
-          {evAbierto && (
-            <div className="card stack-md">
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <div>
-                  <h2 className="sec-title">{evAbierto.titulo} · {formatearFecha(evAbierto.fecha)}</h2>
-                  <p className="sec-sub">Marcá presentes y elegí a quién emitir constancia (ya emitidas se ocultan por defecto).</p>
-                </div>
-                <label className="check-inline">
-                  <input type="checkbox" checked={ocultarEmitidas} onChange={(e) => setOcultarEmitidas(e.target.checked)} />
-                  Ocultar ya emitidas
-                </label>
-              </div>
-
-              <div className="form-3">
-                <div>
-                  <label>Modelo de jornada</label>
-                  <select value={jornPlantillaId} onChange={(e) => setJornPlantillaId(e.target.value)}>
-                    <option value="">Certificado PNFP oficial</option>
-                    {props.plantillas.filter((p) => p.uso === 'jornada').map((p) => (
-                      <option key={p.id} value={p.id}>{p.nombre}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>Sello</label>
-                  <select value={jornSello} onChange={(e) => setJornSello(e.target.value)}>
-                    <option value="">Sin sello</option>
-                    {sellos.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label>Firma</label>
-                  <select value={jornFirma} onChange={(e) => setJornFirma(e.target.value)}>
-                    <option value="">Sin firma</option>
-                    {firmas.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="pres-grid">
-                {docActivosEv.map((d) => {
-                  const asis = asistDelEv.find((a) => a.docente_id === d.id);
-                  if (ocultarEmitidas && asis?.emitida) return null;
-                  return (
-                    <div key={d.id} className={`pres-item ${asis?.emitida ? 'hecha' : ''}`}>
-                      <label className="check-inline" style={{ flex: 1 }}>
+                {jornSubView === 'asist' && (
+                  <div className="j-pres-stage">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <input
+                        type="search"
+                        style={{ maxWidth: 280 }}
+                        placeholder="Filtrar docente…"
+                        value={jornBuscar}
+                        onChange={(e) => setJornBuscar(e.target.value)}
+                      />
+                      <label className="check-inline">
                         <input
                           type="checkbox"
-                          checked={Boolean(asis)}
-                          onChange={() => handleTogglePresente(d.id)}
+                          checked={ocultarEmitidas}
+                          onChange={(e) => setOcultarEmitidas(e.target.checked)}
                         />
-                        <span><strong>{d.apellido}, {d.nombre}</strong></span>
+                        Ocultar ya emitidas ({emitidasEvCount})
                       </label>
-                      {asis?.emitida ? (
-                        <span className="badge b-ok">Emitida</span>
-                      ) : asis ? (
-                        <label className="check-inline text-11">
-                          <input
-                            type="checkbox"
-                            checked={jornSelEmit.has(d.id)}
-                            onChange={() =>
-                              setJornSelEmit((prev) => {
-                                const n = new Set(prev);
-                                if (n.has(d.id)) n.delete(d.id);
-                                else n.add(d.id);
-                                return n;
-                              })
-                            }
-                          />
-                          Emitir
-                        </label>
-                      ) : (
-                        <span className="text-11">Ausente</span>
-                      )}
                     </div>
-                  );
-                })}
-              </div>
 
-              <div className="row">
-                <button
-                  className="btn btn-sm"
-                  onClick={() => {
-                    const pendIds = asistDelEv.filter((a) => !a.emitida).map((a) => a.docente_id);
-                    setJornSelEmit(new Set(pendIds));
-                  }}
-                >
-                  Seleccionar todos los pendientes
-                </button>
-                <button
-                  className="btn btn-primary"
-                  disabled={!jornSelEmit.size}
-                  onClick={handleEmitirLoteJornada}
-                >
-                  <Printer size={14} /> Emitir {jornSelEmit.size} constancia(s) (PDF / Imprimir)
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── PESTAÑA GENERALES ── */}
-      {tab === 'generales' && (
-        <div className="split-2">
-          <div className="stack-md">
-            <div className="card stack-md">
-              <h2 className="sec-title">Constancia general (familias, visitas, reuniones)</h2>
-              <div className="form-3">
-                <div><label>Tratamiento</label><input type="text" value={genTrat} onChange={(e) => setGenTrat(e.target.value)} /></div>
-                <div style={{ gridColumn: 'span 2' }}>
-                  <label>Nombre y apellido *</label>
-                  <input type="text" placeholder="Ej.: PÉREZ, Ana María" value={genNombre} onChange={(e) => setGenNombre(e.target.value)} />
-                </div>
-              </div>
-              <div className="form-3">
-                <div><label>DNI (opcional)</label><input type="text" value={genDni} onChange={(e) => setGenDni(e.target.value)} /></div>
-                <div><label>Vínculo (opcional)</label><input type="text" placeholder="madre del alumno" value={genVinc} onChange={(e) => setGenVinc(e.target.value)} /></div>
-                <div><label>Alumno/a (opcional)</label><input type="text" value={genAlum} onChange={(e) => setGenAlum(e.target.value)} /></div>
-              </div>
-              <div className="form-2">
-                <div><label>Curso (opcional)</label><input type="text" placeholder="4º Cs. Sociales" value={genCurso} onChange={(e) => setGenCurso(e.target.value)} /></div>
-                <div><label>Fecha</label><input type="date" value={genFecha} onChange={(e) => setGenFecha(e.target.value)} /></div>
-              </div>
-              <div className="stack-sm">
-                <label style={{ margin: 0 }}>Motivos rápidos y detalle *</label>
-                <div className="row" style={{ gap: 6 }}>
-                  {MOTIVOS_GEN.map((m) => (
-                    <button key={m.label} type="button" className="chip" onClick={() => setGenMotivo(m.txt)}>
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-                <textarea rows={3} value={genMotivo} onChange={(e) => setGenMotivo(e.target.value)} />
-              </div>
-              <div className="form-2">
-                <div><label>Localidad</label><input type="text" value={genLoc} onChange={(e) => setGenLoc(e.target.value)} /></div>
-                <div><label>Ante quién</label><input type="text" value={genDest} onChange={(e) => setGenDest(e.target.value)} /></div>
-                <div>
-                  <label>Modelo</label>
-                  <select value={genPlantillaId} onChange={(e) => setGenPlantillaId(e.target.value)}>
-                    <option value="">Constancia general oficial (Hölters)</option>
-                    {props.plantillas.filter((p) => p.uso === 'general').map((p) => (
-                      <option key={p.id} value={p.id}>{p.nombre}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label>Sello (izquierda)</label>
-                  <select value={genSello} onChange={(e) => setGenSello(e.target.value)}>
-                    <option value="">Sin sello</option>
-                    {sellos.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label>Firma (derecha)</label>
-                  <select value={genFirma} onChange={(e) => setGenFirma(e.target.value)}>
-                    <option value="">Sin firma</option>
-                    {firmas.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
-                  </select>
-                </div>
-                <div><label>Pie de firma</label><input type="text" value={genPie} onChange={(e) => setGenPie(e.target.value)} /></div>
-              </div>
-
-              <div className="row">
-                <button className="btn btn-primary" onClick={() => emitirGeneral('pdf')}>
-                  <Printer size={14} /> Imprimir / Guardar PDF
-                </button>
-                <button className="btn" onClick={() => emitirGeneral('docx')}>
-                  <Download size={14} /> Descargar Word (.docx)
-                </button>
-              </div>
-            </div>
-
-            <div className="card stack-sm">
-              <h2 className="sec-title">Historial de constancias generales ({props.constanciasGenerales.length})</h2>
-              {props.constanciasGenerales.slice(0, 15).map((h) => (
-                <div key={h.id} className="item-box">
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <strong>{h.nombre_completo}</strong>{' '}
-                    <span className="text-11">· {formatearFecha(h.fecha)}</span>
-                    <div className="text-11">{h.motivo.slice(0, 72)}…</div>
+                    <div className="pres-grid" style={{ maxHeight: 'none', flex: 1 }}>
+                      {docActivosEv.map((d) => {
+                        const asis = asistDelEv.find((a) => a.docente_id === d.id);
+                        if (ocultarEmitidas && asis?.emitida) return null;
+                        return (
+                          <div key={d.id} className={`pres-item ${asis?.emitida ? 'hecha' : ''}`}>
+                            <label className="check-inline" style={{ flex: 1 }}>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(asis)}
+                                onChange={() => handleTogglePresente(d.id)}
+                              />
+                              <span>
+                                <strong>
+                                  {d.apellido}, {d.nombre}
+                                </strong>
+                              </span>
+                            </label>
+                            {asis?.emitida ? (
+                              <span className="badge b-ok">Emitida</span>
+                            ) : asis ? (
+                              <label className="check-inline text-11">
+                                <input
+                                  type="checkbox"
+                                  checked={jornSelEmit.has(d.id)}
+                                  onChange={() =>
+                                    setJornSelEmit((prev) => {
+                                      const n = new Set(prev);
+                                      if (n.has(d.id)) n.delete(d.id);
+                                      else n.add(d.id);
+                                      return n;
+                                    })
+                                  }
+                                />
+                                Emitir
+                              </label>
+                            ) : (
+                              <span className="text-11">Ausente</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="row" style={{ gap: 5 }}>
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => {
-                        setGenTrat(h.tratamiento);
-                        setGenNombre(h.nombre_completo);
-                        setGenDni(h.dni);
-                        setGenVinc(h.vinculo);
-                        setGenAlum(h.alumno);
-                        setGenCurso(h.curso);
-                        setGenMotivo(h.motivo);
-                        setGenDest(h.destinatario);
-                        setGenLoc(h.localidad);
-                        props.onToast('Datos cargados para reutilizar');
-                      }}
-                    >
-                      Reutilizar
-                    </button>
-                    <button
-                      className="btn btn-danger btn-sm"
-                      onClick={async () => {
-                        if (!window.confirm('¿Borrar del historial?')) return;
-                        await eliminarConstanciaGeneral(h.id);
-                        await props.onRefresh();
-                      }}
-                    >
-                      <Trash2 size={12} />
-                    </button>
+                )}
+
+                {jornSubView === 'fmt' && (
+                  <div className="j-pres-stage">
+                    <div className="card stack-md" style={{ maxWidth: 680 }}>
+                      <div className="form-3">
+                        <div className="field">
+                          <label>Modelo de jornada</label>
+                          <select value={jornPlantillaId} onChange={(e) => setJornPlantillaId(e.target.value)}>
+                            <option value="">Certificado PNFP oficial</option>
+                            {props.plantillas
+                              .filter((p) => p.uso === 'jornada')
+                              .map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.nombre}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                        <div className="field">
+                          <label>Sello</label>
+                          <select value={jornSello} onChange={(e) => setJornSello(e.target.value)}>
+                            <option value="">Sin sello</option>
+                            {sellos.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="field">
+                          <label>Firma</label>
+                          <select value={jornFirma} onChange={(e) => setJornFirma(e.target.value)}>
+                            <option value="">Sin firma</option>
+                            {firmas.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <PanelAjusteFormato
+                        fmt={jornFmt}
+                        metaBase={metaJornBase}
+                        onChange={setJornFmt}
+                        onReset={() => setJornFmt({})}
+                        onIrModelos={props.onIrModelos}
+                      />
+                    </div>
                   </div>
+                )}
+
+                {jornSubView === 'prev' && (
+                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                    <HojaA4Preview
+                      studioMode
+                      meta={metaJorn}
+                      ctx={ctxJornPreview}
+                      {...imgsJorn}
+                      etiqueta="Vista previa del certificado de jornada"
+                    />
+                  </div>
+                )}
+
+                <div className="j-detail-foot">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={pendientesEvCount === 0}
+                    onClick={() => {
+                      const pendIds = asistDelEv.filter((a) => !a.emitida).map((a) => a.docente_id);
+                      setJornSelEmit(new Set(pendIds));
+                      setJornSubView('asist');
+                    }}
+                  >
+                    Seleccionar pendientes ({pendientesEvCount})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!jornSelEmit.size}
+                    onClick={handleEmitirLoteJornada}
+                  >
+                    <Printer size={14} /> Emitir {jornSelEmit.size} constancia(s) (PDF / Imprimir)
+                  </button>
                 </div>
-              ))}
-            </div>
+              </>
+            )}
           </div>
-
-          <HojaA4Preview meta={metaGen} ctx={ctxGen} {...imgsGen} />
         </div>
       )}
     </div>
