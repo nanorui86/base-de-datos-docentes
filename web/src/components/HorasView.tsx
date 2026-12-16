@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Download, FileText, Maximize2, Plus, Search, Upload, UserPlus } from 'lucide-react';
+import { AlertTriangle, Download, Eraser, FileText, Maximize2, Plus, Search, Upload, UserPlus } from 'lucide-react';
 import {
   agregarDocenteAPlanilla,
   crearDocente,
@@ -8,6 +8,7 @@ import {
   guardarMetadatosHorasAnio,
   quitarFilaHoras,
   reemplazarHorasDesdeImport,
+  vaciarHorasAnio,
   vincularFilaHoras,
 } from '../lib/api';
 import {
@@ -179,7 +180,7 @@ export function HorasView(props: HorasViewProps) {
     if (
       !window.confirm(
         base
-          ? `¿Crear la planilla ${nuevoAnio} copiando las horas vigentes de ${nuevoAnio - 1} (sin bajas ni llamadas *)?`
+          ? `¿Crear la planilla ${nuevoAnio}? Se mantienen los docentes de ${nuevoAnio - 1} con sus totales en la columna ${nuevoAnio - 1}, y todas las columnas de ${nuevoAnio} quedan vacías para cargar.`
           : `¿Crear planilla ${nuevoAnio} vacía?`
       )
     ) {
@@ -188,11 +189,29 @@ export function HorasView(props: HorasViewProps) {
     try {
       const filasBase = base ? props.hsFilas.filter((f) => f.anio === base.anio) : [];
       await crearPlanillaHorasAnio(nuevoAnio, base, filasBase, props.userEmail);
-      props.onToast(`Planilla ${nuevoAnio} creada`);
+      props.onToast(`Planilla ${nuevoAnio} creada (con totales de ${nuevoAnio - 1} y horas vacías)`);
       await props.onRefresh();
       setAnioSel(nuevoAnio);
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error creando planilla', true);
+    }
+  }
+
+  async function handleVaciarHorasAnio() {
+    if (
+      !window.confirm(
+        `¿Vaciar todas las horas cargadas y notas de ${anioSel}? Se conservan los docentes y la columna de referencia ${anioSel - 1}.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await vaciarHorasAnio(anioSel, props.userEmail);
+      setEditsLocales({});
+      props.onToast(`Horas y notas de ${anioSel} vaciadas`);
+      await props.onRefresh();
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : 'Error vaciando horas', true);
     }
   }
 
@@ -346,11 +365,11 @@ export function HorasView(props: HorasViewProps) {
           {aniosExistentes.includes(anioSel - 1) && (
             <div className="stack-sm">
               <p className="sub" style={{ margin: 0 }}>
-                Podés crearla copiando las horas vigentes de {anioSel - 1} (sin bajas ya informadas ni llamadas <code>*</code>).
+                Podés crearla desde {anioSel - 1}: trae los docentes con su total anterior en la columna {anioSel - 1} y deja todas las columnas de {anioSel} vacías para cargar.
               </p>
               <div>
                 <button className="btn btn-primary" onClick={() => handleCrearAnio(anioSel)}>
-                  Crear {anioSel} copiando {anioSel - 1}
+                  Crear {anioSel} desde {anioSel - 1}
                 </button>
               </div>
             </div>
@@ -510,16 +529,16 @@ export function HorasView(props: HorasViewProps) {
           <div className="card p-0 horas-scroll">
             <table className="horas-table" id="tabla-horas">
               <colgroup>
-                <col style={{ width: '18%' }} />
+                <col style={{ width: '20.5%' }} />
                 <col style={{ width: '6.5%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '18.5%' }} />
+                <col style={{ width: '7.5%' }} />
+                <col style={{ width: '7.5%' }} />
+                <col style={{ width: '7.5%' }} />
+                <col style={{ width: '7.5%' }} />
+                <col style={{ width: '7.5%' }} />
+                <col style={{ width: '7.5%' }} />
                 <col style={{ width: '12%' }} />
+                <col style={{ width: '13%' }} />
                 <col style={{ width: '3%' }} />
               </colgroup>
               <thead>
@@ -709,6 +728,29 @@ export function HorasView(props: HorasViewProps) {
                   </button>
                 </div>
               </div>
+
+              <details className="collap">
+                <summary>
+                  <div className="row" style={{ gap: 10 }}>
+                    <div className="ico-sq warn"><Eraser size={16} /></div>
+                    <div>
+                      <strong style={{ display: 'block', fontSize: 13.5 }}>Vaciar horas y notas de {anioSel}</strong>
+                      <span className="sub">Dejar en blanco las columnas de {anioSel} conservando los docentes y el total de {anioSel - 1}</span>
+                    </div>
+                  </div>
+                  <span className="sub">▾</span>
+                </summary>
+                <div className="cbody stack-sm">
+                  <div className="banner banner-warn">
+                    Borra todas las horas y notas cargadas en <strong>{anioSel}</strong> (útil si querés empezar a cargar el año desde cero manteniendo los totales de {anioSel - 1}).
+                  </div>
+                  <div>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={handleVaciarHorasAnio}>
+                      <Eraser size={14} /> Vaciar horas de {anioSel}
+                    </button>
+                  </div>
+                </div>
+              </details>
 
               <details className="collap">
                 <summary>

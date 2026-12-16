@@ -1,6 +1,6 @@
 import { STORAGE_BUCKET, supabase } from './supabase';
 import { construirBusqueda, normalizarDni } from './historial';
-import { sinLlamadas, HS_COLUMNAS, totalHoras } from './horas';
+import { HS_COLUMNAS, totalHoras } from './horas';
 import type {
   AssetRow,
   AsistenciaRow,
@@ -478,7 +478,8 @@ export async function crearPlanillaHorasAnio(
   if (e1) throw e1;
 
   if (filasBase.length) {
-    const nuevas = filasBase
+    const ordenadas = [...filasBase].sort((a, b) => a.orden - b.orden || a.id - b.id);
+    const nuevas = ordenadas
       .filter((f) => {
         const tot = totalHoras([f.sub_1, f.sub_2, f.nosub_1, f.nosub_2, f.fuera]);
         return tot !== '' && tot !== '0';
@@ -489,11 +490,11 @@ export async function crearPlanillaHorasAnio(
         nombre: f.nombre,
         orden: idx + 1,
         anterior: null,
-        sub_1: sinLlamadas(f.sub_1),
-        sub_2: sinLlamadas(f.sub_2),
-        nosub_1: sinLlamadas(f.nosub_1),
-        nosub_2: sinLlamadas(f.nosub_2),
-        fuera: sinLlamadas(f.fuera),
+        sub_1: '',
+        sub_2: '',
+        nosub_1: '',
+        nosub_2: '',
+        fuera: '',
         nota: '',
         actualizado_por: userEmail,
       }));
@@ -502,6 +503,23 @@ export async function crearPlanillaHorasAnio(
       if (e2) throw e2;
     }
   }
+}
+
+export async function vaciarHorasAnio(anio: number, userEmail: string): Promise<void> {
+  const { error } = await supabase
+    .from('hs_filas')
+    .update({
+      sub_1: '',
+      sub_2: '',
+      nosub_1: '',
+      nosub_2: '',
+      fuera: '',
+      nota: '',
+      actualizado_por: userEmail,
+      actualizado_en: new Date().toISOString(),
+    })
+    .eq('anio', anio);
+  if (error) throw error;
 }
 
 export async function agregarDocenteAPlanilla(anio: number, docente: DocenteRow, orden: number, userEmail: string) {
