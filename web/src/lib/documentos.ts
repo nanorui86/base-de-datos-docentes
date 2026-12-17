@@ -265,18 +265,33 @@ export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promis
     );
   });
 
-  // Bloque inferior invisible 1x2: Sello a la izquierda + Firma y pie a la derecha
+  // Bloque inferior invisible: Sello + Firma y pie respetando tamaño y posición
   const pieFinal = reemplazarMarcadores(meta.pie_firma ?? '{{ pie_firma }}', ctx);
   const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   const cellBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+  const selloTam = Number(meta.sello_tamano) || 125;
+  const firmaTam = Number(meta.firma_tamano) || 115;
+  const selloPos = meta.sello_posicion || 'balanceado';
+  const selloDesp = Number(meta.sello_desplazamiento) || 0;
+
+  const selloAlignDocx =
+    selloPos === 'izquierda'
+      ? AlignmentType.LEFT
+      : selloPos === 'juntos_derecha'
+        ? AlignmentType.RIGHT
+        : AlignmentType.CENTER;
+
+  const selloIndentLeft = selloDesp > 0 ? Math.round(selloDesp * 56.7) : undefined;
+  const selloIndentRight = selloDesp < 0 ? Math.round(Math.abs(selloDesp) * 56.7) : undefined;
 
   const leftCellKids: Paragraph[] = [];
   if (selloImg) {
-    const w = 144; // ~38 mm
+    const w = Math.max(70, Math.round(140 * (selloTam / 100)));
     const h = Math.max(40, Math.round((selloImg.height / selloImg.width) * w));
     leftCellKids.push(
       new Paragraph({
-        alignment: AlignmentType.LEFT,
+        alignment: selloAlignDocx,
+        indent: selloIndentLeft || selloIndentRight ? { left: selloIndentLeft, right: selloIndentRight } : undefined,
         children: [
           new ImageRun({
             data: selloImg.bytes,
@@ -292,7 +307,7 @@ export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promis
 
   const rightCellKids: Paragraph[] = [];
   if (firmaImg) {
-    const w = 170; // ~45 mm
+    const w = Math.max(80, Math.round(165 * (firmaTam / 100)));
     const h = Math.max(36, Math.round((firmaImg.height / firmaImg.width) * w));
     rightCellKids.push(
       new Paragraph({
@@ -321,29 +336,40 @@ export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promis
   }
   if (!rightCellKids.length) rightCellKids.push(new Paragraph({ children: [] }));
 
+  const selloCell = new TableCell({
+    width: { size: selloPos === 'juntos_derecha' ? 34 : 50, type: WidthType.PERCENTAGE },
+    verticalAlign: VerticalAlign.BOTTOM,
+    borders: cellBorders,
+    children: leftCellKids,
+  });
+  const firmaCell = new TableCell({
+    width: { size: selloPos === 'juntos_derecha' ? 44 : 50, type: WidthType.PERCENTAGE },
+    verticalAlign: VerticalAlign.BOTTOM,
+    borders: cellBorders,
+    children: rightCellKids,
+  });
+
+  const rowCells =
+    selloPos === 'invertidos'
+      ? [firmaCell, selloCell]
+      : selloPos === 'juntos_derecha'
+        ? [
+            new TableCell({
+              width: { size: 22, type: WidthType.PERCENTAGE },
+              borders: cellBorders,
+              children: [new Paragraph({ children: [] })],
+            }),
+            selloCell,
+            firmaCell,
+          ]
+        : [selloCell, firmaCell];
+
   children.push(new Paragraph({ spacing: { before: spaceFirma, after: 0 }, children: [] }));
   children.push(
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: { ...cellBorders, insideHorizontal: noBorder, insideVertical: noBorder },
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({
-              width: { size: 50, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.BOTTOM,
-              borders: cellBorders,
-              children: leftCellKids,
-            }),
-            new TableCell({
-              width: { size: 50, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.BOTTOM,
-              borders: cellBorders,
-              children: rightCellKids,
-            }),
-          ],
-        }),
-      ],
+      rows: [new TableRow({ children: rowCells })],
     })
   );
 
@@ -403,7 +429,17 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
       const alignCss =
         m.alineacion === 'izquierda' ? 'left' : m.alineacion === 'centrado' ? 'center' : 'justify';
       const padTop = POS_MM[m.posicion_vertical || 'normal'] || 16;
-      const gapFirma = ESP_MM[m.espacio_firma || 'normal'] || 18;
+      const gapFirma = ESP_MM[m.espacio_firma || 'normal'] || 21;
+      const selloTam = Number(m.sello_tamano) || 125;
+      const firmaTam = Number(m.firma_tamano) || 115;
+      const selloPos = m.sello_posicion || 'balanceado';
+      const selloDesp = Number(m.sello_desplazamiento) || 0;
+      const selloMaxW = Math.round(38 * (selloTam / 100));
+      const selloMaxH = Math.round(32 * (selloTam / 100));
+      const firmaMaxW = Math.round(46 * (firmaTam / 100));
+      const firmaMaxH = Math.round(22 * (firmaTam / 100));
+      const selloImgStyle = `max-width:${selloMaxW}mm;max-height:${selloMaxH}mm;object-fit:contain;${selloDesp ? `transform:translateX(${selloDesp}mm);` : ''}`;
+      const firmaImgStyle = `max-width:${firmaMaxW}mm;max-height:${firmaMaxH}mm;object-fit:contain;display:block;margin:0 auto 2mm;`;
 
       let hdrHtml = '';
       if (p.headerImgUrl) {
@@ -438,10 +474,10 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
           }
           ${parasHtml}
         </div>
-        <div class="firmas" style="margin-top:${gapFirma}mm">
-          <div class="sello-col">${p.selloImgUrl ? `<img src="${escaparHtml(p.selloImgUrl)}" alt="Sello" />` : ''}</div>
+        <div class="firmas pos-${selloPos}" style="margin-top:${gapFirma}mm">
+          <div class="sello-col">${p.selloImgUrl ? `<img src="${escaparHtml(p.selloImgUrl)}" alt="Sello" style="${selloImgStyle}" />` : ''}</div>
           <div class="firma-col">
-            ${p.firmaImgUrl ? `<img src="${escaparHtml(p.firmaImgUrl)}" alt="Firma" />` : '<div style="height:20mm"></div>'}
+            ${p.firmaImgUrl ? `<img src="${escaparHtml(p.firmaImgUrl)}" alt="Firma" style="${firmaImgStyle}" />` : '<div style="height:20mm"></div>'}
             ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie)}</div>` : ''}
           </div>
         </div>
@@ -465,12 +501,15 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
     .hdr-txt .l2 { font-size: 9.5pt; color: #475569; }
     .titulo { text-align: center; margin-bottom: 8mm; }
     .contenido p { margin: 0 0 4.5mm; }
-    .firmas { display: flex; align-items: flex-end; justify-content: space-between; gap: 16mm; }
-    .ftr-img { margin-top: auto; padding-top: 6mm; }
-    .sello-col { width: 45%; text-align: left; }
-    .sello-col img { max-width: 40mm; max-height: 36mm; object-fit: contain; }
+    .firmas { display: flex; align-items: flex-end; justify-content: space-between; gap: 12mm; }
+    .firmas.pos-balanceado .sello-col { width: 48%; display: flex; justify-content: center; }
+    .firmas.pos-izquierda .sello-col { width: 45%; display: flex; justify-content: flex-start; }
+    .firmas.pos-juntos_derecha { justify-content: flex-end; gap: 10mm; }
+    .firmas.pos-juntos_derecha .sello-col { width: auto; display: flex; justify-content: flex-end; }
+    .firmas.pos-juntos_derecha .firma-col { width: 46%; }
+    .firmas.pos-invertidos { flex-direction: row-reverse; }
+    .firmas.pos-invertidos .sello-col { width: 48%; display: flex; justify-content: center; }
     .firma-col { width: 48%; text-align: center; }
-    .firma-col img { max-width: 48mm; max-height: 26mm; object-fit: contain; display: block; margin: 0 auto 2mm; }
     .linea-firma { border-top: 1px solid #334155; padding-top: 2mm; font-size: 10.5pt; }
     .ftr-img { margin-top: auto; padding-top: 6mm; }
     .ftr-img img { width: 100%; max-height: 22mm; object-fit: contain; display: block; margin: 0 auto; }

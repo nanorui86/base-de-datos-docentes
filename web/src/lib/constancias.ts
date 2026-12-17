@@ -81,6 +81,10 @@ export const FORMATO_DEFECTO: FormatoConstancia = {
   titulo_negrita: true,
   titulo_cursiva: false,
   titulo_subrayado: true,
+  sello_tamano: 125,
+  firma_tamano: 115,
+  sello_posicion: 'balanceado',
+  sello_desplazamiento: 0,
 };
 
 export const PRESETS_OFICIALES: Record<UsoPlantilla, Required<PlantillaMeta>> = {

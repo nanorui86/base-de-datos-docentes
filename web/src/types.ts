@@ -89,6 +89,10 @@ export interface FormatoConstancia {
   titulo_negrita: boolean;
   titulo_cursiva: boolean;
   titulo_subrayado: boolean;
+  sello_tamano: number;
+  firma_tamano: number;
+  sello_posicion: 'balanceado' | 'izquierda' | 'juntos_derecha' | 'invertidos';
+  sello_desplazamiento: number;
 }
 
 export interface PlantillaMeta extends Partial<FormatoConstancia> {

@@ -298,6 +298,10 @@ function PanelAjusteFormato(props: {
   const espActual = fmt.espacio_firma ?? metaBase.espacio_firma;
   const alignActual = fmt.alineacion ?? metaBase.alineacion;
   const interActual = Number(fmt.interlineado ?? metaBase.interlineado);
+  const selloTamActual = Number(fmt.sello_tamano ?? metaBase.sello_tamano ?? 125);
+  const firmaTamActual = Number(fmt.firma_tamano ?? metaBase.firma_tamano ?? 115);
+  const selloPosActual = fmt.sello_posicion ?? metaBase.sello_posicion ?? 'balanceado';
+  const selloDespActual = Number(fmt.sello_desplazamiento ?? metaBase.sello_desplazamiento ?? 0);
 
   function setCampo<K extends keyof FormatoConstancia>(clave: K, valor: FormatoConstancia[K] | undefined) {
     const next: Partial<FormatoConstancia> = { ...fmt };
@@ -441,6 +445,81 @@ function PanelAjusteFormato(props: {
               {lbl}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="stack-sm" style={{ paddingTop: 10, borderTop: '1px solid var(--border-soft)' }}>
+        <strong style={{ fontSize: 12 }}>Sello y firma (ubicación y tamaño)</strong>
+        <div className="field">
+          <label>Ubicación en la hoja</label>
+          <div className="seg-ctrl c4">
+            {([
+              ['balanceado', 'Más al centro'],
+              ['izquierda', 'Extremos'],
+              ['juntos_derecha', 'Juntos der.'],
+              ['invertidos', 'Invertidos'],
+            ] as const).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                className={`seg-btn ${selloPosActual === val ? 'on' : ''}`}
+                onClick={() => setCampo('sello_posicion', val)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="form-2">
+          <div className="field">
+            <label>Tamaño del sello ({selloTamActual}%)</label>
+            <input
+              type="range"
+              min={60}
+              max={180}
+              step={5}
+              value={selloTamActual}
+              onChange={(e) => setCampo('sello_tamano', Number(e.target.value))}
+            />
+          </div>
+          <div className="field">
+            <label>Tamaño de la firma ({firmaTamActual}%)</label>
+            <input
+              type="range"
+              min={60}
+              max={180}
+              step={5}
+              value={firmaTamActual}
+              onChange={(e) => setCampo('firma_tamano', Number(e.target.value))}
+            />
+          </div>
+        </div>
+
+        <div className="field">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <label style={{ margin: 0 }}>
+              Correr sello izq. ↔ der. ({selloDespActual > 0 ? `+${selloDespActual}` : selloDespActual} mm)
+            </label>
+            {selloDespActual !== 0 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                style={{ padding: '1px 6px', fontSize: 11 }}
+                onClick={() => setCampo('sello_desplazamiento', 0)}
+              >
+                Centrar (0)
+              </button>
+            )}
+          </div>
+          <input
+            type="range"
+            min={-20}
+            max={40}
+            step={2}
+            value={selloDespActual}
+            onChange={(e) => setCampo('sello_desplazamiento', Number(e.target.value))}
+          />
         </div>
       </div>
     </div>

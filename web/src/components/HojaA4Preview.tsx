@@ -183,42 +183,100 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
         ))}
       </div>
 
-      {/* Bloque inferior 1x2: Sello a la izquierda + Firma y pie a la derecha */}
-      <div
-        style={{
-          marginTop: firmaSpace,
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: 16,
-        }}
-      >
-        <div style={{ width: '44%', textAlign: 'left' }}>
-          {props.selloImgUrl && (
-            <img
-              src={props.selloImgUrl}
-              alt="Sello de la escuela"
-              style={{ maxWidth: 96, maxHeight: 76, objectFit: 'contain' }}
-            />
-          )}
-        </div>
-        <div style={{ width: '48%', textAlign: 'center' }}>
-          {props.firmaImgUrl ? (
-            <img
-              src={props.firmaImgUrl}
-              alt="Firma"
-              style={{ maxWidth: 118, maxHeight: 54, objectFit: 'contain', margin: '0 auto 4px' }}
-            />
-          ) : (
-            <div style={{ height: 34 }} />
-          )}
-          {pie.trim() && (
-            <div style={{ borderTop: '1px solid #334155', paddingTop: 4, fontSize: 11, fontWeight: 600 }}>
-              {pie}
-            </div>
-          )}
-        </div>
-      </div>
+      {/* Bloque inferior 1x2: Sello + Firma y pie con tamaño y posición configurables */}
+      {(() => {
+        const selloTam = Number(meta.sello_tamano) || 125;
+        const firmaTam = Number(meta.firma_tamano) || 115;
+        const selloPos = meta.sello_posicion || 'balanceado';
+        const selloDesp = Number(meta.sello_desplazamiento) || 0;
+        const factorEsc = studioMode ? 1 : 0.88;
+        const selloMaxW = Math.round(104 * (selloTam / 100) * factorEsc);
+        const selloMaxH = Math.round(82 * (selloTam / 100) * factorEsc);
+        const firmaMaxW = Math.round(122 * (firmaTam / 100) * factorEsc);
+        const firmaMaxH = Math.round(58 * (firmaTam / 100) * factorEsc);
+        const offsetPx = Math.round(selloDesp * (studioMode ? 2.86 : 2.3));
+
+        const esJuntosDer = selloPos === 'juntos_derecha';
+        const esInvertidos = selloPos === 'invertidos';
+        const esIzq = selloPos === 'izquierda';
+
+        const selloAlign: 'left' | 'center' | 'right' = esIzq
+          ? 'left'
+          : esJuntosDer
+            ? 'right'
+            : 'center';
+
+        const selloCol = (
+          <div
+            style={{
+              width: esJuntosDer ? 'auto' : '48%',
+              textAlign: selloAlign,
+              display: 'flex',
+              justifyContent:
+                selloAlign === 'left'
+                  ? 'flex-start'
+                  : selloAlign === 'right'
+                    ? 'flex-end'
+                    : 'center',
+              alignItems: 'flex-end',
+            }}
+          >
+            {props.selloImgUrl && (
+              <img
+                src={props.selloImgUrl}
+                alt="Sello de la escuela"
+                style={{
+                  maxWidth: selloMaxW,
+                  maxHeight: selloMaxH,
+                  objectFit: 'contain',
+                  transform: offsetPx ? `translateX(${offsetPx}px)` : undefined,
+                  transition: 'transform .1s ease',
+                }}
+              />
+            )}
+          </div>
+        );
+
+        const firmaCol = (
+          <div style={{ width: esJuntosDer ? '46%' : '48%', textAlign: 'center' }}>
+            {props.firmaImgUrl ? (
+              <img
+                src={props.firmaImgUrl}
+                alt="Firma"
+                style={{
+                  maxWidth: firmaMaxW,
+                  maxHeight: firmaMaxH,
+                  objectFit: 'contain',
+                  margin: '0 auto 4px',
+                }}
+              />
+            ) : (
+              <div style={{ height: 34 }} />
+            )}
+            {pie.trim() && (
+              <div style={{ borderTop: '1px solid #334155', paddingTop: 4, fontSize: 11, fontWeight: 600 }}>
+                {pie}
+              </div>
+            )}
+          </div>
+        );
+
+        return (
+          <div
+            style={{
+              marginTop: firmaSpace,
+              display: 'flex',
+              flexDirection: esInvertidos ? 'row-reverse' : 'row',
+              alignItems: 'flex-end',
+              justifyContent: esJuntosDer ? 'flex-end' : 'space-between',
+              gap: esJuntosDer ? 20 : 16,
+            }}
+          >
+            {selloCol}
+            {firmaCol}
+          </div>
+        );
+      })()}
 
       {/* Pie institucional siempre anclado al borde inferior de la hoja A4 */}
       {props.footerImgUrl && (
