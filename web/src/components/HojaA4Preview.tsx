@@ -254,8 +254,18 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
               <div style={{ height: 34 }} />
             )}
             {pie.trim() && (
-              <div style={{ borderTop: '1px solid #334155', paddingTop: 4, fontSize: 11, fontWeight: 600 }}>
-                {pie}
+              <div
+                style={{
+                  borderTop: '1px solid #334155',
+                  paddingTop: 4,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  lineHeight: 1.32,
+                  whiteSpace: 'pre-line',
+                  textAlign: 'center',
+                }}
+              >
+                {pie.trim()}
               </div>
             )}
           </div>

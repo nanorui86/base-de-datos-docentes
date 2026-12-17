@@ -323,13 +323,14 @@ export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promis
     );
   }
   if (pieFinal.trim()) {
+    const lineasPie = pieFinal.trim().split(/\r?\n/).map((l) => l.trim());
     rightCellKids.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: { before: firmaImg ? 60 : 280 },
+        spacing: { before: firmaImg ? 60 : 280, line: 276 },
         children: [
           new TextRun({ text: '____________________________', font: fuente, size: 18, color: '444444' }),
-          new TextRun({ break: 1, text: pieFinal, font: fuente, size: 20 }),
+          ...lineasPie.map((ln) => new TextRun({ break: 1, text: ln, font: fuente, size: 20 })),
         ],
       })
     );
@@ -478,7 +479,7 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
           <div class="sello-col">${p.selloImgUrl ? `<img src="${escaparHtml(p.selloImgUrl)}" alt="Sello" style="${selloImgStyle}" />` : ''}</div>
           <div class="firma-col">
             ${p.firmaImgUrl ? `<img src="${escaparHtml(p.firmaImgUrl)}" alt="Firma" style="${firmaImgStyle}" />` : '<div style="height:20mm"></div>'}
-            ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie)}</div>` : ''}
+            ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie.trim()).replace(/\r?\n/g, '<br/>')}</div>` : ''}
           </div>
         </div>
         ${ftrHtml}
@@ -510,7 +511,7 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
     .firmas.pos-invertidos { flex-direction: row-reverse; }
     .firmas.pos-invertidos .sello-col { width: 48%; display: flex; justify-content: center; }
     .firma-col { width: 48%; text-align: center; }
-    .linea-firma { border-top: 1px solid #334155; padding-top: 2mm; font-size: 10.5pt; }
+    .linea-firma { border-top: 1px solid #334155; padding-top: 2mm; font-size: 10.5pt; line-height: 1.32; text-align: center; }
     .ftr-img { margin-top: auto; padding-top: 6mm; }
     .ftr-img img { width: 100%; max-height: 22mm; object-fit: contain; display: block; margin: 0 auto; }
     @media print {

@@ -912,11 +912,12 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                         Usar el elegido al emitir
                       </button>
                     </div>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={3}
+                      style={{ lineHeight: 1.38, resize: 'vertical' }}
                       value={draft.meta.pie_firma}
                       onChange={(e) => actualizarMeta('pie_firma', e.target.value)}
-                      placeholder="Ej. Dirección de Educación Secundaria o {{ pie_firma }}"
+                      placeholder={'Ej. Nombre y apellido\nCargo\nNivel (o {{ pie_firma }})'}
                     />
                   </div>
                 </div>

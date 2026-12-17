@@ -1204,11 +1204,12 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     </select>
                   </div>
                   <div className="field">
-                    <label>Pie de firma</label>
-                    <input
-                      type="text"
+                    <label>Pie de firma (podés usar Enter para varias líneas)</label>
+                    <textarea
+                      rows={3}
+                      style={{ lineHeight: 1.38, resize: 'vertical' }}
                       value={labPie}
-                      placeholder="Dejá vacío si no querés línea ni aclaración"
+                      placeholder={'Ej.: Dirección de Educación Secundaria\n(Dejá vacío si no querés línea ni aclaración)'}
                       onChange={(e) => setLabPie(e.target.value)}
                     />
                   </div>
@@ -1507,11 +1508,12 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     </select>
                   </div>
                   <div className="field">
-                    <label>Pie de firma</label>
-                    <input
-                      type="text"
+                    <label>Pie de firma (podés usar Enter para varias líneas)</label>
+                    <textarea
+                      rows={3}
+                      style={{ lineHeight: 1.38, resize: 'vertical' }}
                       value={genPie}
-                      placeholder="Dejá vacío si no querés línea ni aclaración"
+                      placeholder={'Ej.: Dirección de Educación Secundaria\n(Dejá vacío si no querés línea ni aclaración)'}
                       onChange={(e) => setGenPie(e.target.value)}
                     />
                   </div>
