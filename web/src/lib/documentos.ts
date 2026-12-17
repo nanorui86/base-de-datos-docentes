@@ -266,7 +266,7 @@ export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promis
   });
 
   // Bloque inferior invisible 1x2: Sello a la izquierda + Firma y pie a la derecha
-  const pieFinal = reemplazarMarcadores(meta.pie_firma || '{{ pie_firma }}', ctx);
+  const pieFinal = reemplazarMarcadores(meta.pie_firma ?? '{{ pie_firma }}', ctx);
   const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   const cellBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
 
@@ -399,7 +399,7 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
       const m = p.meta;
       const titulo = reemplazarMarcadores(m.titulo || '', p.ctx);
       const cuerpo = reemplazarMarcadores(m.cuerpo || '', p.ctx);
-      const pie = reemplazarMarcadores(m.pie_firma || '{{ pie_firma }}', p.ctx);
+      const pie = reemplazarMarcadores(m.pie_firma ?? '{{ pie_firma }}', p.ctx);
       const alignCss =
         m.alineacion === 'izquierda' ? 'left' : m.alineacion === 'centrado' ? 'center' : 'justify';
       const padTop = POS_MM[m.posicion_vertical || 'normal'] || 16;

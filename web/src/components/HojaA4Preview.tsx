@@ -90,7 +90,7 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
   const titulo = reemplazarMarcadores(meta.titulo || '', ctx);
   const cuerpoRaw = meta.cuerpo || '';
   const cuerpoResuelto = reemplazarMarcadores(cuerpoRaw, ctx);
-  const pie = reemplazarMarcadores(meta.pie_firma || '{{ pie_firma }}', ctx);
+  const pie = reemplazarMarcadores(meta.pie_firma ?? '{{ pie_firma }}', ctx);
 
   const align =
     meta.alineacion === 'izquierda'

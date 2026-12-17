@@ -254,7 +254,10 @@ export function armarContextoDocente(params: {
     texto_laboral: (params.textoLaboral || '').trim(),
     localidad: (params.localidad || '').trim() || 'Villa Ballester',
     destinatario: (params.destinatario || '').trim() || 'quien corresponda',
-    pie_firma: (params.pieFirma || '').trim() || 'Dirección de Educación Secundaria',
+    pie_firma:
+      params.pieFirma !== undefined
+        ? params.pieFirma.trim()
+        : 'Dirección de Educación Secundaria',
   };
 }
 
@@ -301,7 +304,10 @@ export function armarContextoGeneral(params: {
     fecha_en_letras: fechaEnLetras(params.fecha),
     localidad: (params.localidad || '').trim() || 'Villa Ballester',
     destinatario: (params.destinatario || '').trim() || 'quien corresponda',
-    pie_firma: (params.pieFirma || '').trim() || 'Dirección de Educación Secundaria',
+    pie_firma:
+      params.pieFirma !== undefined
+        ? params.pieFirma.trim()
+        : 'Dirección de Educación Secundaria',
   };
 }
 

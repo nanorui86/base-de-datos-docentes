@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
+  Check,
   Download,
   Eye,
   FileText,
+  Pencil,
   Plus,
   Printer,
   RotateCcw,
@@ -18,6 +20,7 @@ import {
   eliminarConstanciaLaboral,
   eliminarEvento,
   guardarAsistentesEvento,
+  guardarConfigApp,
   marcarConstanciasJornadaEmitidas,
   registrarConstanciaGeneral,
   registrarConstanciaLaboral,
@@ -60,6 +63,7 @@ interface ConstanciasViewProps {
   assetUrls: Record<string, string>;
   constanciasLaborales: ConstanciaLaboralRow[];
   constanciasGenerales: ConstanciaGeneralRow[];
+  configApp: Record<string, string>;
   preselectDocenteId?: number | null;
   onClearPreselect?: () => void;
   userEmail: string;
@@ -68,19 +72,159 @@ interface ConstanciasViewProps {
   onToast: (msg: string, isError?: boolean) => void;
 }
 
-const MOTIVOS_LAB = [
+interface MotivoRapido {
+  label: string;
+  txt: string;
+}
+
+const MOTIVOS_LAB: MotivoRapido[] = [
   { label: 'Trabajo actual', txt: 'trabaja en la Institución sito en la calle Independencia 5886 de la localidad de Villa Ballester, partido de General San Martín' },
   { label: 'Días y horarios', txt: 'cumple funciones docentes en esta Institución los días lunes y miércoles de 07:45 a 12:15 hs' },
   { label: 'Servicios', txt: 'prestó servicios docentes en esta Institución desempeñándose con responsabilidad y compromiso' },
   { label: 'Reunión / acto', txt: 'asistió a la reunión institucional convocada por la Dirección del establecimiento' },
 ];
 
-const MOTIVOS_GEN = [
+const MOTIVOS_GEN: MotivoRapido[] = [
   { label: 'Reunión escolar', txt: 'asistió a la reunión informativa convocada por la Dirección de Educación Secundaria' },
   { label: 'Entrevista', txt: 'concurrió a una entrevista pedagógica con el Equipo Directivo del establecimiento' },
   { label: 'Trámite / retiro', txt: 'concurrió al establecimiento educativo para realizar trámites administrativos escolares' },
   { label: 'Acto escolar', txt: 'participó del acto escolar realizado en las instalaciones del colegio' },
 ];
+
+function parsearMotivos(raw: string | undefined, fallback: MotivoRapido[]): MotivoRapido[] {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const limpios = parsed
+        .filter((x) => x && typeof x.label === 'string' && typeof x.txt === 'string')
+        .map((x) => ({ label: x.label.trim(), txt: x.txt.trim() }))
+        .filter((x) => x.label && x.txt);
+      if (limpios.length) return limpios;
+    }
+  } catch {
+    // usar fallback
+  }
+  return fallback;
+}
+
+function EditorMotivosRapidos(props: {
+  motivos: MotivoRapido[];
+  textoActual: string;
+  predeterminados: MotivoRapido[];
+  guardando: boolean;
+  onGuardar: (lista: MotivoRapido[]) => Promise<void>;
+  onCerrar: () => void;
+}) {
+  const [lista, setLista] = useState<MotivoRapido[]>(() => props.motivos.map((m) => ({ ...m })));
+
+  function actualizar(idx: number, campo: 'label' | 'txt', valor: string) {
+    setLista((prev) => prev.map((it, i) => (i === idx ? { ...it, [campo]: valor } : it)));
+  }
+
+  return (
+    <div
+      className="card p-sm stack-sm"
+      style={{ background: 'var(--card-2)', borderColor: 'var(--primary)' }}
+    >
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <strong style={{ fontSize: 12.5 }}>Editar motivos rápidos (se guardan para todas las PCs)</strong>
+        <button
+          type="button"
+          className="btn btn-sm btn-ghost"
+          onClick={() => setLista(props.predeterminados.map((m) => ({ ...m })))}
+          title="Volver a los 4 motivos originales"
+        >
+          <RotateCcw size={12} /> Predeterminados
+        </button>
+      </div>
+
+      <div className="stack-sm" style={{ maxHeight: 220, overflowY: 'auto' }}>
+        {lista.map((m, i) => (
+          <div
+            key={i}
+            className="stack-sm"
+            style={{
+              padding: 8,
+              borderRadius: 8,
+              background: 'var(--card)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div className="row" style={{ gap: 6 }}>
+              <input
+                type="text"
+                style={{ flex: 1, padding: '4.5px 8px', fontSize: 12, fontWeight: 600 }}
+                placeholder="Nombre del botón (ej. Trabajo actual)"
+                value={m.label}
+                onChange={(e) => actualizar(i, 'label', e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                title="Quitar motivo"
+                onClick={() => setLista((prev) => prev.filter((_, idx) => idx !== i))}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
+            <textarea
+              rows={2}
+              style={{ padding: '5px 8px', fontSize: 12 }}
+              placeholder="Texto que se inserta al hacer clic…"
+              value={m.txt}
+              onChange={(e) => actualizar(i, 'txt', e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="row" style={{ justifyContent: 'space-between', paddingTop: 4 }}>
+        <div className="row" style={{ gap: 5 }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setLista((prev) => [...prev, { label: '', txt: '' }])}
+          >
+            <Plus size={12} /> Nuevo motivo
+          </button>
+          {props.textoActual.trim() && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() =>
+                setLista((prev) => [
+                  ...prev,
+                  { label: 'Motivo personalizado', txt: props.textoActual.trim() },
+                ])
+              }
+            >
+              + Guardar texto actual
+            </button>
+          )}
+        </div>
+        <div className="row" style={{ gap: 5 }}>
+          <button type="button" className="btn btn-sm" onClick={props.onCerrar}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={props.guardando}
+            onClick={() => {
+              const limpios = lista
+                .map((x) => ({ label: x.label.trim(), txt: x.txt.trim() }))
+                .filter((x) => x.label && x.txt);
+              void props.onGuardar(limpios);
+            }}
+          >
+            <Check size={12} /> {props.guardando ? 'Guardando…' : 'Guardar motivos'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const DOCENTE_PREVIEW_FALLBACK: DocenteRow = {
   id: 0,
@@ -271,6 +415,38 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [labSubTab, setLabSubTab] = useState<'fmt' | 'cont' | 'hist'>('fmt');
   const [genSubTab, setGenSubTab] = useState<'fmt' | 'cont' | 'hist'>('fmt');
   const [jornSubView, setJornSubView] = useState<'asist' | 'prev' | 'fmt'>('asist');
+  const [editMotivosLab, setEditMotivosLab] = useState(false);
+  const [editMotivosGen, setEditMotivosGen] = useState(false);
+  const [guardandoMotivos, setGuardandoMotivos] = useState(false);
+
+  const motivosLab = useMemo(
+    () => parsearMotivos(props.configApp?.motivos_rapidos_laboral, MOTIVOS_LAB),
+    [props.configApp?.motivos_rapidos_laboral]
+  );
+  const motivosGen = useMemo(
+    () => parsearMotivos(props.configApp?.motivos_rapidos_general, MOTIVOS_GEN),
+    [props.configApp?.motivos_rapidos_general]
+  );
+
+  async function handleGuardarMotivos(tipo: 'laboral' | 'general', lista: MotivoRapido[]) {
+    if (!lista.length) {
+      props.onToast('Agregá al menos un motivo con nombre y texto.', true);
+      return;
+    }
+    setGuardandoMotivos(true);
+    try {
+      const clave = tipo === 'laboral' ? 'motivos_rapidos_laboral' : 'motivos_rapidos_general';
+      await guardarConfigApp(clave, JSON.stringify(lista), props.userEmail);
+      await props.onRefresh();
+      if (tipo === 'laboral') setEditMotivosLab(false);
+      else setEditMotivosGen(false);
+      props.onToast('Motivos rápidos guardados');
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : 'No se pudieron guardar los motivos', true);
+    } finally {
+      setGuardandoMotivos(false);
+    }
+  }
 
   const hoy = new Date().toISOString().slice(0, 10);
 
@@ -683,6 +859,24 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     return docsOrdenados.filter((d) => sinTildes(`${d.apellido} ${d.nombre} ${d.dni || ''}`).includes(q));
   }, [docsOrdenados, labBuscar]);
 
+  // Al filtrar en el buscador, seleccionar automáticamente el primer docente coincidente
+  useEffect(() => {
+    if (!docsFiltradosLab.length) return;
+    if (!docsFiltradosLab.some((d) => d.id === labDocId)) {
+      setLabDocId(docsFiltradosLab[0].id);
+    }
+  }, [docsFiltradosLab, labDocId]);
+
+  function handleBuscarDocLab(valor: string) {
+    setLabBuscar(valor);
+    const q = sinTildes(valor).trim();
+    if (!q) return;
+    const primero = docsOrdenados.find((d) =>
+      sinTildes(`${d.apellido} ${d.nombre} ${d.dni || ''}`).includes(q)
+    );
+    if (primero) setLabDocId(primero.id);
+  }
+
   const emitidasEvCount = asistDelEv.filter((a) => a.emitida).length;
   const pendientesEvCount = asistDelEv.length - emitidasEvCount;
 
@@ -762,14 +956,21 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       type="search"
                       placeholder="Buscar apellido o DNI…"
                       value={labBuscar}
-                      onChange={(e) => setLabBuscar(e.target.value)}
+                      onChange={(e) => handleBuscarDocLab(e.target.value)}
                     />
-                    <select value={labDocId} onChange={(e) => setLabDocId(Number(e.target.value))}>
-                      {docsFiltradosLab.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.apellido}, {d.nombre} · {d.dni ? `DNI ${formatearDni(d.dni)}` : 'Sin DNI'}
-                        </option>
-                      ))}
+                    <select
+                      value={docsFiltradosLab.length ? labDocId : ''}
+                      onChange={(e) => setLabDocId(Number(e.target.value))}
+                    >
+                      {docsFiltradosLab.length === 0 ? (
+                        <option value="">Sin coincidencias para «{labBuscar}»</option>
+                      ) : (
+                        docsFiltradosLab.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.apellido}, {d.nombre} · {d.dni ? `DNI ${formatearDni(d.dni)}` : 'Sin DNI'}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                 </div>
@@ -788,23 +989,33 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 <div className="field">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
                     <label style={{ margin: 0 }}>Motivos rápidos (1 clic)</label>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      disabled={!undoLab.length}
-                      onClick={() => {
-                        const prev = undoLab[undoLab.length - 1];
-                        setUndoLab((s) => s.slice(0, -1));
-                        setLabTexto(prev);
-                      }}
-                    >
-                      <RotateCcw size={12} /> Deshacer
-                    </button>
+                    <div className="row" style={{ gap: 4 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => setEditMotivosLab((v) => !v)}
+                        title="Agregar, editar o quitar botones de motivos rápidos"
+                      >
+                        <Pencil size={12} /> {editMotivosLab ? 'Cerrar' : 'Editar motivos'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        disabled={!undoLab.length}
+                        onClick={() => {
+                          const prev = undoLab[undoLab.length - 1];
+                          setUndoLab((s) => s.slice(0, -1));
+                          setLabTexto(prev);
+                        }}
+                      >
+                        <RotateCcw size={12} /> Deshacer
+                      </button>
+                    </div>
                   </div>
                   <div className="row" style={{ gap: 5 }}>
-                    {MOTIVOS_LAB.map((m) => (
+                    {motivosLab.map((m, idx) => (
                       <button
-                        key={m.label}
+                        key={`${m.label}-${idx}`}
                         type="button"
                         className="chip"
                         style={{ padding: '3.5px 9px', fontSize: 11.5 }}
@@ -817,6 +1028,18 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       </button>
                     ))}
                   </div>
+                  {editMotivosLab && (
+                    <div style={{ marginTop: 8 }}>
+                      <EditorMotivosRapidos
+                        motivos={motivosLab}
+                        textoActual={labTexto}
+                        predeterminados={MOTIVOS_LAB}
+                        guardando={guardandoMotivos}
+                        onGuardar={(lista) => handleGuardarMotivos('laboral', lista)}
+                        onCerrar={() => setEditMotivosLab(false)}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div className="field" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -867,7 +1090,12 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   </div>
                   <div className="field">
                     <label>Pie de firma</label>
-                    <input type="text" value={labPie} onChange={(e) => setLabPie(e.target.value)} />
+                    <input
+                      type="text"
+                      value={labPie}
+                      placeholder="Dejá vacío si no querés línea ni aclaración"
+                      onChange={(e) => setLabPie(e.target.value)}
+                    />
                   </div>
                 </div>
 
@@ -1096,11 +1324,21 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 </div>
 
                 <div className="field">
-                  <label>Motivos rápidos y detalle *</label>
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                    <label style={{ margin: 0 }}>Motivos rápidos y detalle *</label>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => setEditMotivosGen((v) => !v)}
+                      title="Agregar, editar o quitar botones de motivos rápidos"
+                    >
+                      <Pencil size={12} /> {editMotivosGen ? 'Cerrar' : 'Editar motivos'}
+                    </button>
+                  </div>
                   <div className="row" style={{ gap: 5, marginBottom: 6 }}>
-                    {MOTIVOS_GEN.map((m) => (
+                    {motivosGen.map((m, idx) => (
                       <button
-                        key={m.label}
+                        key={`${m.label}-${idx}`}
                         type="button"
                         className="chip"
                         style={{ padding: '3.5px 9px', fontSize: 11.5 }}
@@ -1110,6 +1348,18 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       </button>
                     ))}
                   </div>
+                  {editMotivosGen && (
+                    <div style={{ marginBottom: 8 }}>
+                      <EditorMotivosRapidos
+                        motivos={motivosGen}
+                        textoActual={genMotivo}
+                        predeterminados={MOTIVOS_GEN}
+                        guardando={guardandoMotivos}
+                        onGuardar={(lista) => handleGuardarMotivos('general', lista)}
+                        onCerrar={() => setEditMotivosGen(false)}
+                      />
+                    </div>
+                  )}
                   <textarea rows={3} value={genMotivo} onChange={(e) => setGenMotivo(e.target.value)} />
                 </div>
 
@@ -1144,7 +1394,12 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   </div>
                   <div className="field">
                     <label>Pie de firma</label>
-                    <input type="text" value={genPie} onChange={(e) => setGenPie(e.target.value)} />
+                    <input
+                      type="text"
+                      value={genPie}
+                      placeholder="Dejá vacío si no querés línea ni aclaración"
+                      onChange={(e) => setGenPie(e.target.value)}
+                    />
                   </div>
                 </div>
 

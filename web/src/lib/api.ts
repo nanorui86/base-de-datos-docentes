@@ -784,6 +784,19 @@ export async function toggleUsuarioHabilitado(email: string, activo: boolean) {
   if (error) throw error;
 }
 
+export async function guardarConfigApp(clave: string, valor: string, userEmail: string) {
+  const { error } = await supabase.from('config_app').upsert(
+    {
+      clave,
+      valor,
+      actualizado_por: userEmail,
+      actualizado_en: new Date().toISOString(),
+    },
+    { onConflict: 'clave' }
+  );
+  if (error) throw error;
+}
+
 export async function agregarPeriodoHistorico(docenteId: number, anio: number, userEmail: string) {
   const desde = `${anio}-01-01`;
   const hasta = `${anio}-12-31`;
