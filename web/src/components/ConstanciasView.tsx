@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Check,
@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import {
   crearEvento,
@@ -109,6 +110,7 @@ function parsearMotivos(raw: string | undefined, fallback: MotivoRapido[]): Moti
 }
 
 function EditorMotivosRapidos(props: {
+  titulo: string;
   motivos: MotivoRapido[];
   textoActual: string;
   predeterminados: MotivoRapido[];
@@ -117,109 +119,144 @@ function EditorMotivosRapidos(props: {
   onCerrar: () => void;
 }) {
   const [lista, setLista] = useState<MotivoRapido[]>(() => props.motivos.map((m) => ({ ...m })));
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') props.onCerrar();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [props]);
 
   function actualizar(idx: number, campo: 'label' | 'txt', valor: string) {
     setLista((prev) => prev.map((it, i) => (i === idx ? { ...it, [campo]: valor } : it)));
   }
 
+  function agregarItem(item: MotivoRapido) {
+    setLista((prev) => [...prev, item]);
+    requestAnimationFrame(() => {
+      if (bodyRef.current) {
+        bodyRef.current.scrollTo({ top: bodyRef.current.scrollHeight, behavior: 'smooth' });
+      }
+    });
+  }
+
   return (
     <div
-      className="card p-sm stack-sm"
-      style={{ background: 'var(--card-2)', borderColor: 'var(--primary)' }}
+      className="modal-bg"
+      role="dialog"
+      aria-modal="true"
+      aria-label={props.titulo}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) props.onCerrar();
+      }}
     >
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <strong style={{ fontSize: 12.5 }}>Editar motivos rápidos (se guardan para todas las PCs)</strong>
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost"
-          onClick={() => setLista(props.predeterminados.map((m) => ({ ...m })))}
-          title="Volver a los 4 motivos originales"
-        >
-          <RotateCcw size={12} /> Predeterminados
-        </button>
-      </div>
-
-      <div className="stack-sm" style={{ maxHeight: 220, overflowY: 'auto' }}>
-        {lista.map((m, i) => (
-          <div
-            key={i}
-            className="stack-sm"
-            style={{
-              padding: 8,
-              borderRadius: 8,
-              background: 'var(--card)',
-              border: '1px solid var(--border)',
-            }}
-          >
-            <div className="row" style={{ gap: 6 }}>
-              <input
-                type="text"
-                style={{ flex: 1, padding: '4.5px 8px', fontSize: 12, fontWeight: 600 }}
-                placeholder="Nombre del botón (ej. Trabajo actual)"
-                value={m.label}
-                onChange={(e) => actualizar(i, 'label', e.target.value)}
-              />
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                title="Quitar motivo"
-                onClick={() => setLista((prev) => prev.filter((_, idx) => idx !== i))}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
-            <textarea
-              rows={2}
-              style={{ padding: '5px 8px', fontSize: 12 }}
-              placeholder="Texto que se inserta al hacer clic…"
-              value={m.txt}
-              onChange={(e) => actualizar(i, 'txt', e.target.value)}
-            />
+      <div className="modal-card">
+        <div className="modal-head">
+          <div>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{props.titulo}</h3>
+            <p className="sub" style={{ margin: '2px 0 0' }}>
+              Los cambios se guardan en Supabase y quedan disponibles en todas las PCs.
+            </p>
           </div>
-        ))}
-      </div>
+          <div className="row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => setLista(props.predeterminados.map((m) => ({ ...m })))}
+              title="Volver a los 4 motivos originales"
+            >
+              <RotateCcw size={13} /> Predeterminados
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={props.onCerrar}
+              aria-label="Cerrar"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
 
-      <div className="row" style={{ justifyContent: 'space-between', paddingTop: 4 }}>
-        <div className="row" style={{ gap: 5 }}>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setLista((prev) => [...prev, { label: '', txt: '' }])}
-          >
-            <Plus size={12} /> Nuevo motivo
-          </button>
-          {props.textoActual.trim() && (
+        <div className="modal-body" ref={bodyRef}>
+          {lista.length === 0 ? (
+            <p className="sub" style={{ margin: '12px 0', textAlign: 'center' }}>
+              No hay motivos en la lista. Tocá <strong>+ Nuevo motivo</strong> abajo para agregar uno.
+            </p>
+          ) : (
+            lista.map((m, i) => (
+              <div key={i} className="motivo-edit-card">
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="step-num">{i + 1}</span>
+                  <input
+                    type="text"
+                    style={{ flex: 1, fontWeight: 700, fontSize: 13 }}
+                    placeholder="Nombre del botón (ej. Viaje a Alemania, Trabajo actual…)"
+                    value={m.label}
+                    onChange={(e) => actualizar(i, 'label', e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    title="Quitar este motivo"
+                    onClick={() => setLista((prev) => prev.filter((_, idx) => idx !== i))}
+                  >
+                    <Trash2 size={13} /> Quitar
+                  </button>
+                </div>
+                <textarea
+                  rows={4}
+                  style={{ lineHeight: 1.5, fontSize: 13, resize: 'vertical', minHeight: 88 }}
+                  placeholder="Escribí el texto completo que se insertará al hacer clic en este botón…"
+                  value={m.txt}
+                  onChange={(e) => actualizar(i, 'txt', e.target.value)}
+                />
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="modal-foot">
+          <div className="row" style={{ gap: 6 }}>
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() =>
-                setLista((prev) => [
-                  ...prev,
-                  { label: 'Motivo personalizado', txt: props.textoActual.trim() },
-                ])
-              }
+              onClick={() => agregarItem({ label: '', txt: '' })}
             >
-              + Guardar texto actual
+              <Plus size={13} /> Nuevo motivo
             </button>
-          )}
-        </div>
-        <div className="row" style={{ gap: 5 }}>
-          <button type="button" className="btn btn-sm" onClick={props.onCerrar}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            disabled={props.guardando}
-            onClick={() => {
-              const limpios = lista
-                .map((x) => ({ label: x.label.trim(), txt: x.txt.trim() }))
-                .filter((x) => x.label && x.txt);
-              void props.onGuardar(limpios);
-            }}
-          >
-            <Check size={12} /> {props.guardando ? 'Guardando…' : 'Guardar motivos'}
-          </button>
+            {props.textoActual.trim() && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() =>
+                  agregarItem({ label: 'Motivo personalizado', txt: props.textoActual.trim() })
+                }
+              >
+                + Guardar texto actual
+              </button>
+            )}
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn" onClick={props.onCerrar}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={props.guardando}
+              onClick={() => {
+                const limpios = lista
+                  .map((x) => ({ label: x.label.trim(), txt: x.txt.trim() }))
+                  .filter((x) => x.label && x.txt);
+                void props.onGuardar(limpios);
+              }}
+            >
+              <Check size={14} /> {props.guardando ? 'Guardando…' : 'Guardar motivos'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1029,16 +1066,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     ))}
                   </div>
                   {editMotivosLab && (
-                    <div style={{ marginTop: 8 }}>
-                      <EditorMotivosRapidos
-                        motivos={motivosLab}
-                        textoActual={labTexto}
-                        predeterminados={MOTIVOS_LAB}
-                        guardando={guardandoMotivos}
-                        onGuardar={(lista) => handleGuardarMotivos('laboral', lista)}
-                        onCerrar={() => setEditMotivosLab(false)}
-                      />
-                    </div>
+                    <EditorMotivosRapidos
+                      titulo="Editar motivos rápidos · De un docente"
+                      motivos={motivosLab}
+                      textoActual={labTexto}
+                      predeterminados={MOTIVOS_LAB}
+                      guardando={guardandoMotivos}
+                      onGuardar={(lista) => handleGuardarMotivos('laboral', lista)}
+                      onCerrar={() => setEditMotivosLab(false)}
+                    />
                   )}
                 </div>
 
@@ -1349,16 +1385,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     ))}
                   </div>
                   {editMotivosGen && (
-                    <div style={{ marginBottom: 8 }}>
-                      <EditorMotivosRapidos
-                        motivos={motivosGen}
-                        textoActual={genMotivo}
-                        predeterminados={MOTIVOS_GEN}
-                        guardando={guardandoMotivos}
-                        onGuardar={(lista) => handleGuardarMotivos('general', lista)}
-                        onCerrar={() => setEditMotivosGen(false)}
-                      />
-                    </div>
+                    <EditorMotivosRapidos
+                      titulo="Editar motivos rápidos · Generales / Familias"
+                      motivos={motivosGen}
+                      textoActual={genMotivo}
+                      predeterminados={MOTIVOS_GEN}
+                      guardando={guardandoMotivos}
+                      onGuardar={(lista) => handleGuardarMotivos('general', lista)}
+                      onCerrar={() => setEditMotivosGen(false)}
+                    />
                   )}
                   <textarea rows={3} value={genMotivo} onChange={(e) => setGenMotivo(e.target.value)} />
                 </div>
