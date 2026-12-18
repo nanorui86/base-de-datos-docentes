@@ -32,7 +32,7 @@ import type { DatosCompletos } from './types';
 type Seccion = 'docentes' | 'horas' | 'constancias' | 'anio' | 'modelos' | 'config';
 type Tema = 'calido' | 'claro' | 'oscuro';
 
-const APP_VERSION = 'v3.3.0 · Web Supabase';
+const APP_VERSION = 'v3.4.0 · Web Supabase';
 const URL_TRAYECTORIAS = 'https://trayectorias-hoelters.secundaria.workers.dev';
 const URL_TITULOS = 'https://titulos-hoelters.secundaria.workers.dev';
 
@@ -287,7 +287,7 @@ export function App() {
           <div>
             <h2 style={{ margin: '0 0 6px' }}>Acceso restringido</h2>
             <p className="sub" style={{ fontSize: 13 }}>
-              La cuenta <strong>{userEmail}</strong> no figura en la lista blanca de <strong>Base de datos Docentes</strong>.
+              La cuenta <strong>{userEmail}</strong> no figura en la lista blanca de <strong>Secretaría Hölters</strong>.
               Pedile a Dirección / Secretaría que habilite tu correo en <em>Configuración → Acceso y seguridad</em>.
             </p>
           </div>
@@ -306,8 +306,8 @@ export function App() {
         <div className="sb-brand">
           <div className="brand-logo">H</div>
           <div className="sb-hide">
-            <div className="brand-title">Docentes Hölters</div>
-            <div className="brand-sub">DIEGEP 4258 · 4991</div>
+            <div className="brand-title">Secretaría Hölters</div>
+            <div className="brand-sub">Personal, Horas y Constancias</div>
           </div>
         </div>
 
@@ -543,7 +543,7 @@ export function App() {
         <main className="content">
           {!datos ? (
             <div className="card" style={{ padding: 28, textAlign: 'center' }}>
-              Cargando base de datos de docentes…
+              Cargando Secretaría Hölters…
             </div>
           ) : (
             <>

@@ -74,9 +74,9 @@ export function LoginView({ onToast }: LoginViewProps) {
         <div className="row" style={{ gap: 12, marginBottom: 18 }}>
           <div className="brand-logo" style={{ width: 42, height: 42, fontSize: 18 }}>H</div>
           <div>
-            <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Base de Docentes</h1>
+            <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Secretaría Hölters</h1>
             <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
-              Colegio Hölters · Nivel Secundario (DIEGEP 4258 · 4991)
+              Personal, Horas y Constancias · DIEGEP 4258 · 4991
             </p>
           </div>
         </div>

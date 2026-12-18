@@ -28,7 +28,7 @@ import {
   armarContextoGeneral,
   resolverMeta,
 } from '../lib/constancias';
-import { extraerMembreteDeDocx } from '../lib/documentos';
+import { extraerMembreteDeDocx, importarModeloDesdeDocx } from '../lib/documentos';
 import type {
   AssetRow,
   DocenteRow,
@@ -53,7 +53,7 @@ interface ModelosEditorViewProps {
 const USO_LABELS: Record<UsoPlantilla, { titulo: string; desc: string }> = {
   laboral: { titulo: 'De un docente', desc: 'Constancias laborales, horarios y antigüedad' },
   jornada: { titulo: 'De jornadas', desc: 'Certificados de asistencia a jornadas y capacitaciones' },
-  general: { titulo: 'Generales', desc: 'Familias, alumnos, tutores y visitas' },
+  general: { titulo: 'Alumnos y generales', desc: 'Analítico parcial, pases, alumnos, familias y visitas' },
 };
 
 const DOCENTE_EJEMPLO: DocenteRow = {
@@ -105,6 +105,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
   const [draft, setDraft] = useState<DraftModelo | null>(null);
   const [editorTab, setEditorTab] = useState<'texto' | 'membrete' | 'diseno'>('texto');
   const [guardando, setGuardando] = useState(false);
+  const [importandoDocx, setImportandoDocx] = useState(false);
 
   // Vista previa con sello/firma de ejemplo opcional
   const [previewSelloId, setPreviewSelloId] = useState('');
@@ -217,6 +218,63 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
       predeterminada: false,
       meta: resolverMeta(p.uso, p.meta),
     });
+  }
+
+  async function handleImportarModeloDocx(file: File, usoDestino: UsoPlantilla) {
+    setImportandoDocx(true);
+    try {
+      const imp = await importarModeloDesdeDocx(file);
+      const base = { ...PRESETS_OFICIALES[usoDestino] };
+      let membreteId = base.membrete;
+
+      if (imp.header) {
+        try {
+          const assetCreado = await subirAssetImagen({
+            tipo: 'membrete',
+            nombre: `Membrete · ${imp.nombre}`,
+            file: imp.header.blob,
+            ext: imp.header.ext,
+            mime: imp.header.mime,
+            footerBlob: imp.footer?.blob,
+            footerExt: imp.footer?.ext,
+            footerMime: imp.footer?.mime,
+            userEmail: props.userEmail,
+          });
+          membreteId = assetCreado.id;
+          await props.onRefresh();
+        } catch {
+          // Si falla la subida del membrete, usar el oficial sin perder el texto importado
+        }
+      }
+
+      setEditorTab('texto');
+      setDraft({
+        nombre: imp.nombre,
+        uso: usoDestino,
+        predeterminada: false,
+        meta: {
+          ...base,
+          uso: usoDestino,
+          membrete: membreteId,
+          titulo: imp.titulo,
+          titulo_negrita: imp.titulo_negrita,
+          titulo_cursiva: imp.titulo_cursiva,
+          titulo_subrayado: imp.titulo_subrayado,
+          cuerpo: imp.cuerpo,
+          fuente: imp.fuente || base.fuente,
+          alineacion: imp.alineacion || base.alineacion,
+        },
+      });
+      props.onToast(
+        imp.header
+          ? 'Word importado con su membrete. Reemplazá los datos variables con los botones «+» y guardá.'
+          : 'Texto importado desde Word. Elegí membrete o reemplazá datos con los botones «+» y guardá.'
+      );
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : 'No se pudo importar ese archivo Word', true);
+    } finally {
+      setImportandoDocx(false);
+    }
   }
 
   function actualizarMeta<K extends keyof Required<PlantillaMeta>>(
@@ -505,9 +563,30 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
               </p>
             </div>
             {tab === 'modelos' && (
-              <button className="btn btn-primary" type="button" onClick={() => abrirNuevoModelo('laboral')}>
-                <Plus size={15} /> Nuevo modelo
-              </button>
+              <div className="row" style={{ gap: 8 }}>
+                <label
+                  className="btn"
+                  style={{ cursor: importandoDocx ? 'wait' : 'pointer', opacity: importandoDocx ? 0.6 : 1 }}
+                  title="Subí un archivo .docx para convertirlo en modelo editable"
+                >
+                  <Upload size={14} /> {importandoDocx ? 'Importando Word…' : 'Importar desde Word (.docx)'}
+                  <input
+                    type="file"
+                    accept=".docx"
+                    disabled={importandoDocx}
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      const usoDef: UsoPlantilla = usoFiltro === 'todos' ? 'general' : usoFiltro;
+                      if (f) void handleImportarModeloDocx(f, usoDef);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <button className="btn btn-primary" type="button" onClick={() => abrirNuevoModelo('laboral')}>
+                  <Plus size={15} /> Nuevo modelo
+                </button>
+              </div>
             )}
           </div>
 
@@ -588,13 +667,33 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                     <h3>{USO_LABELS[uso].titulo}</h3>
                     <div className="sub">{USO_LABELS[uso].desc}</div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => abrirNuevoModelo(uso)}
-                  >
-                    <Plus size={14} /> Crear modelo de {USO_LABELS[uso].titulo.toLowerCase()}
-                  </button>
+                  <div className="row" style={{ gap: 6 }}>
+                    <label
+                      className="btn btn-sm"
+                      style={{ cursor: importandoDocx ? 'wait' : 'pointer' }}
+                      title={`Subir un Word (.docx) como modelo de ${USO_LABELS[uso].titulo.toLowerCase()}`}
+                    >
+                      <Upload size={13} /> Importar Word (.docx)
+                      <input
+                        type="file"
+                        accept=".docx"
+                        disabled={importandoDocx}
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleImportarModeloDocx(f, uso);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => abrirNuevoModelo(uso)}
+                    >
+                      <Plus size={14} /> Crear desde base
+                    </button>
+                  </div>
                 </div>
 
                 <div className="card-body">
@@ -731,7 +830,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
             >
               <option value="laboral">De un docente (laboral)</option>
               <option value="jornada">De jornadas</option>
-              <option value="general">Generales (familias)</option>
+              <option value="general">Alumnos y generales</option>
             </select>
 
             <button

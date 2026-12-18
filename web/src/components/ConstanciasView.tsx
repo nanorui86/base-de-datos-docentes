@@ -88,6 +88,9 @@ const MOTIVOS_LAB: MotivoRapido[] = [
 ];
 
 const MOTIVOS_GEN: MotivoRapido[] = [
+  { label: 'Analítico parcial en trámite', txt: 'cursó estudios en este establecimiento educativo y se encuentra en trámite su certificado analítico parcial de estudios' },
+  { label: 'Constancia de pase', txt: 'solicitó el pase de este establecimiento educativo para continuar sus estudios en otra institución' },
+  { label: 'Alumno regular', txt: 'es alumno/a regular de este establecimiento educativo durante el ciclo lectivo vigente' },
   { label: 'Reunión escolar', txt: 'asistió a la reunión informativa convocada por la Dirección de Educación Secundaria' },
   { label: 'Entrevista', txt: 'concurrió a una entrevista pedagógica con el Equipo Directivo del establecimiento' },
   { label: 'Trámite / retiro', txt: 'concurrió al establecimiento educativo para realizar trámites administrativos escolares' },
@@ -797,8 +800,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       .slice(0, 30);
   }, [props.constanciasLaborales, labHistBuscar]);
 
-  // ── ESTADO TAB GENERALES ─────────────────────────────────────────────────
-  const [genTrat, setGenTrat] = useState('Sra.');
+  // ── ESTADO TAB ALUMNOS Y GENERALES ───────────────────────────────────────
+  const [genTrat, setGenTrat] = useState('el/la alumno/a');
   const [genNombre, setGenNombre] = useState('');
   const [genDni, setGenDni] = useState('');
   const [genVinc, setGenVinc] = useState('');
@@ -1112,7 +1115,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
             className={`c-mode-btn ${tab === 'generales' ? 'on' : ''}`}
             onClick={() => setTab('generales')}
           >
-            <FileText size={14} /> Generales / Familias
+            <FileText size={14} /> Alumnos y generales
           </button>
           <button
             type="button"
@@ -1483,7 +1486,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 className={`ed-studio-tab ${genSubTab === 'cont' ? 'on' : ''}`}
                 onClick={() => setGenSubTab('cont')}
               >
-                2. Persona y motivo
+                2. Alumno / persona
               </button>
               <button
                 type="button"
@@ -1499,13 +1502,26 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 <div className="form-3">
                   <div className="field">
                     <label>Tratamiento</label>
-                    <input type="text" value={genTrat} onChange={(e) => setGenTrat(e.target.value)} />
+                    <input
+                      type="text"
+                      list="tratamientos-gen-list"
+                      placeholder="el/la alumno/a, Sra., Sr.…"
+                      value={genTrat}
+                      onChange={(e) => setGenTrat(e.target.value)}
+                    />
+                    <datalist id="tratamientos-gen-list">
+                      <option value="el alumno" />
+                      <option value="la alumna" />
+                      <option value="el/la alumno/a" />
+                      <option value="Sra." />
+                      <option value="Sr." />
+                    </datalist>
                   </div>
                   <div className="field" style={{ gridColumn: 'span 2' }}>
                     <label>Nombre y apellido *</label>
                     <input
                       type="text"
-                      placeholder="Ej.: PÉREZ, Ana María"
+                      placeholder="Ej.: PÉREZ, Tomás (alumno o familiar)"
                       value={genNombre}
                       onChange={(e) => setGenNombre(e.target.value)}
                     />
@@ -1575,7 +1591,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   </div>
                   {editMotivosGen && (
                     <EditorMotivosRapidos
-                      titulo="Editar motivos rápidos · Generales / Familias"
+                      titulo="Editar motivos rápidos · Alumnos y generales"
                       motivos={motivosGen}
                       textoActual={genMotivo}
                       predeterminados={MOTIVOS_GEN}
@@ -1667,7 +1683,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     className="btn btn-sm btn-primary"
                     onClick={() => setGenSubTab('cont')}
                   >
-                    Siguiente: 2. Persona y motivo <ArrowRight size={13} />
+                    Siguiente: 2. Alumno / persona <ArrowRight size={13} />
                   </button>
                 </div>
               </div>

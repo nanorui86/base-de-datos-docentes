@@ -1523,6 +1523,226 @@ export async function extraerMembreteDeDocx(file: File): Promise<{
   };
 }
 
+export interface ModeloImportadoDocx {
+  nombre: string;
+  titulo: string;
+  titulo_negrita: boolean;
+  titulo_cursiva: boolean;
+  titulo_subrayado: boolean;
+  cuerpo: string;
+  fuente?: 'Calibri' | 'Arial' | 'Times New Roman' | 'Georgia';
+  alineacion?: 'justificado' | 'izquierda' | 'centrado';
+  header?: { blob: Blob; ext: string; mime: string };
+  footer?: { blob: Blob; ext: string; mime: string };
+}
+
+function flagWordActivo(parent: Element | null, tag: string, ns: string): boolean {
+  if (!parent) return false;
+  const el = parent.getElementsByTagNameNS(ns, tag)[0];
+  if (!el) return false;
+  const val = (el.getAttribute('w:val') || el.getAttribute('val') || '').toLowerCase();
+  if (val === '0' || val === 'false' || val === 'none') return false;
+  return true;
+}
+
+export async function importarModeloDesdeDocx(file: File): Promise<ModeloImportadoDocx> {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (ext !== 'docx') {
+    throw new Error('Subí un archivo Word moderno (.docx). Si es .doc antiguo, guardalo primero como .docx.');
+  }
+
+  const buf = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(buf);
+  const xml = await zip.file('word/document.xml')?.async('string');
+  if (!xml) {
+    throw new Error('El archivo no parece ser un documento Word (.docx) válido.');
+  }
+
+  const nsW = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xml, 'application/xml');
+  const body = doc.getElementsByTagNameNS(nsW, 'body')[0];
+  if (!body) {
+    throw new Error('No se encontró contenido legible en el archivo Word.');
+  }
+
+  interface ParrafoInfo {
+    plain: string;
+    md: string;
+    centrado: boolean;
+    jc: string;
+    todoNegrita: boolean;
+    todoCursiva: boolean;
+    todoSubrayado: boolean;
+  }
+
+  const parrafos: ParrafoInfo[] = [];
+  const fuentesCont = new Map<string, number>();
+  const jcCont = new Map<string, number>();
+
+  const pNodes = Array.from(body.childNodes).filter(
+    (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'p'
+  );
+
+  for (const p of pNodes) {
+    const pPr = Array.from(p.childNodes).find(
+      (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'pPr'
+    );
+    const jcEl = pPr?.getElementsByTagNameNS(nsW, 'jc')[0];
+    const jc = (jcEl?.getAttribute('w:val') || jcEl?.getAttribute('val') || '').toLowerCase();
+
+    const rNodes = Array.from(p.getElementsByTagNameNS(nsW, 'r'));
+    interface Seg {
+      t: string;
+      b: boolean;
+      i: boolean;
+      u: boolean;
+    }
+    const segs: Seg[] = [];
+
+    for (const r of rNodes) {
+      const rPr = Array.from(r.childNodes).find(
+        (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'rPr'
+      ) || null;
+      const b = flagWordActivo(rPr, 'b', nsW);
+      const it = flagWordActivo(rPr, 'i', nsW);
+      const u = flagWordActivo(rPr, 'u', nsW);
+
+      const rFonts = rPr?.getElementsByTagNameNS(nsW, 'rFonts')[0];
+      const fn =
+        rFonts?.getAttribute('w:ascii') ||
+        rFonts?.getAttribute('w:hAnsi') ||
+        rFonts?.getAttribute('ascii') ||
+        '';
+      if (fn) fuentesCont.set(fn, (fuentesCont.get(fn) || 0) + 1);
+
+      let txt = '';
+      for (const ch of Array.from(r.childNodes)) {
+        if (ch.nodeType !== 1) continue;
+        const el = ch as Element;
+        if (el.localName === 't') txt += el.textContent || '';
+        else if (el.localName === 'br' || el.localName === 'cr') txt += '\n';
+        else if (el.localName === 'tab') txt += ' ';
+      }
+      if (!txt) continue;
+
+      const prev = segs[segs.length - 1];
+      if (prev && prev.b === b && prev.i === it && prev.u === u) {
+        prev.t += txt;
+      } else {
+        segs.push({ t: txt, b, i: it, u });
+      }
+    }
+
+    const plain = segs.map((s) => s.t).join('').replace(/\r/g, '').trim();
+    if (!plain) continue;
+
+    // Ignorar líneas que son únicamente guiones bajos (línea de firma manual)
+    if (/^[_\-–—\s.]{6,}$/.test(plain)) continue;
+
+    if (jc) jcCont.set(jc, (jcCont.get(jc) || 0) + 1);
+
+    const md = segs
+      .map((s) => {
+        if (!s.t.trim()) return s.t;
+        const mLead = s.t.match(/^(\s*)/)?.[1] || '';
+        const mTrail = s.t.match(/(\s*)$/)?.[1] || '';
+        let inner = s.t.trim();
+        if (s.b) inner = `**${inner}**`;
+        else if (s.u) inner = `__${inner}__`;
+        else if (s.i) inner = `*${inner}*`;
+        return `${mLead}${inner}${mTrail}`;
+      })
+      .join('')
+      .trim();
+
+    const conTexto = segs.filter((s) => s.t.trim().length > 0);
+    parrafos.push({
+      plain,
+      md,
+      centrado: jc === 'center',
+      jc,
+      todoNegrita: conTexto.length > 0 && conTexto.every((s) => s.b),
+      todoCursiva: conTexto.length > 0 && conTexto.every((s) => s.i),
+      todoSubrayado: conTexto.length > 0 && conTexto.every((s) => s.u),
+    });
+  }
+
+  if (!parrafos.length) {
+    throw new Error('No se encontró texto en el cuerpo del documento Word.');
+  }
+
+  // Detectar título si el primer párrafo es corto y centrado o en mayúsculas
+  let titulo = '';
+  let titulo_negrita = true;
+  let titulo_cursiva = false;
+  let titulo_subrayado = true;
+  let startIdx = 0;
+
+  const primero = parrafos[0];
+  const esMayus = primero.plain === primero.plain.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(primero.plain);
+  if (
+    parrafos.length > 1 &&
+    primero.plain.length <= 90 &&
+    (primero.centrado || esMayus || primero.todoNegrita || primero.todoSubrayado)
+  ) {
+    titulo = primero.plain;
+    titulo_negrita = primero.todoNegrita || true;
+    titulo_cursiva = primero.todoCursiva;
+    titulo_subrayado = primero.todoSubrayado;
+    startIdx = 1;
+  }
+
+  const cuerpo = parrafos
+    .slice(startIdx)
+    .map((p) => p.md)
+    .join('\n\n');
+
+  // Fuente y alineación predominantes
+  let fuente: ModeloImportadoDocx['fuente'];
+  const topFuente = [...fuentesCont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  if (/arial/i.test(topFuente)) fuente = 'Arial';
+  else if (/times/i.test(topFuente)) fuente = 'Times New Roman';
+  else if (/georgia/i.test(topFuente)) fuente = 'Georgia';
+  else if (/calibri/i.test(topFuente)) fuente = 'Calibri';
+
+  let alineacion: ModeloImportadoDocx['alineacion'];
+  const topJc = [...jcCont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  if (topJc === 'both') alineacion = 'justificado';
+  else if (topJc === 'left') alineacion = 'izquierda';
+  else if (topJc === 'center' && parrafos.slice(startIdx).every((p) => p.centrado)) alineacion = 'centrado';
+
+  // Intentar extraer membrete (sin fallar si el documento no tiene imágenes)
+  let header: { blob: Blob; ext: string; mime: string } | undefined;
+  let footer: { blob: Blob; ext: string; mime: string } | undefined;
+  try {
+    const mem = await extraerMembreteDeDocx(file);
+    header = mem.header;
+    footer = mem.footer;
+  } catch {
+    // Sin imágenes de membrete: se usará el membrete oficial Hölters por defecto
+  }
+
+  const nombre =
+    file.name
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .trim() || 'Modelo importado';
+
+  return {
+    nombre,
+    titulo,
+    titulo_negrita,
+    titulo_cursiva,
+    titulo_subrayado,
+    cuerpo,
+    fuente,
+    alineacion,
+    header,
+    footer,
+  };
+}
+
 // ── IMPORTAR LISTAS DE PERSONAL (.XLSX / .DOCX) ─────────────────────────────
 
 export async function leerNombresDeLista(file: File): Promise<string[]> {

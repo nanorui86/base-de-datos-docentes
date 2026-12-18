@@ -169,9 +169,15 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'anio', etiqueta: 'Año', ejemplo: '2026' },
   ],
   general: [
-    { clave: 'persona_completa', etiqueta: 'Persona + DNI + vínculo', ejemplo: 'la Sra. PÉREZ, Ana (DNI 30.111.222), madre del alumno…' },
-    { clave: 'motivo', etiqueta: 'Motivo de la constancia', ejemplo: 'asistió a la reunión informativa…' },
+    { clave: 'persona_completa', etiqueta: 'Persona + DNI + curso/vínculo', ejemplo: 'la Sra. PÉREZ, Ana (DNI 30.111.222), madre del alumno…' },
+    { clave: 'nombre_completo', etiqueta: 'Nombre y apellido', ejemplo: 'PÉREZ, TOMÁS' },
+    { clave: 'dni', etiqueta: 'DNI', ejemplo: '46.111.222' },
+    { clave: 'curso', etiqueta: 'Curso / año', ejemplo: '4º Año Cs. Sociales' },
+    { clave: 'motivo', etiqueta: 'Motivo / detalle', ejemplo: 'cursó estudios y tramita analítico parcial…' },
+    { clave: 'alumno', etiqueta: 'Alumno/a (si es familiar)', ejemplo: 'PÉREZ, Tomás' },
+    { clave: 'vinculo', etiqueta: 'Vínculo familiar', ejemplo: 'madre del alumno' },
     { clave: 'escuela', etiqueta: 'Escuela', ejemplo: 'Escuela Secundaria Hölters' },
+    { clave: 'diegep', etiqueta: 'DIEGEP', ejemplo: '4258' },
     { clave: 'localidad', etiqueta: 'Localidad', ejemplo: 'Villa Ballester' },
     { clave: 'fecha_en_letras', etiqueta: 'Fecha en letras', ejemplo: 'a los catorce días del mes de…' },
     { clave: 'destinatario', etiqueta: 'Ante quién', ejemplo: 'quien corresponda' },
@@ -287,14 +293,21 @@ export function armarContextoGeneral(params: {
   if (params.alumno?.trim()) {
     const vinc = params.vinculo?.trim() || 'responsable de';
     persona += `, ${vinc} **${params.alumno.trim()}**${params.curso?.trim() ? ` (${params.curso.trim()})` : ''}`;
+  } else if (params.curso?.trim()) {
+    persona += `, de **${params.curso.trim()}**`;
   }
   persona += ',';
 
   const m = String(params.fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return {
     persona_completa: persona,
+    tratamiento: trat,
+    tratamiento_art: trat ? tratamientoConArticulo(trat) : '',
     nombre_completo: params.nombreCompleto.trim().toUpperCase(),
     dni: dniFmt,
+    vinculo: (params.vinculo || '').trim(),
+    alumno: (params.alumno || '').trim(),
+    curso: (params.curso || '').trim(),
     motivo: params.motivo.trim(),
     escuela: inst?.escuela || 'Escuela Secundaria Hölters',
     cue: inst?.cue || '',
