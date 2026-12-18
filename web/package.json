@@ -1,7 +1,7 @@
 {
   "name": "docentes-hoelters-web",
   "private": true,
-  "version": "3.2.1",
+  "version": "3.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "@supabase/supabase-js": "^2.49.4",
     "docx": "^9.5.1",
     "exceljs": "^4.4.0",
+    "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

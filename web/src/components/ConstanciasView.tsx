@@ -23,6 +23,7 @@ import {
   guardarAsistentesEvento,
   guardarConfigApp,
   marcarConstanciasJornadaEmitidas,
+  obtenerAssetUrl,
   registrarConstanciaGeneral,
   registrarConstanciaLaboral,
 } from '../lib/api';
@@ -35,6 +36,7 @@ import {
 import {
   descargarBlob,
   generarConstanciaDocx,
+  generarConstanciasPdf,
   imprimirConstanciasA4,
   nombreArchivoSeguro,
 } from '../lib/documentos';
@@ -534,6 +536,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [editMotivosLab, setEditMotivosLab] = useState(false);
   const [editMotivosGen, setEditMotivosGen] = useState(false);
   const [guardandoMotivos, setGuardandoMotivos] = useState(false);
+  const [emitiendo, setEmitiendo] = useState(false);
 
   const motivosLab = useMemo(
     () => parsearMotivos(props.configApp?.motivos_rapidos_laboral, MOTIVOS_LAB),
@@ -593,6 +596,37 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       selloImgUrl: selloObj ? props.assetUrls[selloObj.storage_path] || '' : '',
       firmaImgUrl: firmaObj ? props.assetUrls[firmaObj.storage_path] || '' : '',
     };
+  };
+
+  /** Resuelve URLs frescas de Supabase Storage antes de imprimir o descargar (evita URLs firmadas vencidas). */
+  const resolverImagenesFrescas = async (membreteClave: string, selloId: string, firmaId: string) => {
+    let headerImgUrl = '';
+    let footerImgUrl = '';
+    if (membreteClave === 'holters') {
+      headerImgUrl = '/membretes/holters_header.png';
+      footerImgUrl = '/membretes/holters_footer.png';
+    } else if (membreteClave === 'pnfp') {
+      headerImgUrl = '/membretes/pnfp_header.jpeg';
+    } else if (membreteClave && membreteClave !== 'texto' && membreteClave !== 'ninguno') {
+      const m = membretes.find((x) => x.id === membreteClave);
+      if (m) {
+        headerImgUrl = (await obtenerAssetUrl(m.storage_path)) || props.assetUrls[m.storage_path] || '';
+        footerImgUrl = m.footer_storage_path
+          ? (await obtenerAssetUrl(m.footer_storage_path)) || props.assetUrls[m.footer_storage_path] || ''
+          : '';
+      }
+    }
+    const selloObj = sellos.find((x) => x.id === selloId);
+    const firmaObj = firmas.find((x) => x.id === firmaId);
+    const [selloImgUrl, firmaImgUrl] = await Promise.all([
+      selloObj
+        ? obtenerAssetUrl(selloObj.storage_path).then((u) => u || props.assetUrls[selloObj.storage_path] || '')
+        : Promise.resolve(''),
+      firmaObj
+        ? obtenerAssetUrl(firmaObj.storage_path).then((u) => u || props.assetUrls[firmaObj.storage_path] || '')
+        : Promise.resolve(''),
+    ]);
+    return { headerImgUrl, footerImgUrl, selloImgUrl, firmaImgUrl };
   };
 
   // ── ESTADO TAB LABORAL ───────────────────────────────────────────────────
@@ -699,21 +733,31 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     setUndoLab((prev) => [...prev.slice(-30), labTexto]);
   }
 
-  async function emitirLaboral(formato: 'pdf' | 'docx') {
-    if (!docLabSel) return;
+  async function emitirLaboral(modo: 'pdf' | 'imprimir' | 'docx') {
+    if (!docLabSel || emitiendo) return;
+    setEmitiendo(true);
     try {
       const nombre = `Constancia - ${nombreArchivoSeguro(`${docLabSel.apellido}, ${docLabSel.nombre}`)}`;
-      if (formato === 'pdf') {
-        imprimirConstanciasA4([{ meta: metaLab, ctx: ctxLab, ...imgsLab }], nombre);
+      if (modo === 'imprimir') {
+        await imprimirConstanciasA4(async () => {
+          const imgs = await resolverImagenesFrescas(metaLab.membrete, labSello, labFirma);
+          return [{ meta: metaLab, ctx: ctxLab, ...imgs }];
+        }, nombre);
       } else {
-        const blob = await generarConstanciaDocx({
-          meta: metaLab,
-          ctx: ctxLab,
-          ...imgsLab,
-          nombreArchivo: `${nombre}.docx`,
-        });
-        descargarBlob(blob, `${nombre}.docx`);
+        const imgs = await resolverImagenesFrescas(metaLab.membrete, labSello, labFirma);
+        if (modo === 'pdf') {
+          await generarConstanciasPdf([{ meta: metaLab, ctx: ctxLab, ...imgs }], `${nombre}.pdf`);
+        } else {
+          const blob = await generarConstanciaDocx({
+            meta: metaLab,
+            ctx: ctxLab,
+            ...imgs,
+            nombreArchivo: `${nombre}.docx`,
+          });
+          descargarBlob(blob, `${nombre}.docx`);
+        }
       }
+      const formatoHist = modo === 'docx' ? 'docx' : 'pdf';
       await registrarConstanciaLaboral({
         docente_id: docLabSel.id,
         docente_nombre: `${docLabSel.apellido}, ${docLabSel.nombre}`,
@@ -722,17 +766,25 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         texto_laboral: labTexto,
         localidad: labLoc,
         destinatario: labDest,
-        formato,
+        formato: formatoHist,
         firma: labFirma,
         sello: labSello,
         pie_firma: labPie,
         plantilla_id: labPlantillaId ? Number(labPlantillaId) : null,
         emitida_por: props.userEmail,
       });
-      props.onToast(`Constancia ${formato.toUpperCase()} generada y guardada en historial`);
+      props.onToast(
+        modo === 'pdf'
+          ? 'PDF descargado y guardado en historial'
+          : modo === 'imprimir'
+            ? 'Constancia lista para imprimir y guardada en historial'
+            : 'Word (.docx) descargado y guardado en historial'
+      );
       await props.onRefresh();
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error generando constancia', true);
+    } finally {
+      setEmitiendo(false);
     }
   }
 
@@ -808,24 +860,35 @@ export function ConstanciasView(props: ConstanciasViewProps) {
 
   const imgsGen = resolverImagenes(metaGen.membrete, genSello, genFirma);
 
-  async function emitirGeneral(formato: 'pdf' | 'docx') {
+  async function emitirGeneral(modo: 'pdf' | 'imprimir' | 'docx') {
+    if (emitiendo) return;
     if (!genNombre.trim()) {
       props.onToast('Escribí el nombre y apellido de la persona.', true);
       return;
     }
+    setEmitiendo(true);
     try {
       const nombre = `Constancia - ${nombreArchivoSeguro(genNombre)}`;
-      if (formato === 'pdf') {
-        imprimirConstanciasA4([{ meta: metaGen, ctx: ctxGen, ...imgsGen }], nombre);
+      if (modo === 'imprimir') {
+        await imprimirConstanciasA4(async () => {
+          const imgs = await resolverImagenesFrescas(metaGen.membrete, genSello, genFirma);
+          return [{ meta: metaGen, ctx: ctxGen, ...imgs }];
+        }, nombre);
       } else {
-        const blob = await generarConstanciaDocx({
-          meta: metaGen,
-          ctx: ctxGen,
-          ...imgsGen,
-          nombreArchivo: `${nombre}.docx`,
-        });
-        descargarBlob(blob, `${nombre}.docx`);
+        const imgs = await resolverImagenesFrescas(metaGen.membrete, genSello, genFirma);
+        if (modo === 'pdf') {
+          await generarConstanciasPdf([{ meta: metaGen, ctx: ctxGen, ...imgs }], `${nombre}.pdf`);
+        } else {
+          const blob = await generarConstanciaDocx({
+            meta: metaGen,
+            ctx: ctxGen,
+            ...imgs,
+            nombreArchivo: `${nombre}.docx`,
+          });
+          descargarBlob(blob, `${nombre}.docx`);
+        }
       }
+      const formatoHist = modo === 'docx' ? 'docx' : 'pdf';
       await registrarConstanciaGeneral({
         fecha: genFecha,
         tratamiento: genTrat,
@@ -837,17 +900,25 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         motivo: genMotivo.trim(),
         localidad: genLoc.trim(),
         destinatario: genDest.trim(),
-        formato,
+        formato: formatoHist,
         firma: genFirma,
         sello: genSello,
         pie_firma: genPie.trim(),
         plantilla_id: genPlantillaId ? Number(genPlantillaId) : null,
         emitida_por: props.userEmail,
       });
-      props.onToast(`Constancia general ${formato.toUpperCase()} generada`);
+      props.onToast(
+        modo === 'pdf'
+          ? 'PDF descargado y guardado en historial'
+          : modo === 'imprimir'
+            ? 'Constancia lista para imprimir'
+            : 'Word (.docx) descargado'
+      );
       await props.onRefresh();
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error generando constancia', true);
+    } finally {
+      setEmitiendo(false);
     }
   }
 
@@ -946,27 +1017,55 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     await props.onRefresh();
   }
 
-  async function handleEmitirLoteJornada() {
+  async function handleEmitirLoteJornada(modo: 'pdf' | 'imprimir') {
+    if (emitiendo) return;
     if (!evAbierto || !jornSelEmit.size) {
       props.onToast('Seleccioná al menos un docente presente pendiente.', true);
       return;
     }
-    const elegidos = props.docentes.filter((d) => jornSelEmit.has(d.id));
-    const paginas = elegidos.map((d) => {
-      const inst =
-        props.instituciones.find((i) => i.id === d.institucion_id) || props.instituciones[0] || null;
-      return {
-        meta: metaJorn,
-        ctx: armarContextoDocente({ docente: d, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
-        ...imgsJorn,
-      };
-    });
-
-    imprimirConstanciasA4(paginas, `Constancias ${evAbierto.titulo} (${elegidos.length})`);
-    await marcarConstanciasJornadaEmitidas(evAbierto.id, elegidos.map((d) => d.id));
-    setJornSelEmit(new Set());
-    props.onToast(`${elegidos.length} constancia(s) de jornada listas y marcadas como emitidas`);
-    await props.onRefresh();
+    setEmitiendo(true);
+    try {
+      const elegidos = props.docentes.filter((d) => jornSelEmit.has(d.id));
+      const nombreLote = `Constancias - ${nombreArchivoSeguro(evAbierto.titulo)} (${elegidos.length})`;
+      if (modo === 'pdf') {
+        const imgs = await resolverImagenesFrescas(metaJorn.membrete, jornSello, jornFirma);
+        const paginas = elegidos.map((d) => {
+          const inst =
+            props.instituciones.find((i) => i.id === d.institucion_id) || props.instituciones[0] || null;
+          return {
+            meta: metaJorn,
+            ctx: armarContextoDocente({ docente: d, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
+            ...imgs,
+          };
+        });
+        await generarConstanciasPdf(paginas, `${nombreLote}.pdf`);
+      } else {
+        await imprimirConstanciasA4(async () => {
+          const imgs = await resolverImagenesFrescas(metaJorn.membrete, jornSello, jornFirma);
+          return elegidos.map((d) => {
+            const inst =
+              props.instituciones.find((i) => i.id === d.institucion_id) || props.instituciones[0] || null;
+            return {
+              meta: metaJorn,
+              ctx: armarContextoDocente({ docente: d, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
+              ...imgs,
+            };
+          });
+        }, nombreLote);
+      }
+      await marcarConstanciasJornadaEmitidas(evAbierto.id, elegidos.map((d) => d.id));
+      setJornSelEmit(new Set());
+      props.onToast(
+        modo === 'pdf'
+          ? `PDF con ${elegidos.length} constancia(s) descargado y marcado como emitido`
+          : `${elegidos.length} constancia(s) de jornada listas para imprimir y marcadas como emitidas`
+      );
+      await props.onRefresh();
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : 'Error generando constancias', true);
+    } finally {
+      setEmitiendo(false);
+    }
   }
 
   const docsFiltradosLab = useMemo(() => {
@@ -1330,18 +1429,28 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
-                  disabled={!docLabSel}
+                  disabled={!docLabSel || emitiendo}
                   onClick={() => emitirLaboral('pdf')}
+                  title="Descargar archivo PDF directo a tu PC"
                 >
-                  <Printer size={13} /> Imprimir / PDF
+                  <Download size={13} /> {emitiendo ? 'Generando…' : 'Descargar PDF'}
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
-                  disabled={!docLabSel}
+                  disabled={!docLabSel || emitiendo}
+                  onClick={() => emitirLaboral('imprimir')}
+                  title="Abrir vista de impresión directa"
+                >
+                  <Printer size={13} /> Imprimir
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!docLabSel || emitiendo}
                   onClick={() => emitirLaboral('docx')}
                 >
-                  <Download size={13} /> Word (.docx)
+                  <Download size={13} /> Word
                 </button>
                 <button
                   type="button"
@@ -1636,16 +1745,28 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
+                  disabled={emitiendo}
                   onClick={() => emitirGeneral('pdf')}
+                  title="Descargar archivo PDF directo a tu PC"
                 >
-                  <Printer size={13} /> Imprimir / PDF
+                  <Download size={13} /> {emitiendo ? 'Generando…' : 'Descargar PDF'}
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
+                  disabled={emitiendo}
+                  onClick={() => emitirGeneral('imprimir')}
+                  title="Abrir vista de impresión directa"
+                >
+                  <Printer size={13} /> Imprimir
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={emitiendo}
                   onClick={() => emitirGeneral('docx')}
                 >
-                  <Download size={13} /> Word (.docx)
+                  <Download size={13} /> Word
                 </button>
                 <button
                   type="button"
@@ -1958,14 +2079,24 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   >
                     Seleccionar pendientes ({pendientesEvCount})
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={!jornSelEmit.size}
-                    onClick={handleEmitirLoteJornada}
-                  >
-                    <Printer size={14} /> Emitir {jornSelEmit.size} constancia(s) (PDF / Imprimir)
-                  </button>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={!jornSelEmit.size || emitiendo}
+                      onClick={() => handleEmitirLoteJornada('pdf')}
+                    >
+                      <Download size={14} /> {emitiendo ? 'Generando…' : `Descargar PDF (${jornSelEmit.size})`}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!jornSelEmit.size || emitiendo}
+                      onClick={() => handleEmitirLoteJornada('imprimir')}
+                    >
+                      <Printer size={14} /> Imprimir ({jornSelEmit.size})
+                    </button>
+                  </div>
                 </div>
               </>
             )}

@@ -9,6 +9,7 @@
  * - Importación de Horas Planta (.xlsx) y Listas históricas (.xlsx / .docx)
  */
 import ExcelJS from 'exceljs';
+import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import {
   AlignmentType,
@@ -64,39 +65,95 @@ export function nombreArchivoSeguro(nombre: string): string {
   return (nombre || 'documento').replace(/[\\/:*?"<>|]+/g, '').trim() || 'documento';
 }
 
-async function cargarImagenBytes(url: string): Promise<{ bytes: Uint8Array; type: 'png' | 'jpg'; width: number; height: number } | null> {
+interface ImagenCargada {
+  bytes: Uint8Array;
+  dataUrl: string;
+  type: 'png' | 'jpg';
+  width: number;
+  height: number;
+}
+
+function bytesADataUrl(bytes: Uint8Array, mime: string): string {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return `data:${mime};base64,${btoa(bin)}`;
+}
+
+function dataUrlABytes(dataUrl: string): Uint8Array {
+  const b64 = dataUrl.split(',')[1] || '';
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function cargarImagenEnNavegador(blob: Blob): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const objUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(img);
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(objUrl);
+      reject(err);
+    };
+    img.src = objUrl;
+  });
+}
+
+async function cargarImagenBytes(url: string): Promise<ImagenCargada | null> {
   if (!url) return null;
   try {
-    const res = await fetch(url);
+    const absUrl = url.startsWith('data:')
+      ? url
+      : new URL(url, window.location.origin).href;
+    const res = await fetch(absUrl, { mode: 'cors', credentials: 'same-origin' });
     if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    const mime = res.headers.get('content-type') || '';
-    const isJpg = mime.includes('jpeg') || mime.includes('jpg') || /\.jpe?g(\?|$)/i.test(url);
-    const dims = await obtenerDimensionesImagen(bytes, isJpg ? 'image/jpeg' : 'image/png');
-    return { bytes, type: isJpg ? 'jpg' : 'png', width: dims.width, height: dims.height };
+    const blob = await res.blob();
+    const mimeRaw = (blob.type || res.headers.get('content-type') || '').toLowerCase();
+    const imgEl = await cargarImagenEnNavegador(blob);
+    const width = imgEl.naturalWidth || 600;
+    const height = imgEl.naturalHeight || 120;
+
+    const esPng = mimeRaw.includes('png') || /\.png(\?|$)/i.test(absUrl);
+    const esJpg = mimeRaw.includes('jpeg') || mimeRaw.includes('jpg') || /\.jpe?g(\?|$)/i.test(absUrl);
+
+    if (esPng || esJpg) {
+      const buf = await blob.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const mime = esJpg ? 'image/jpeg' : 'image/png';
+      return {
+        bytes,
+        dataUrl: bytesADataUrl(bytes, mime),
+        type: esJpg ? 'jpg' : 'png',
+        width,
+        height,
+      };
+    }
+
+    // Convertir WebP / otros formatos a PNG real para compatibilidad total con jsPDF, Word e impresión
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(imgEl, 0, 0);
+    const dataUrl = canvas.toDataURL('image/png');
+    return {
+      bytes: dataUrlABytes(dataUrl),
+      dataUrl,
+      type: 'png',
+      width,
+      height,
+    };
   } catch {
     return null;
   }
-}
-
-function obtenerDimensionesImagen(bytes: Uint8Array, mime: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve) => {
-    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || 600;
-      const h = img.naturalHeight || 120;
-      URL.revokeObjectURL(url);
-      resolve({ width: w, height: h });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve({ width: 600, height: 120 });
-    };
-    img.src = url;
-  });
 }
 
 // ── CONSTANCIA EN WORD (.DOCX) ──────────────────────────────────────────────
@@ -414,12 +471,39 @@ export interface PaginaConstanciaPdf {
 const POS_MM = { pegado: 6, normal: 16, medio: 28, centrado: 45 } as const;
 const ESP_MM = { compacto: 10, normal: 21, amplio: 38 } as const;
 
-export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVentana: string): void {
+export async function imprimirConstanciasA4(
+  paginasInput: PaginaConstanciaPdf[] | (() => Promise<PaginaConstanciaPdf[]>),
+  tituloVentana: string
+): Promise<void> {
+  // Abrir la ventana síncronamente dentro del clic para que el navegador no la bloquee
   const win = window.open('', '_blank', 'width=900,height=780');
   if (!win) {
-    alert('Habilitá las ventanas emergentes para imprimir o guardar el PDF.');
+    alert('Habilitá las ventanas emergentes para imprimir.');
     return;
   }
+  win.document.write(
+    `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escaparHtml(tituloVentana)}</title></head><body style="font-family:system-ui,sans-serif;padding:40px;text-align:center;color:#334155">Preparando constancia con membrete, sello y firma…</body></html>`
+  );
+  win.document.close();
+
+  const paginas = typeof paginasInput === 'function' ? await paginasInput() : paginasInput;
+
+  // Descargar y embeber TODAS las imágenes en base64 (evita rutas relativas rotas o tokens vencidos en about:blank)
+  const urlsUnicas = new Set<string>();
+  for (const p of paginas) {
+    if (p.headerImgUrl) urlsUnicas.add(p.headerImgUrl);
+    if (p.footerImgUrl) urlsUnicas.add(p.footerImgUrl);
+    if (p.selloImgUrl) urlsUnicas.add(p.selloImgUrl);
+    if (p.firmaImgUrl) urlsUnicas.add(p.firmaImgUrl);
+  }
+  const mapaDataUrl = new Map<string, string>();
+  await Promise.all(
+    [...urlsUnicas].map(async (u) => {
+      const cargada = await cargarImagenBytes(u);
+      if (cargada?.dataUrl) mapaDataUrl.set(u, cargada.dataUrl);
+    })
+  );
+  const imgSrc = (u?: string) => (u ? mapaDataUrl.get(u) || new URL(u, window.location.origin).href : '');
 
   const hojasHtml = paginas
     .map((p) => {
@@ -442,9 +526,14 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
       const selloImgStyle = `max-width:${selloMaxW}mm;max-height:${selloMaxH}mm;object-fit:contain;${selloDesp ? `transform:translateX(${selloDesp}mm);` : ''}`;
       const firmaImgStyle = `max-width:${firmaMaxW}mm;max-height:${firmaMaxH}mm;object-fit:contain;display:block;margin:0 auto 2mm;`;
 
+      const hdrData = imgSrc(p.headerImgUrl);
+      const ftrData = imgSrc(p.footerImgUrl);
+      const selloData = imgSrc(p.selloImgUrl);
+      const firmaData = imgSrc(p.firmaImgUrl);
+
       let hdrHtml = '';
-      if (p.headerImgUrl) {
-        hdrHtml = `<div class="hdr-img"><img src="${escaparHtml(p.headerImgUrl)}" alt="Membrete" /></div>`;
+      if (hdrData) {
+        hdrHtml = `<div class="hdr-img"><img src="${hdrData}" alt="Membrete" /></div>`;
       } else if (m.membrete === 'texto') {
         const l1 = reemplazarMarcadores(m.membrete_l1 || '', p.ctx);
         const l2 = reemplazarMarcadores(m.membrete_l2 || '', p.ctx);
@@ -461,8 +550,8 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
         .map((bl) => `<p>${bl.split('\n').map(renderLineaHtml).join('<br/>')}</p>`)
         .join('');
 
-      const ftrHtml = p.footerImgUrl
-        ? `<div class="ftr-img"><img src="${escaparHtml(p.footerImgUrl)}" alt="Pie" /></div>`
+      const ftrHtml = ftrData
+        ? `<div class="ftr-img"><img src="${ftrData}" alt="Pie" /></div>`
         : '';
 
       return `<section class="hoja" style="font-family:'${escaparHtml(m.fuente)}',sans-serif;font-size:${m.tamano_cuerpo}pt;line-height:${m.interlineado}">
@@ -476,9 +565,9 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
           ${parasHtml}
         </div>
         <div class="firmas pos-${selloPos}" style="margin-top:${gapFirma}mm">
-          <div class="sello-col">${p.selloImgUrl ? `<img src="${escaparHtml(p.selloImgUrl)}" alt="Sello" style="${selloImgStyle}" />` : ''}</div>
+          <div class="sello-col">${selloData ? `<img src="${selloData}" alt="Sello" style="${selloImgStyle}" />` : ''}</div>
           <div class="firma-col">
-            ${p.firmaImgUrl ? `<img src="${escaparHtml(p.firmaImgUrl)}" alt="Firma" style="${firmaImgStyle}" />` : '<div style="height:20mm"></div>'}
+            ${firmaData ? `<img src="${firmaData}" alt="Firma" style="${firmaImgStyle}" />` : '<div style="height:20mm"></div>'}
             ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie.trim()).replace(/\r?\n/g, '<br/>')}</div>` : ''}
           </div>
         </div>
@@ -487,6 +576,7 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
     })
     .join('');
 
+  win.document.open();
   win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escaparHtml(tituloVentana)}</title>
   <style>
     @page { size: A4; margin: 0; }
@@ -521,13 +611,404 @@ export function imprimirConstanciasA4(paginas: PaginaConstanciaPdf[], tituloVent
     }
   </style></head><body>
     <div class="toolbar">
-      <span>${escaparHtml(tituloVentana)} · Elegí <strong>Guardar como PDF</strong> o tu impresora</span>
-      <button onclick="window.print()">Imprimir / Guardar PDF</button>
+      <span>${escaparHtml(tituloVentana)} · Elegí tu impresora o <strong>Guardar como PDF</strong></span>
+      <button onclick="window.print()">Imprimir</button>
     </div>
     ${hojasHtml}
-    <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
+    <script>
+      (function(){
+        var imgs = Array.prototype.slice.call(document.images || []);
+        Promise.all(imgs.map(function(img){
+          if (img.decode) return img.decode().catch(function(){});
+          return Promise.resolve();
+        })).then(function(){
+          setTimeout(function(){ window.print(); }, 180);
+        });
+      })();
+    </script>
   </body></html>`);
   win.document.close();
+}
+
+// ── DESCARGA DIRECTA DE CONSTANCIA(S) EN PDF VECTORIAL A4 (SIN POPUP) ──────
+
+function sanitizarPdfTexto(s: string): string {
+  return String(s || '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u00A0/g, ' ');
+}
+
+function pdfFontFamily(fuente: string): 'helvetica' | 'times' {
+  const low = (fuente || '').toLowerCase();
+  if (low.includes('times') || low.includes('georgia')) return 'times';
+  return 'helvetica';
+}
+
+function pdfFontStyle(negrita?: boolean, cursiva?: boolean): 'normal' | 'bold' | 'italic' | 'bolditalic' {
+  if (negrita && cursiva) return 'bolditalic';
+  if (negrita) return 'bold';
+  if (cursiva) return 'italic';
+  return 'normal';
+}
+
+function ajustarCajaProporcional(
+  natW: number,
+  natH: number,
+  maxW: number,
+  maxH: number
+): { w: number; h: number } {
+  const r = natW > 0 && natH > 0 ? natW / natH : 2;
+  let w = maxW;
+  let h = w / r;
+  if (h > maxH) {
+    h = maxH;
+    w = h * r;
+  }
+  return { w, h };
+}
+
+interface PalabraPdf {
+  texto: string;
+  negrita?: boolean;
+  cursiva?: boolean;
+  subrayado?: boolean;
+  width: number;
+}
+
+function dibujarBloqueEstilizadoPdf(
+  doc: jsPDF,
+  bloque: string,
+  params: {
+    x: number;
+    y: number;
+    maxW: number;
+    family: 'helvetica' | 'times';
+    fontSizePt: number;
+    lineHeightMm: number;
+    align: 'justify' | 'left' | 'center';
+  }
+): number {
+  const { x, maxW, family, fontSizePt, lineHeightMm, align } = params;
+  let y = params.y;
+  doc.setFontSize(fontSizePt);
+  doc.setTextColor(17, 24, 39);
+
+  const sublineas = bloque.split('\n');
+  for (let sIdx = 0; sIdx < sublineas.length; sIdx++) {
+    const sublinea = sanitizarPdfTexto(sublineas[sIdx]);
+    const runs = parsearEstilosLinea(sublinea);
+    const palabras: PalabraPdf[] = [];
+
+    for (const r of runs) {
+      const style = pdfFontStyle(r.negrita, r.cursiva);
+      doc.setFont(family, style);
+      const partes = r.texto.split(/(\s+)/);
+      for (const p of partes) {
+        if (!p || /^\s+$/.test(p)) continue;
+        palabras.push({
+          texto: p,
+          negrita: r.negrita,
+          cursiva: r.cursiva,
+          subrayado: r.subrayado,
+          width: doc.getTextWidth(p),
+        });
+      }
+    }
+
+    if (!palabras.length) {
+      y += lineHeightMm;
+      continue;
+    }
+
+    doc.setFont(family, 'normal');
+    const spaceW = doc.getTextWidth(' ');
+
+    // Word wrap por línea
+    const lineas: PalabraPdf[][] = [];
+    let actual: PalabraPdf[] = [];
+    let anchoActual = 0;
+    for (const w of palabras) {
+      const agregado = actual.length ? spaceW + w.width : w.width;
+      if (actual.length && anchoActual + agregado > maxW) {
+        lineas.push(actual);
+        actual = [w];
+        anchoActual = w.width;
+      } else {
+        actual.push(w);
+        anchoActual += agregado;
+      }
+    }
+    if (actual.length) lineas.push(actual);
+
+    for (let li = 0; li < lineas.length; li++) {
+      const ln = lineas[li];
+      const esUltima = li === lineas.length - 1;
+      const sumWords = ln.reduce((acc, p) => acc + p.width, 0);
+      const totalNatural = sumWords + spaceW * Math.max(0, ln.length - 1);
+
+      let curX = x;
+      let gap = spaceW;
+      if (align === 'center') {
+        curX = x + Math.max(0, (maxW - totalNatural) / 2);
+      } else if (align === 'justify' && !esUltima && ln.length > 1) {
+        gap = (maxW - sumWords) / (ln.length - 1);
+        // Evitar espacios exagerados si una línea quedó con solo 2 palabras muy cortas
+        if (gap > spaceW * 3.8) gap = spaceW;
+      }
+
+      for (let wi = 0; wi < ln.length; wi++) {
+        const w = ln[wi];
+        doc.setFont(family, pdfFontStyle(w.negrita, w.cursiva));
+        doc.text(w.texto, curX, y);
+        if (w.subrayado) {
+          doc.setDrawColor(17, 24, 39);
+          doc.setLineWidth(0.25);
+          doc.line(curX, y + 0.7, curX + w.width, y + 0.7);
+        }
+        curX += w.width + gap;
+      }
+      y += lineHeightMm;
+    }
+  }
+
+  return y;
+}
+
+export async function generarConstanciasPdf(
+  paginas: PaginaConstanciaPdf[],
+  nombreArchivo: string
+): Promise<void> {
+  if (!paginas.length) return;
+
+  // Descargar todas las imágenes únicas en paralelo (con conversión automática PNG/JPG)
+  const urlsUnicas = new Set<string>();
+  for (const p of paginas) {
+    if (p.headerImgUrl) urlsUnicas.add(p.headerImgUrl);
+    if (p.footerImgUrl) urlsUnicas.add(p.footerImgUrl);
+    if (p.selloImgUrl) urlsUnicas.add(p.selloImgUrl);
+    if (p.firmaImgUrl) urlsUnicas.add(p.firmaImgUrl);
+  }
+  const cacheImg = new Map<string, ImagenCargada>();
+  await Promise.all(
+    [...urlsUnicas].map(async (u) => {
+      const cargada = await cargarImagenBytes(u);
+      if (cargada) cacheImg.set(u, cargada);
+    })
+  );
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210;
+  const pageH = 297;
+  const marginX = 22;
+  const contentW = pageW - marginX * 2; // 166 mm
+
+  paginas.forEach((p, idx) => {
+    if (idx > 0) doc.addPage('a4', 'portrait');
+
+    const m = p.meta;
+    const family = pdfFontFamily(m.fuente);
+    const titulo = sanitizarPdfTexto(reemplazarMarcadores(m.titulo || '', p.ctx));
+    const cuerpo = reemplazarMarcadores(m.cuerpo || '', p.ctx);
+    const pie = sanitizarPdfTexto(reemplazarMarcadores(m.pie_firma ?? '{{ pie_firma }}', p.ctx)).trim();
+
+    let y = 14;
+
+    // 1. Membrete superior
+    const hdrImg = p.headerImgUrl ? cacheImg.get(p.headerImgUrl) : undefined;
+    if (hdrImg) {
+      const { w, h } = ajustarCajaProporcional(hdrImg.width, hdrImg.height, contentW, 36);
+      const imgX = marginX + (contentW - w) / 2;
+      doc.addImage(hdrImg.dataUrl, hdrImg.type === 'jpg' ? 'JPEG' : 'PNG', imgX, y, w, h, undefined, 'FAST');
+      y += h + 3;
+    } else if (m.membrete === 'texto') {
+      const l1 = sanitizarPdfTexto(reemplazarMarcadores(m.membrete_l1 || '', p.ctx));
+      const l2 = sanitizarPdfTexto(reemplazarMarcadores(m.membrete_l2 || '', p.ctx));
+      const l3 = sanitizarPdfTexto(reemplazarMarcadores(m.membrete_l3 || '', p.ctx));
+      if (l1) {
+        doc.setFont(family, 'bold');
+        doc.setFontSize(13);
+        doc.setTextColor(17, 24, 39);
+        doc.text(l1, pageW / 2, y + 5, { align: 'center' });
+        y += 6.5;
+      }
+      doc.setFont(family, 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(71, 85, 105);
+      if (l2) {
+        doc.text(l2, pageW / 2, y + 4, { align: 'center' });
+        y += 4.6;
+      }
+      if (l3) {
+        doc.text(l3, pageW / 2, y + 4, { align: 'center' });
+        y += 4.6;
+      }
+      doc.setDrawColor(30, 41, 59);
+      doc.setLineWidth(0.45);
+      doc.line(marginX, y + 2.5, pageW - marginX, y + 2.5);
+      y += 5;
+    }
+
+    // 2. Bajar texto bajo membrete
+    y += POS_MM[m.posicion_vertical || 'normal'] || 16;
+
+    // 3. Título centrado
+    if (titulo.trim()) {
+      const tamTit = Number(m.tamano_titulo) || 16;
+      const titStyle = pdfFontStyle(m.titulo_negrita !== false, Boolean(m.titulo_cursiva));
+      doc.setFont(family, titStyle);
+      doc.setFontSize(tamTit);
+      doc.setTextColor(17, 24, 39);
+      const titTxt = titulo.trim();
+      doc.text(titTxt, pageW / 2, y, { align: 'center' });
+      if (m.titulo_subrayado !== false) {
+        const tw = doc.getTextWidth(titTxt);
+        doc.setDrawColor(17, 24, 39);
+        doc.setLineWidth(0.35);
+        doc.line((pageW - tw) / 2, y + 1.1, (pageW + tw) / 2, y + 1.1);
+      }
+      y += 10;
+    }
+
+    // 4. Cuerpo (párrafos con negrita, cursiva, subrayado y alineación real)
+    const tamCuerpo = Number(m.tamano_cuerpo) || 12;
+    const inter = Number(m.interlineado) || 1.35;
+    const lineHeightMm = tamCuerpo * 0.3528 * inter;
+    const alignPdf: 'justify' | 'left' | 'center' =
+      m.alineacion === 'izquierda' ? 'left' : m.alineacion === 'centrado' ? 'center' : 'justify';
+
+    const bloques = cuerpo.split(/\n{2,}/);
+    for (const bl of bloques) {
+      y = dibujarBloqueEstilizadoPdf(doc, bl, {
+        x: marginX,
+        y,
+        maxW: contentW,
+        family,
+        fontSizePt: tamCuerpo,
+        lineHeightMm,
+        align: alignPdf,
+      });
+      y += 4.2;
+    }
+
+    // 5. Bloque Sello + Firma + Pie multilínea
+    const gapFirma = ESP_MM[m.espacio_firma || 'normal'] || 21;
+    const selloTam = Number(m.sello_tamano) || 125;
+    const firmaTam = Number(m.firma_tamano) || 115;
+    const selloPos = m.sello_posicion || 'balanceado';
+    const selloDesp = Number(m.sello_desplazamiento) || 0;
+
+    const selloImg = p.selloImgUrl ? cacheImg.get(p.selloImgUrl) : undefined;
+    const firmaImg = p.firmaImgUrl ? cacheImg.get(p.firmaImgUrl) : undefined;
+
+    const selloBox = selloImg
+      ? ajustarCajaProporcional(selloImg.width, selloImg.height, 38 * (selloTam / 100), 32 * (selloTam / 100))
+      : { w: 0, h: 0 };
+    const firmaBox = firmaImg
+      ? ajustarCajaProporcional(firmaImg.width, firmaImg.height, 46 * (firmaTam / 100), 22 * (firmaTam / 100))
+      : { w: 0, h: 16 };
+
+    const lineasPie = pie ? pie.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
+    const pieAltura = lineasPie.length ? 3 + lineasPie.length * 4.6 : 0;
+    const firmaTotalH = firmaBox.h + (lineasPie.length ? 2 : 0) + pieAltura;
+    const bloqueH = Math.max(selloBox.h, firmaTotalH, 22);
+
+    // Reservar espacio para pie institucional si existe
+    const ftrImg = p.footerImgUrl ? cacheImg.get(p.footerImgUrl) : undefined;
+    const ftrBox = ftrImg ? ajustarCajaProporcional(ftrImg.width, ftrImg.height, contentW, 22) : { w: 0, h: 0 };
+    const maxYBottom = pageH - 14 - (ftrBox.h ? ftrBox.h + 5 : 0);
+
+    let yBloqueTop = y + gapFirma - 3;
+    if (yBloqueTop + bloqueH > maxYBottom) {
+      yBloqueTop = Math.max(y + 6, maxYBottom - bloqueH);
+    }
+    const yBottom = yBloqueTop + bloqueH;
+
+    // Coordenadas horizontales según selloPos
+    const colW = contentW * 0.48;
+    let firmaCenterX = marginX + contentW - colW / 2;
+    let selloX = marginX + (colW - selloBox.w) / 2;
+
+    if (selloPos === 'izquierda') {
+      selloX = marginX;
+    } else if (selloPos === 'juntos_derecha') {
+      firmaCenterX = marginX + contentW - (contentW * 0.44) / 2;
+      selloX = firmaCenterX - (contentW * 0.44) / 2 - 8 - selloBox.w;
+    } else if (selloPos === 'invertidos') {
+      firmaCenterX = marginX + colW / 2;
+      selloX = marginX + contentW - colW + (colW - selloBox.w) / 2;
+    }
+    selloX += selloDesp;
+
+    // Dibujar sello alineado al fondo del bloque
+    if (selloImg && selloBox.w > 0) {
+      const selloY = yBottom - selloBox.h;
+      doc.addImage(
+        selloImg.dataUrl,
+        selloImg.type === 'jpg' ? 'JPEG' : 'PNG',
+        selloX,
+        selloY,
+        selloBox.w,
+        selloBox.h,
+        undefined,
+        'FAST'
+      );
+    }
+
+    // Dibujar firma + línea + pie multilínea centrado alineado al fondo del bloque
+    const firmaBlockTop = yBottom - firmaTotalH;
+    if (firmaImg && firmaBox.w > 0) {
+      doc.addImage(
+        firmaImg.dataUrl,
+        firmaImg.type === 'jpg' ? 'JPEG' : 'PNG',
+        firmaCenterX - firmaBox.w / 2,
+        firmaBlockTop,
+        firmaBox.w,
+        firmaBox.h,
+        undefined,
+        'FAST'
+      );
+    }
+    if (lineasPie.length) {
+      const yLinea = firmaBlockTop + firmaBox.h + 2;
+      const anchoLinea = Math.min(72, colW - 4);
+      doc.setDrawColor(51, 65, 85);
+      doc.setLineWidth(0.3);
+      doc.line(firmaCenterX - anchoLinea / 2, yLinea, firmaCenterX + anchoLinea / 2, yLinea);
+
+      doc.setFont(family, 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(17, 24, 39);
+      let yPie = yLinea + 4.2;
+      for (const ln of lineasPie) {
+        doc.text(ln, firmaCenterX, yPie, { align: 'center' });
+        yPie += 4.5;
+      }
+    }
+
+    // 6. Pie institucional anclado al fondo de la hoja A4
+    if (ftrImg && ftrBox.w > 0) {
+      const ftrX = marginX + (contentW - ftrBox.w) / 2;
+      const ftrY = pageH - 12 - ftrBox.h;
+      doc.addImage(
+        ftrImg.dataUrl,
+        ftrImg.type === 'jpg' ? 'JPEG' : 'PNG',
+        ftrX,
+        ftrY,
+        ftrBox.w,
+        ftrBox.h,
+        undefined,
+        'FAST'
+      );
+    }
+  });
+
+  const finalName = nombreArchivo.toLowerCase().endsWith('.pdf')
+    ? nombreArchivo
+    : `${nombreArchivo}.pdf`;
+  doc.save(finalName);
 }
 
 // ── LIBROS DE ASISTENCIA (.DOCX CON DIAGONALES XML EXACTAS) ────────────────
