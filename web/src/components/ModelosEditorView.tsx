@@ -192,7 +192,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
     const base = { ...PRESETS_OFICIALES[uso] };
     setEditorTab('texto');
     setDraft({
-      nombre: `Modelo ${USO_LABELS[uso].titulo.toLowerCase()} personalizado`,
+      nombre: '',
       uso,
       predeterminada: false,
       meta: base,
@@ -559,35 +559,9 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
             <div>
               <h2 className="page-title">Modelos, membretes y sellos</h2>
               <p className="page-sub">
-                Personalizá tus constancias con vista previa A4 en vivo, sin tocar código ni archivos Word complicados.
+                Elegí una categoría abajo para importar una constancia desde Word (.docx) o escribir un modelo nuevo con vista previa A4 en vivo.
               </p>
             </div>
-            {tab === 'modelos' && (
-              <div className="row" style={{ gap: 8 }}>
-                <label
-                  className="btn"
-                  style={{ cursor: importandoDocx ? 'wait' : 'pointer', opacity: importandoDocx ? 0.6 : 1 }}
-                  title="Subí un archivo .docx para convertirlo en modelo editable"
-                >
-                  <Upload size={14} /> {importandoDocx ? 'Importando Word…' : 'Importar desde Word (.docx)'}
-                  <input
-                    type="file"
-                    accept=".docx"
-                    disabled={importandoDocx}
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      const usoDef: UsoPlantilla = usoFiltro === 'todos' ? 'general' : usoFiltro;
-                      if (f) void handleImportarModeloDocx(f, usoDef);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-                <button className="btn btn-primary" type="button" onClick={() => abrirNuevoModelo('laboral')}>
-                  <Plus size={15} /> Nuevo modelo
-                </button>
-              </div>
-            )}
           </div>
 
           {/* 3 pestañas grandes */}
@@ -669,11 +643,11 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                   </div>
                   <div className="row" style={{ gap: 6 }}>
                     <label
-                      className="btn btn-sm"
-                      style={{ cursor: importandoDocx ? 'wait' : 'pointer' }}
-                      title={`Subir un Word (.docx) como modelo de ${USO_LABELS[uso].titulo.toLowerCase()}`}
+                      className="btn btn-sm btn-primary"
+                      style={{ cursor: importandoDocx ? 'wait' : 'pointer', opacity: importandoDocx ? 0.65 : 1 }}
+                      title={`Subir un archivo Word (.docx) como modelo de ${USO_LABELS[uso].titulo.toLowerCase()}`}
                     >
-                      <Upload size={13} /> Importar Word (.docx)
+                      <Upload size={13} /> {importandoDocx ? 'Importando…' : 'Importar desde Word (.docx)'}
                       <input
                         type="file"
                         accept=".docx"
@@ -690,8 +664,9 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                       type="button"
                       className="btn btn-sm"
                       onClick={() => abrirNuevoModelo(uso)}
+                      title="Empezar un modelo nuevo escribiéndolo en el editor visual"
                     >
-                      <Plus size={14} /> Crear desde base
+                      <Plus size={14} /> Escribir modelo nuevo
                     </button>
                   </div>
                 </div>

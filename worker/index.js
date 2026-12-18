@@ -88,7 +88,7 @@ export default {
     }
 
     if (url.pathname === '/api/health') {
-      return json({ ok: true, servicio: 'docentes-hoelters', version: '3.4.0' }, 200, {
+      return json({ ok: true, servicio: 'docentes-hoelters', version: '3.4.1' }, 200, {
         'Cache-Control': 'no-store',
       });
     }
