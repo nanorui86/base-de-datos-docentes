@@ -31,6 +31,7 @@ import {
   armarContextoDocente,
   armarContextoGeneral,
   combinarFormatoMeta,
+  extraerCamposExtraGeneral,
   resolverMeta,
 } from '../lib/constancias';
 import {
@@ -807,6 +808,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [genVinc, setGenVinc] = useState('');
   const [genAlum, setGenAlum] = useState('');
   const [genCurso, setGenCurso] = useState('');
+  const [genExtras, setGenExtras] = useState<Record<string, string>>({});
   const [genMotivo, setGenMotivo] = useState(MOTIVOS_GEN[0].txt);
   const [genFecha, setGenFecha] = useState(hoy);
   const [genLoc, setGenLoc] = useState('Villa Ballester');
@@ -835,6 +837,10 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     () => /\{\{\s*(tratamiento_art|tratamiento|persona_completa)\s*\}\}/.test(metaGen.cuerpo || ''),
     [metaGen.cuerpo]
   );
+  const camposExtraGen = useMemo(
+    () => extraerCamposExtraGeneral(metaGen.cuerpo || ''),
+    [metaGen.cuerpo]
+  );
 
   function seleccionarModeloGen(nuevoId: string) {
     setGenPlantillaId(nuevoId);
@@ -855,6 +861,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         vinculo: genVinc,
         alumno: genAlum,
         curso: genCurso,
+        extras: genExtras,
         motivo: genMotivo,
         fecha: genFecha,
         localidad: genLoc,
@@ -862,7 +869,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         pieFirma: genPie,
         institucion: props.instituciones[0] || null,
       }),
-    [genTrat, genNombre, genDni, genVinc, genAlum, genCurso, genMotivo, genFecha, genLoc, genDest, genPie, props.instituciones]
+    [genTrat, genNombre, genDni, genVinc, genAlum, genCurso, genExtras, genMotivo, genFecha, genLoc, genDest, genPie, props.instituciones]
   );
 
   const imgsGen = resolverImagenes(metaGen.membrete, genSello, genFirma);
@@ -1590,6 +1597,41 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     <input type="date" value={genFecha} onChange={(e) => setGenFecha(e.target.value)} />
                   </div>
                 </div>
+
+                {camposExtraGen.length > 0 && (
+                  <div className={camposExtraGen.length > 1 ? 'form-2' : undefined}>
+                    {camposExtraGen.map((clave) => {
+                      const esAnios = clave === 'anios_cursados';
+                      const etiqueta = esAnios
+                        ? 'Años cursados'
+                        : clave.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+                      return (
+                        <div className="field" key={clave}>
+                          <label>{etiqueta}</label>
+                          <input
+                            type="text"
+                            list={esAnios ? 'anios-cursados-gen-list' : undefined}
+                            placeholder={esAnios ? 'Ej.: 4 años completos  ó  4' : `Completá ${etiqueta.toLowerCase()}…`}
+                            value={genExtras[clave] || ''}
+                            onChange={(e) =>
+                              setGenExtras((prev) => ({ ...prev, [clave]: e.target.value }))
+                            }
+                          />
+                          {esAnios && (
+                            <datalist id="anios-cursados-gen-list">
+                              <option value="1 año completo" />
+                              <option value="2 años completos" />
+                              <option value="3 años completos" />
+                              <option value="4 años completos" />
+                              <option value="5 años completos" />
+                              <option value="6 años completos" />
+                            </datalist>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="field">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>

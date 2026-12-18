@@ -144,6 +144,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
         vinculo: 'madre del alumno',
         alumno: 'PÉREZ, Tomás',
         curso: '4º año',
+        aniosCursados: '4 años completos',
         motivo: 'asistió a la reunión informativa de padres convocada por Dirección en el horario de 08:30 a 09:45 hs',
         fecha: hoy,
         localidad: 'Villa Ballester',

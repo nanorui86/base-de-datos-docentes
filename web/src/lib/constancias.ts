@@ -185,6 +185,7 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'nombre_completo', etiqueta: 'Nombre y apellido', ejemplo: 'PÉREZ, TOMÁS' },
     { clave: 'dni', etiqueta: 'DNI', ejemplo: '46.111.222' },
     { clave: 'curso', etiqueta: 'Curso / año', ejemplo: '4º' },
+    { clave: 'anios_cursados', etiqueta: 'Años cursados', ejemplo: '4 años completos' },
     { clave: 'motivo', etiqueta: 'Motivo / detalle', ejemplo: 'cursó estudios y tramita analítico parcial…' },
     { clave: 'alumno', etiqueta: 'Alumno/a (si es familiar)', ejemplo: 'PÉREZ, Tomás' },
     { clave: 'vinculo', etiqueta: 'Vínculo familiar', ejemplo: 'madre del alumno' },
@@ -291,6 +292,8 @@ export function armarContextoGeneral(params: {
   vinculo?: string;
   alumno?: string;
   curso?: string;
+  aniosCursados?: string;
+  extras?: Record<string, string>;
   motivo: string;
   fecha: string;
   localidad?: string;
@@ -314,7 +317,15 @@ export function armarContextoGeneral(params: {
   const m = String(params.fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   const nombreClean = params.nombreCompleto.trim();
   const alumnoClean = (params.alumno || '').trim();
+  const extrasLimpios: Record<string, string> = {};
+  if (params.extras) {
+    for (const [k, v] of Object.entries(params.extras)) {
+      extrasLimpios[k] = String(v || '').trim();
+    }
+  }
+  const aniosCursados = (params.aniosCursados ?? extrasLimpios.anios_cursados ?? '').trim();
   return {
+    ...extrasLimpios,
     persona_completa: persona,
     tratamiento: trat,
     tratamiento_art: trat ? tratamientoConArticulo(trat) : '',
@@ -323,6 +334,7 @@ export function armarContextoGeneral(params: {
     vinculo: (params.vinculo || '').trim(),
     alumno: alumnoClean || nombreClean,
     curso: (params.curso || '').trim(),
+    anios_cursados: aniosCursados,
     motivo: params.motivo.trim(),
     escuela: inst?.escuela || 'Escuela Secundaria Hölters',
     cue: inst?.cue || '',
@@ -344,12 +356,57 @@ export function armarContextoGeneral(params: {
   };
 }
 
+const CLAVES_BASE_GENERAL = new Set([
+  'persona_completa',
+  'tratamiento',
+  'tratamiento_art',
+  'nombre_completo',
+  'dni',
+  'vinculo',
+  'alumno',
+  'curso',
+  'motivo',
+  'escuela',
+  'cue',
+  'diegep',
+  'distrito',
+  'region',
+  'nivel',
+  'dia',
+  'mes',
+  'anio',
+  'fecha',
+  'fecha_en_letras',
+  'localidad',
+  'destinatario',
+  'pie_firma',
+]);
+
+/** Devuelve los marcadores adicionales (como anios_cursados u otros propios) presentes en el cuerpo de un modelo general. */
+export function extraerCamposExtraGeneral(texto: string): string[] {
+  const encontrados: string[] = [];
+  const vistos = new Set<string>();
+  const re = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(String(texto || ''))) !== null) {
+    const clave = m[1];
+    if (!CLAVES_BASE_GENERAL.has(clave) && !vistos.has(clave)) {
+      vistos.add(clave);
+      encontrados.push(clave);
+    }
+  }
+  return encontrados;
+}
+
 export function reemplazarMarcadores(texto: string, ctx: Record<string, string>): string {
   const res = String(texto || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, clave) => {
     return ctx[clave] !== undefined ? ctx[clave] : '';
   });
-  // Evitar duplicación involuntaria como "**4º año** año" cuando el modelo ya incluye "año"
-  return res.replace(/(\baño\b(?:\*\*|\*|__)?)\s+año\b/gi, '$1');
+  // Evitar duplicaciones involuntarias cuando el modelo ya incluye "año" o "años completos"
+  return res
+    .replace(/(\baño\b(?:\*\*|\*|__)?)\s+año\b/gi, '$1')
+    .replace(/(\baños?\s+completos?(?:\*\*|\*|__)?)\s+años?\s+completos?\b/gi, '$1')
+    .replace(/(\baños(?:\*\*|\*|__)?)\s+años\b/gi, '$1');
 }
 
 export interface RunEstilo {
