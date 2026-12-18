@@ -143,7 +143,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
         dni: '30112233',
         vinculo: 'madre del alumno',
         alumno: 'PÉREZ, Tomás',
-        curso: '3° Año B',
+        curso: '4º año',
         motivo: 'asistió a la reunión informativa de padres convocada por Dirección en el horario de 08:30 a 09:45 hs',
         fecha: hoy,
         localidad: 'Villa Ballester',

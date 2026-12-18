@@ -1556,13 +1556,23 @@ export function ConstanciasView(props: ConstanciasViewProps) {
 
                 <div className="form-2">
                   <div className="field">
-                    <label>Curso (opcional)</label>
+                    <label>Año / curso (opcional)</label>
                     <input
                       type="text"
-                      placeholder="4º Cs. Sociales"
+                      list="cursos-gen-list"
+                      placeholder="Ej.: 5º  ó  4º año Cs. Sociales"
                       value={genCurso}
                       onChange={(e) => setGenCurso(e.target.value)}
                     />
+                    <datalist id="cursos-gen-list">
+                      <option value="1º" />
+                      <option value="2º" />
+                      <option value="3º" />
+                      <option value="4º" />
+                      <option value="5º" />
+                      <option value="6º" />
+                      <option value="7º" />
+                    </datalist>
                   </div>
                   <div className="field">
                     <label>Fecha</label>

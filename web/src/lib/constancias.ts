@@ -183,7 +183,7 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'persona_completa', etiqueta: 'Persona + DNI + curso/vínculo', ejemplo: 'la Sra. PÉREZ, Ana (DNI 30.111.222), madre del alumno…' },
     { clave: 'nombre_completo', etiqueta: 'Nombre y apellido', ejemplo: 'PÉREZ, TOMÁS' },
     { clave: 'dni', etiqueta: 'DNI', ejemplo: '46.111.222' },
-    { clave: 'curso', etiqueta: 'Curso / año', ejemplo: '4º Año Cs. Sociales' },
+    { clave: 'curso', etiqueta: 'Curso / año', ejemplo: '4º' },
     { clave: 'motivo', etiqueta: 'Motivo / detalle', ejemplo: 'cursó estudios y tramita analítico parcial…' },
     { clave: 'alumno', etiqueta: 'Alumno/a (si es familiar)', ejemplo: 'PÉREZ, Tomás' },
     { clave: 'vinculo', etiqueta: 'Vínculo familiar', ejemplo: 'madre del alumno' },
@@ -344,9 +344,11 @@ export function armarContextoGeneral(params: {
 }
 
 export function reemplazarMarcadores(texto: string, ctx: Record<string, string>): string {
-  return String(texto || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, clave) => {
+  const res = String(texto || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, clave) => {
     return ctx[clave] !== undefined ? ctx[clave] : '';
   });
+  // Evitar duplicación involuntaria como "**4º año** año" cuando el modelo ya incluye "año"
+  return res.replace(/(\baño\b(?:\*\*|\*|__)?)\s+año\b/gi, '$1');
 }
 
 export interface RunEstilo {
