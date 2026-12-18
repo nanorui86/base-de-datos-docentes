@@ -311,14 +311,16 @@ export function armarContextoGeneral(params: {
   persona += ',';
 
   const m = String(params.fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const nombreClean = params.nombreCompleto.trim();
+  const alumnoClean = (params.alumno || '').trim();
   return {
     persona_completa: persona,
     tratamiento: trat,
     tratamiento_art: trat ? tratamientoConArticulo(trat) : '',
-    nombre_completo: params.nombreCompleto.trim().toUpperCase(),
+    nombre_completo: (nombreClean || alumnoClean).toUpperCase(),
     dni: dniFmt,
     vinculo: (params.vinculo || '').trim(),
-    alumno: (params.alumno || '').trim(),
+    alumno: alumnoClean || nombreClean,
     curso: (params.curso || '').trim(),
     motivo: params.motivo.trim(),
     escuela: inst?.escuela || 'Escuela Secundaria Hölters',

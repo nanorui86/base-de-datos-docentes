@@ -846,7 +846,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     () =>
       armarContextoGeneral({
         tratamiento: genTrat,
-        nombreCompleto: genNombre || 'APELLIDO, Nombre',
+        nombreCompleto: genNombre.trim() || genAlum.trim() || 'APELLIDO, Nombre',
         dni: genDni,
         vinculo: genVinc,
         alumno: genAlum,
@@ -865,13 +865,14 @@ export function ConstanciasView(props: ConstanciasViewProps) {
 
   async function emitirGeneral(modo: 'pdf' | 'imprimir' | 'docx') {
     if (emitiendo) return;
-    if (!genNombre.trim()) {
-      props.onToast('Escribí el nombre y apellido de la persona.', true);
+    const nombrePrincipal = genNombre.trim() || genAlum.trim();
+    if (!nombrePrincipal) {
+      props.onToast('Escribí el nombre y apellido de la persona o alumno/a.', true);
       return;
     }
     setEmitiendo(true);
     try {
-      const nombre = `Constancia - ${nombreArchivoSeguro(genNombre)}`;
+      const nombre = `Constancia - ${nombreArchivoSeguro(nombrePrincipal)}`;
       if (modo === 'imprimir') {
         await imprimirConstanciasA4(async () => {
           const imgs = await resolverImagenesFrescas(metaGen.membrete, genSello, genFirma);
@@ -895,7 +896,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       await registrarConstanciaGeneral({
         fecha: genFecha,
         tratamiento: genTrat,
-        nombre_completo: genNombre.trim(),
+        nombre_completo: nombrePrincipal,
         dni: genDni.trim(),
         vinculo: genVinc.trim(),
         alumno: genAlum.trim(),
@@ -1534,7 +1535,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     <input type="text" value={genDni} onChange={(e) => setGenDni(e.target.value)} />
                   </div>
                   <div className="field">
-                    <label>Vínculo (opcional)</label>
+                    <label>Vínculo (solo si es familiar)</label>
                     <input
                       type="text"
                       placeholder="madre del alumno"
@@ -1543,8 +1544,13 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     />
                   </div>
                   <div className="field">
-                    <label>Alumno/a (opcional)</label>
-                    <input type="text" value={genAlum} onChange={(e) => setGenAlum(e.target.value)} />
+                    <label>Hijo/a (solo si es familiar)</label>
+                    <input
+                      type="text"
+                      placeholder="Dejar vacío si es para el alumno"
+                      value={genAlum}
+                      onChange={(e) => setGenAlum(e.target.value)}
+                    />
                   </div>
                 </div>
 
