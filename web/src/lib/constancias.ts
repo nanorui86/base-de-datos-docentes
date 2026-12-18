@@ -55,6 +55,16 @@ export function fechaEnLetras(iso: string): string {
   return `a los ${DIAS_LETRAS[dia] || dia} días del mes de ${mes} del año ${anioTxt}`;
 }
 
+/** Formato "18 de diciembre de 2026" (día en número, mes en letras, año en números). */
+export function fechaDiaMesAnio(iso: string): string {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  const anio = m[1];
+  const mes = (MESES[Number(m[2]) - 1] || '').toLowerCase();
+  const dia = Number(m[3]);
+  return `${dia} de ${mes} de ${anio}`;
+}
+
 export function tratamientoConArticulo(tratamiento: string | null | undefined): string {
   const t = String(tratamiento || '').trim();
   if (!t) return 'el/la docente';
@@ -97,7 +107,7 @@ export const PRESETS_OFICIALES: Record<UsoPlantilla, Required<PlantillaMeta>> = 
     membrete_l3: '{{ nivel }}',
     cuerpo:
       'Se deja constancia que {{ tratamiento_art }} **{{ nombre_completo }}**, DNI N° **{{ dni }}**, {{ texto_laboral }}.\n\n' +
-      'Se extiende la presente en {{ localidad }} {{ fecha_en_letras }} para ser presentada ante **{{ destinatario }}**.',
+      'Se extiende la presente en {{ localidad }}, el {{ fecha }}, para ser presentada ante **{{ destinatario }}**.',
     pie_firma: '{{ pie_firma }}',
     ...FORMATO_DEFECTO,
     tamano_cuerpo: 13,
@@ -127,7 +137,7 @@ export const PRESETS_OFICIALES: Record<UsoPlantilla, Required<PlantillaMeta>> = 
     membrete_l3: '{{ nivel }}',
     cuerpo:
       'Se hace constar que {{ persona_completa }} {{ motivo }}.\n\n' +
-      'Se extiende la presente en {{ localidad }} {{ fecha_en_letras }} para ser presentada ante **{{ destinatario }}**.',
+      'Se extiende la presente en {{ localidad }}, el {{ fecha }}, para ser presentada ante **{{ destinatario }}**.',
     pie_firma: '{{ pie_firma }}',
     ...FORMATO_DEFECTO,
     tamano_cuerpo: 13,
@@ -152,7 +162,7 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'escuela', etiqueta: 'Escuela', ejemplo: 'Escuela Secundaria Hölters' },
     { clave: 'diegep', etiqueta: 'DIEGEP', ejemplo: '4258' },
     { clave: 'localidad', etiqueta: 'Localidad', ejemplo: 'Villa Ballester' },
-    { clave: 'fecha_en_letras', etiqueta: 'Fecha en letras', ejemplo: 'a los catorce días del mes de…' },
+    { clave: 'fecha', etiqueta: 'Fecha (día de mes de año)', ejemplo: '18 de diciembre de 2026' },
     { clave: 'destinatario', etiqueta: 'Ante quién', ejemplo: 'quien corresponda' },
   ],
   jornada: [
@@ -164,6 +174,7 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'turno', etiqueta: 'Turno', ejemplo: 'TARDE' },
     { clave: 'escuela', etiqueta: 'Escuela', ejemplo: 'Instituto Técnico Hölters' },
     { clave: 'cue', etiqueta: 'CUE', ejemplo: '061234500' },
+    { clave: 'fecha', etiqueta: 'Fecha (día de mes de año)', ejemplo: '18 de diciembre de 2026' },
     { clave: 'dia', etiqueta: 'Día', ejemplo: '14' },
     { clave: 'mes', etiqueta: 'Mes', ejemplo: 'DICIEMBRE' },
     { clave: 'anio', etiqueta: 'Año', ejemplo: '2026' },
@@ -179,7 +190,7 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'escuela', etiqueta: 'Escuela', ejemplo: 'Escuela Secundaria Hölters' },
     { clave: 'diegep', etiqueta: 'DIEGEP', ejemplo: '4258' },
     { clave: 'localidad', etiqueta: 'Localidad', ejemplo: 'Villa Ballester' },
-    { clave: 'fecha_en_letras', etiqueta: 'Fecha en letras', ejemplo: 'a los catorce días del mes de…' },
+    { clave: 'fecha', etiqueta: 'Fecha (día de mes de año)', ejemplo: '18 de diciembre de 2026' },
     { clave: 'destinatario', etiqueta: 'Ante quién', ejemplo: 'quien corresponda' },
   ],
 };
@@ -258,6 +269,7 @@ export function armarContextoDocente(params: {
     dia,
     mes,
     anio,
+    fecha: fechaDiaMesAnio(params.fecha),
     fecha_en_letras: fechaEnLetras(params.fecha),
     jornada: ev ? formatoJornada(ev.titulo) : '',
     horas: ev ? String(ev.horas) : '',
@@ -318,6 +330,7 @@ export function armarContextoGeneral(params: {
     dia: m ? String(Number(m[3])) : '',
     mes: m ? MESES[Number(m[2]) - 1] || '' : '',
     anio: m ? m[1] : '',
+    fecha: fechaDiaMesAnio(params.fecha),
     fecha_en_letras: fechaEnLetras(params.fecha),
     localidad: (params.localidad || '').trim() || 'Villa Ballester',
     destinatario: (params.destinatario || '').trim() || 'quien corresponda',
