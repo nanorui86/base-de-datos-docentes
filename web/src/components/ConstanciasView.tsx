@@ -831,6 +831,10 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     () => ({ ...combinarFormatoMeta(metaGenBase, genFmt), pie_firma: genPie }),
     [metaGenBase, genFmt, genPie]
   );
+  const modeloGenUsaTratamiento = useMemo(
+    () => /\{\{\s*(tratamiento_art|tratamiento|persona_completa)\s*\}\}/.test(metaGen.cuerpo || ''),
+    [metaGen.cuerpo]
+  );
 
   function seleccionarModeloGen(nuevoId: string) {
     setGenPlantillaId(nuevoId);
@@ -1514,9 +1518,16 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       <option value="el alumno" />
                       <option value="la alumna" />
                       <option value="el/la alumno/a" />
+                      <option value="el estudiante" />
+                      <option value="la estudiante" />
                       <option value="Sra." />
                       <option value="Sr." />
                     </datalist>
+                    {!modeloGenUsaTratamiento && (
+                      <span className="hint" style={{ fontSize: 10.5, lineHeight: 1.3 }}>
+                        Este modelo no usa «Tratamiento» (si lo querés mostrar, insertá «+ Tratamiento» en el modelo).
+                      </span>
+                    )}
                   </div>
                   <div className="field" style={{ gridColumn: 'span 2' }}>
                     <label>Nombre y apellido *</label>

@@ -69,8 +69,8 @@ export function tratamientoConArticulo(tratamiento: string | null | undefined): 
   const t = String(tratamiento || '').trim();
   if (!t) return 'el/la docente';
   const low = t.toLowerCase();
-  if (/^(sra|srta|profesora|prof\.a|lic\.a|dra)/.test(low)) return `la ${t}`;
-  if (/^(sr|prof|lic|ing|dr)/.test(low)) return `el ${t}`;
+  if (/^(sra|srta|profesora|prof\.a|lic\.a|dra|alumna)\b/.test(low)) return `la ${t}`;
+  if (/^(sr|prof|lic|ing|dr|alumno)\b/.test(low)) return `el ${t}`;
   return t;
 }
 
@@ -181,6 +181,7 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
   ],
   general: [
     { clave: 'persona_completa', etiqueta: 'Persona + DNI + curso/vínculo', ejemplo: 'la Sra. PÉREZ, Ana (DNI 30.111.222), madre del alumno…' },
+    { clave: 'tratamiento_art', etiqueta: 'Tratamiento (el alumno / la Sra.)', ejemplo: 'el alumno' },
     { clave: 'nombre_completo', etiqueta: 'Nombre y apellido', ejemplo: 'PÉREZ, TOMÁS' },
     { clave: 'dni', etiqueta: 'DNI', ejemplo: '46.111.222' },
     { clave: 'curso', etiqueta: 'Curso / año', ejemplo: '4º' },

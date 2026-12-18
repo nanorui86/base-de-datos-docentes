@@ -32,7 +32,7 @@ import type { DatosCompletos } from './types';
 type Seccion = 'docentes' | 'horas' | 'constancias' | 'anio' | 'modelos' | 'config';
 type Tema = 'calido' | 'claro' | 'oscuro';
 
-const APP_VERSION = 'v3.4.5 · Web Supabase';
+const APP_VERSION = 'v3.4.6 · Web Supabase';
 const URL_TRAYECTORIAS = 'https://trayectorias-hoelters.secundaria.workers.dev';
 const URL_TITULOS = 'https://titulos-hoelters.secundaria.workers.dev';
 
