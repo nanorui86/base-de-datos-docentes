@@ -36,6 +36,7 @@ import type {
 } from '../types';
 import {
   escaparHtml,
+  parsearBloqueCuerpo,
   parsearEstilosLinea,
   reemplazarMarcadores,
   renderLineaHtml,
@@ -289,10 +290,71 @@ export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promis
     );
   }
 
+  const alignCssBase =
+    meta.alineacion === 'izquierda' ? 'left' : meta.alineacion === 'centrado' ? 'center' : 'justify';
+  const alignDocxFromCss = {
+    justify: AlignmentType.JUSTIFIED,
+    left: AlignmentType.LEFT,
+    center: AlignmentType.CENTER,
+    right: AlignmentType.RIGHT,
+  } as const;
+
   const cuerpoResuelto = reemplazarMarcadores(meta.cuerpo || '', ctx);
   const bloques = cuerpoResuelto.split(/\n{2,}/);
+  const noBorderEarly = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const cellBordersEarly = {
+    top: noBorderEarly,
+    bottom: noBorderEarly,
+    left: noBorderEarly,
+    right: noBorderEarly,
+  };
+
   bloques.forEach((bloque, idx) => {
-    const lineas = bloque.split('\n');
+    const parsed = parsearBloqueCuerpo(bloque, alignCssBase);
+    if (parsed.tipo === 'espacio') {
+      children.push(new Paragraph({ spacing: { before: 180, after: 180 }, children: [] }));
+      return;
+    }
+    if (parsed.tipo === 'firmas') {
+      const pct = Math.floor(100 / parsed.columnas.length);
+      children.push(
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: { ...cellBordersEarly, insideHorizontal: noBorderEarly, insideVertical: noBorderEarly },
+          rows: [
+            new TableRow({
+              children: parsed.columnas.map(
+                (col) =>
+                  new TableCell({
+                    width: { size: pct, type: WidthType.PERCENTAGE },
+                    borders: cellBordersEarly,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 280, after: 80 },
+                        children: parsearEstilosLinea(col).map(
+                          (r) =>
+                            new TextRun({
+                              text: r.texto,
+                              font: fuente,
+                              size: tamCuerpoHalfPt,
+                              bold: r.negrita,
+                              italics: r.cursiva,
+                              underline: r.subrayado ? { type: UnderlineType.SINGLE } : undefined,
+                            })
+                        ),
+                      }),
+                    ],
+                  })
+              ),
+            }),
+          ],
+        })
+      );
+      return;
+    }
+
+    const lineas = parsed.contenido.split('\n');
     const runs: TextRun[] = [];
     lineas.forEach((ln, li) => {
       if (li > 0) runs.push(new TextRun({ break: 1 }));
@@ -311,7 +373,7 @@ export async function generarConstanciaDocx(params: ParamsConstanciaDoc): Promis
     });
     children.push(
       new Paragraph({
-        alignment: align,
+        alignment: alignDocxFromCss[parsed.align] || align,
         spacing: {
           before: idx === 0 && !tituloFinal.trim() ? spaceTop : 0,
           after: 220,
@@ -547,7 +609,19 @@ export async function imprimirConstanciasA4(
 
       const parasHtml = cuerpo
         .split(/\n{2,}/)
-        .map((bl) => `<p>${bl.split('\n').map(renderLineaHtml).join('<br/>')}</p>`)
+        .map((bl) => {
+          const parsed = parsearBloqueCuerpo(bl, alignCss);
+          if (parsed.tipo === 'espacio') {
+            return '<div style="height:9mm"></div>';
+          }
+          if (parsed.tipo === 'firmas') {
+            const cols = parsed.columnas
+              .map((c) => `<div style="flex:1;text-align:center">${renderLineaHtml(c)}</div>`)
+              .join('');
+            return `<div style="display:flex;justify-content:space-around;gap:12mm;margin:10mm 0 3mm">${cols}</div>`;
+          }
+          return `<p style="text-align:${parsed.align}">${parsed.contenido.split('\n').map(renderLineaHtml).join('<br/>')}</p>`;
+        })
         .join('');
 
       const ftrHtml = ftrData
@@ -688,7 +762,7 @@ function dibujarBloqueEstilizadoPdf(
     family: 'helvetica' | 'times';
     fontSizePt: number;
     lineHeightMm: number;
-    align: 'justify' | 'left' | 'center';
+    align: 'justify' | 'left' | 'center' | 'right';
   }
 ): number {
   const { x, maxW, family, fontSizePt, lineHeightMm, align } = params;
@@ -753,6 +827,8 @@ function dibujarBloqueEstilizadoPdf(
       let gap = spaceW;
       if (align === 'center') {
         curX = x + Math.max(0, (maxW - totalNatural) / 2);
+      } else if (align === 'right') {
+        curX = x + Math.max(0, maxW - totalNatural);
       } else if (align === 'justify' && !esUltima && ln.length > 1) {
         gap = (maxW - sumWords) / (ln.length - 1);
         // Evitar espacios exagerados si una línea quedó con solo 2 palabras muy cortas
@@ -881,14 +957,32 @@ export async function generarConstanciasPdf(
 
     const bloques = cuerpo.split(/\n{2,}/);
     for (const bl of bloques) {
-      y = dibujarBloqueEstilizadoPdf(doc, bl, {
+      const parsed = parsearBloqueCuerpo(bl, alignPdf);
+      if (parsed.tipo === 'espacio') {
+        y += 9;
+        continue;
+      }
+      if (parsed.tipo === 'firmas') {
+        y += 10;
+        doc.setFont(family, 'normal');
+        doc.setFontSize(tamCuerpo);
+        doc.setTextColor(17, 24, 39);
+        const colW = contentW / parsed.columnas.length;
+        parsed.columnas.forEach((col, ci) => {
+          const cx = marginX + colW * ci + colW / 2;
+          doc.text(sanitizarPdfTexto(col.replace(/\*\*|__|\*/g, '')), cx, y, { align: 'center' });
+        });
+        y += lineHeightMm + 3;
+        continue;
+      }
+      y = dibujarBloqueEstilizadoPdf(doc, parsed.contenido, {
         x: marginX,
         y,
         maxW: contentW,
         family,
         fontSizePt: tamCuerpo,
         lineHeightMm,
-        align: alignPdf,
+        align: parsed.align,
       });
       y += 4.2;
     }
@@ -1530,8 +1624,12 @@ export interface ModeloImportadoDocx {
   titulo_cursiva: boolean;
   titulo_subrayado: boolean;
   cuerpo: string;
+  pie_firma?: string;
   fuente?: 'Calibri' | 'Arial' | 'Times New Roman' | 'Georgia';
+  tamano_cuerpo?: number;
+  interlineado?: number;
   alineacion?: 'justificado' | 'izquierda' | 'centrado';
+  posicion_vertical?: 'pegado' | 'normal' | 'medio' | 'centrado';
   header?: { blob: Blob; ext: string; mime: string };
   footer?: { blob: Blob; ext: string; mime: string };
 }
@@ -1543,6 +1641,30 @@ function flagWordActivo(parent: Element | null, tag: string, ns: string): boolea
   const val = (el.getAttribute('w:val') || el.getAttribute('val') || '').toLowerCase();
   if (val === '0' || val === 'false' || val === 'none') return false;
   return true;
+}
+
+function mapearFuenteWord(nombre: string): ModeloImportadoDocx['fuente'] {
+  if (/arial/i.test(nombre)) return 'Arial';
+  if (/times/i.test(nombre)) return 'Times New Roman';
+  if (/georgia/i.test(nombre)) return 'Georgia';
+  if (/calibri/i.test(nombre)) return 'Calibri';
+  return undefined;
+}
+
+function mapearInterlineadoWord(lineVal: number): number | undefined {
+  if (!lineVal || lineVal < 200) return undefined;
+  const ratio = lineVal / 240;
+  const opciones = [1.15, 1.35, 1.5, 1.75];
+  let mejor = opciones[0];
+  let bestDiff = Math.abs(ratio - mejor);
+  for (const op of opciones) {
+    const d = Math.abs(ratio - op);
+    if (d < bestDiff) {
+      bestDiff = d;
+      mejor = op;
+    }
+  }
+  return mejor;
 }
 
 export async function importarModeloDesdeDocx(file: File): Promise<ModeloImportadoDocx> {
@@ -1560,6 +1682,24 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
 
   const nsW = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const parser = new DOMParser();
+
+  // Leer fuente y tamaño por defecto desde word/styles.xml (docDefaults)
+  let fuenteDefaultWord: ModeloImportadoDocx['fuente'];
+  let tamanoDefaultWord: number | undefined;
+  const stylesXml = await zip.file('word/styles.xml')?.async('string');
+  if (stylesXml) {
+    const sDoc = parser.parseFromString(stylesXml, 'application/xml');
+    const defRPr = sDoc.getElementsByTagNameNS(nsW, 'rPrDefault')[0]?.getElementsByTagNameNS(nsW, 'rPr')[0];
+    if (defRPr) {
+      const rFonts = defRPr.getElementsByTagNameNS(nsW, 'rFonts')[0];
+      const fn = rFonts?.getAttribute('w:ascii') || rFonts?.getAttribute('ascii') || '';
+      fuenteDefaultWord = mapearFuenteWord(fn);
+      const szEl = defRPr.getElementsByTagNameNS(nsW, 'sz')[0];
+      const szVal = Number(szEl?.getAttribute('w:val') || szEl?.getAttribute('val') || 0);
+      if (szVal >= 18 && szVal <= 32) tamanoDefaultWord = Math.round(szVal / 2);
+    }
+  }
+
   const doc = parser.parseFromString(xml, 'application/xml');
   const body = doc.getElementsByTagNameNS(nsW, 'body')[0];
   if (!body) {
@@ -1568,9 +1708,10 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
 
   interface ParrafoInfo {
     plain: string;
+    rawFull: string;
     md: string;
-    centrado: boolean;
-    jc: string;
+    align: 'left' | 'center' | 'right' | 'justify';
+    vaciosAntes: number;
     todoNegrita: boolean;
     todoCursiva: boolean;
     todoSubrayado: boolean;
@@ -1578,11 +1719,15 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
 
   const parrafos: ParrafoInfo[] = [];
   const fuentesCont = new Map<string, number>();
-  const jcCont = new Map<string, number>();
+  const szCont = new Map<number, number>();
+  const lineCont = new Map<number, number>();
+  const alignCont = new Map<string, number>();
 
   const pNodes = Array.from(body.childNodes).filter(
     (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'p'
   );
+
+  let vaciosPendientes = 0;
 
   for (const p of pNodes) {
     const pPr = Array.from(p.childNodes).find(
@@ -1590,6 +1735,20 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
     );
     const jcEl = pPr?.getElementsByTagNameNS(nsW, 'jc')[0];
     const jc = (jcEl?.getAttribute('w:val') || jcEl?.getAttribute('val') || '').toLowerCase();
+    const align: ParrafoInfo['align'] =
+      jc === 'center'
+        ? 'center'
+        : jc === 'right'
+          ? 'right'
+          : jc === 'both' || jc === 'distribute'
+            ? 'justify'
+            : 'left';
+
+    const spEl = pPr?.getElementsByTagNameNS(nsW, 'spacing')[0];
+    const lineVal = Number(spEl?.getAttribute('w:line') || spEl?.getAttribute('line') || 0);
+    if (lineVal >= 200 && lineVal <= 600) {
+      lineCont.set(lineVal, (lineCont.get(lineVal) || 0) + 1);
+    }
 
     const rNodes = Array.from(p.getElementsByTagNameNS(nsW, 'r'));
     interface Seg {
@@ -1601,9 +1760,10 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
     const segs: Seg[] = [];
 
     for (const r of rNodes) {
-      const rPr = Array.from(r.childNodes).find(
-        (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'rPr'
-      ) || null;
+      const rPr =
+        Array.from(r.childNodes).find(
+          (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'rPr'
+        ) || null;
       const b = flagWordActivo(rPr, 'b', nsW);
       const it = flagWordActivo(rPr, 'i', nsW);
       const u = flagWordActivo(rPr, 'u', nsW);
@@ -1616,13 +1776,20 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
         '';
       if (fn) fuentesCont.set(fn, (fuentesCont.get(fn) || 0) + 1);
 
+      const szEl = rPr?.getElementsByTagNameNS(nsW, 'sz')[0];
+      const szVal = Number(szEl?.getAttribute('w:val') || szEl?.getAttribute('val') || 0);
+      if (szVal >= 18 && szVal <= 32) {
+        const pt = Math.round(szVal / 2);
+        szCont.set(pt, (szCont.get(pt) || 0) + 1);
+      }
+
       let txt = '';
       for (const ch of Array.from(r.childNodes)) {
         if (ch.nodeType !== 1) continue;
         const el = ch as Element;
         if (el.localName === 't') txt += el.textContent || '';
         else if (el.localName === 'br' || el.localName === 'cr') txt += '\n';
-        else if (el.localName === 'tab') txt += ' ';
+        else if (el.localName === 'tab') txt += '        ';
       }
       if (!txt) continue;
 
@@ -1634,13 +1801,21 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
       }
     }
 
-    const plain = segs.map((s) => s.t).join('').replace(/\r/g, '').trim();
-    if (!plain) continue;
+    const rawFull = segs.map((s) => s.t).join('').replace(/\r/g, '');
+    const plain = rawFull.trim();
+    if (!plain) {
+      vaciosPendientes++;
+      continue;
+    }
 
-    // Ignorar líneas que son únicamente guiones bajos (línea de firma manual)
-    if (/^[_\-–—\s.]{6,}$/.test(plain)) continue;
+    if (/^[_\-–—\s.]{6,}$/.test(plain)) {
+      vaciosPendientes++;
+      continue;
+    }
 
-    if (jc) jcCont.set(jc, (jcCont.get(jc) || 0) + 1);
+    if (plain.length > 45) {
+      alignCont.set(align, (alignCont.get(align) || 0) + 1);
+    }
 
     const md = segs
       .map((s) => {
@@ -1659,20 +1834,29 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
     const conTexto = segs.filter((s) => s.t.trim().length > 0);
     parrafos.push({
       plain,
+      rawFull,
       md,
-      centrado: jc === 'center',
-      jc,
+      align,
+      vaciosAntes: vaciosPendientes,
       todoNegrita: conTexto.length > 0 && conTexto.every((s) => s.b),
       todoCursiva: conTexto.length > 0 && conTexto.every((s) => s.i),
       todoSubrayado: conTexto.length > 0 && conTexto.every((s) => s.u),
     });
+    vaciosPendientes = 0;
   }
 
   if (!parrafos.length) {
     throw new Error('No se encontró texto en el cuerpo del documento Word.');
   }
 
-  // Detectar título si el primer párrafo es corto y centrado o en mayúsculas
+  // Determinar alineación general del cuerpo (justificado si predominan párrafos justificados)
+  const topAlign = [...alignCont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'justify';
+  const alineacion: ModeloImportadoDocx['alineacion'] =
+    topAlign === 'left' ? 'izquierda' : topAlign === 'center' ? 'centrado' : 'justificado';
+  const alignCssGeneral: ParrafoInfo['align'] =
+    alineacion === 'izquierda' ? 'left' : alineacion === 'centrado' ? 'center' : 'justify';
+
+  // Detectar si el documento empieza DIRECTAMENTE con el título (sin líneas institucionales arriba)
   let titulo = '';
   let titulo_negrita = true;
   let titulo_cursiva = false;
@@ -1680,39 +1864,90 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
   let startIdx = 0;
 
   const primero = parrafos[0];
-  const esMayus = primero.plain === primero.plain.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(primero.plain);
-  if (
+  const hayCentroDespues = parrafos.slice(1, 5).some((p) => p.align === 'center' && p.plain.length <= 95);
+  const primeroEsTitulo =
     parrafos.length > 1 &&
+    !hayCentroDespues &&
     primero.plain.length <= 90 &&
-    (primero.centrado || esMayus || primero.todoNegrita || primero.todoSubrayado)
-  ) {
+    (primero.align === 'center' || primero.todoSubrayado);
+
+  if (primeroEsTitulo) {
     titulo = primero.plain;
-    titulo_negrita = primero.todoNegrita || true;
+    titulo_negrita = primero.todoNegrita;
     titulo_cursiva = primero.todoCursiva;
     titulo_subrayado = primero.todoSubrayado;
     startIdx = 1;
   }
 
-  const cuerpo = parrafos
-    .slice(startIdx)
-    .map((p) => p.md)
-    .join('\n\n');
+  // Armar bloques preservando saltos simples, espacios múltiples, alineación individual y doble firma
+  let tieneDobleFirma = false;
+  const bloquesOut: string[] = [];
+  const restantes = parrafos.slice(startIdx);
 
-  // Fuente y alineación predominantes
-  let fuente: ModeloImportadoDocx['fuente'];
+  for (let idx = 0; idx < restantes.length; idx++) {
+    const p = restantes[idx];
+
+    // Si había varios renglones vacíos antes de este párrafo, preservar espacio real
+    if (idx > 0 && p.vaciosAntes >= 2) {
+      const nEsp = Math.min(3, Math.floor(p.vaciosAntes / 2));
+      for (let e = 0; e < nEsp; e++) bloquesOut.push('[espacio]');
+    }
+
+    // Detectar fila de doble firma (ej. "Secretario/a         Director/a") al final del documento
+    const esUltimos = idx >= restantes.length - 2;
+    const partesFirma = p.rawFull
+      .trim()
+      .split(/\s{6,}/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (esUltimos && partesFirma.length >= 2 && partesFirma.every((s) => s.length <= 42)) {
+      tieneDobleFirma = true;
+      bloquesOut.push(`[firmas] ${partesFirma.join(' | ')}`);
+      continue;
+    }
+
+    // Unir con salto simple (\n) si el párrafo anterior NO tuvo líneas vacías en el medio y tiene la misma alineación
+    const prefijo =
+      p.align === alignCssGeneral
+        ? ''
+        : p.align === 'center'
+          ? '[centro] '
+          : p.align === 'right'
+            ? '[der] '
+            : p.align === 'left'
+              ? '[izq] '
+              : '[just] ';
+
+    const prevP = idx > 0 ? restantes[idx - 1] : null;
+    if (
+      prevP &&
+      p.vaciosAntes === 0 &&
+      prevP.align === p.align &&
+      bloquesOut.length > 0 &&
+      !bloquesOut[bloquesOut.length - 1].startsWith('[espacio]') &&
+      !bloquesOut[bloquesOut.length - 1].startsWith('[firmas]')
+    ) {
+      bloquesOut[bloquesOut.length - 1] += `\n${p.md}`;
+    } else {
+      bloquesOut.push(`${prefijo}${p.md}`);
+    }
+  }
+
+  const cuerpo = bloquesOut.join('\n\n');
+
+  // Fuente, tamaño e interlineado predominantes
   const topFuente = [...fuentesCont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-  if (/arial/i.test(topFuente)) fuente = 'Arial';
-  else if (/times/i.test(topFuente)) fuente = 'Times New Roman';
-  else if (/georgia/i.test(topFuente)) fuente = 'Georgia';
-  else if (/calibri/i.test(topFuente)) fuente = 'Calibri';
+  const fuente = mapearFuenteWord(topFuente) || fuenteDefaultWord;
 
-  let alineacion: ModeloImportadoDocx['alineacion'];
-  const topJc = [...jcCont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-  if (topJc === 'both') alineacion = 'justificado';
-  else if (topJc === 'left') alineacion = 'izquierda';
-  else if (topJc === 'center' && parrafos.slice(startIdx).every((p) => p.centrado)) alineacion = 'centrado';
+  const topSz = [...szCont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const tamano_cuerpo = topSz || tamanoDefaultWord;
 
-  // Intentar extraer membrete (sin fallar si el documento no tiene imágenes)
+  const topLine = [...lineCont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
+  const interlineado = mapearInterlineadoWord(topLine);
+
+  // Si hay encabezado de texto arriba del título, pegarlo cerca del membrete
+  const posicion_vertical: ModeloImportadoDocx['posicion_vertical'] = hayCentroDespues ? 'pegado' : undefined;
+
   let header: { blob: Blob; ext: string; mime: string } | undefined;
   let footer: { blob: Blob; ext: string; mime: string } | undefined;
   try {
@@ -1720,7 +1955,7 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
     header = mem.header;
     footer = mem.footer;
   } catch {
-    // Sin imágenes de membrete: se usará el membrete oficial Hölters por defecto
+    // Sin imágenes de membrete
   }
 
   const nombre =
@@ -1736,8 +1971,12 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
     titulo_cursiva,
     titulo_subrayado,
     cuerpo,
+    pie_firma: tieneDobleFirma ? '' : undefined,
     fuente,
+    tamano_cuerpo,
+    interlineado,
     alineacion,
+    posicion_vertical,
     header,
     footer,
   };

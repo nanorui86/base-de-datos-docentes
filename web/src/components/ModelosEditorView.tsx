@@ -261,8 +261,12 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
           titulo_cursiva: imp.titulo_cursiva,
           titulo_subrayado: imp.titulo_subrayado,
           cuerpo: imp.cuerpo,
+          pie_firma: imp.pie_firma !== undefined ? imp.pie_firma : base.pie_firma,
           fuente: imp.fuente || base.fuente,
+          tamano_cuerpo: imp.tamano_cuerpo || base.tamano_cuerpo,
+          interlineado: imp.interlineado || base.interlineado,
           alineacion: imp.alineacion || base.alineacion,
+          posicion_vertical: imp.posicion_vertical || base.posicion_vertical,
         },
       });
       props.onToast(

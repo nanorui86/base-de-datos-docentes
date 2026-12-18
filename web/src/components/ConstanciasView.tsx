@@ -712,7 +712,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     setLabFmt({});
     const pl = props.plantillas.find((p) => String(p.id) === nuevoId);
     const m = resolverMeta('laboral', pl?.meta);
-    if (m.pie_firma && !m.pie_firma.includes('{{')) {
+    if (m.pie_firma !== undefined && !m.pie_firma.includes('{{')) {
       setLabPie(m.pie_firma);
     }
   }
@@ -837,7 +837,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     setGenFmt({});
     const pl = props.plantillas.find((p) => String(p.id) === nuevoId);
     const m = resolverMeta('general', pl?.meta);
-    if (m.pie_firma && !m.pie_firma.includes('{{')) {
+    if (m.pie_firma !== undefined && !m.pie_firma.includes('{{')) {
       setGenPie(m.pie_firma);
     }
   }

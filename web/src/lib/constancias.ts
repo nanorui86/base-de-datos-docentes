@@ -386,3 +386,44 @@ export function renderLineaHtml(linea: string): string {
     })
     .join('');
 }
+
+export type AlineacionCss = 'justify' | 'left' | 'center' | 'right';
+
+export type BloqueParseado =
+  | { tipo: 'espacio' }
+  | { tipo: 'firmas'; columnas: string[] }
+  | { tipo: 'texto'; align: AlineacionCss; contenido: string };
+
+/**
+ * Interpreta marcadores opcionales por párrafo (generados automáticamente al importar Word
+ * o insertados desde el editor): [centro], [izq], [der], [just], [espacio] y [firmas] A | B.
+ */
+export function parsearBloqueCuerpo(
+  bloque: string,
+  alignDefecto: AlineacionCss
+): BloqueParseado {
+  const trimmed = String(bloque || '').trim();
+  if (/^\[espacio\]$/i.test(trimmed)) {
+    return { tipo: 'espacio' };
+  }
+  const mFirmas = trimmed.match(/^\[firmas\]\s*(.+)$/i);
+  if (mFirmas) {
+    const columnas = mFirmas[1]
+      .split('|')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (columnas.length) return { tipo: 'firmas', columnas };
+  }
+  const mAlign = trimmed.match(/^\[(centro|izq|der|just)\]\s*([\s\S]*)$/i);
+  if (mAlign) {
+    const tag = mAlign[1].toLowerCase();
+    const map: Record<string, AlineacionCss> = {
+      centro: 'center',
+      izq: 'left',
+      der: 'right',
+      just: 'justify',
+    };
+    return { tipo: 'texto', align: map[tag] || alignDefecto, contenido: mAlign[2] };
+  }
+  return { tipo: 'texto', align: alignDefecto, contenido: bloque };
+}

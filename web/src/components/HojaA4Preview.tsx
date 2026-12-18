@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PlantillaMeta } from '../types';
 import {
   escaparHtml,
+  parsearBloqueCuerpo,
   parsearEstilosLinea,
   reemplazarMarcadores,
   renderLineaHtml,
@@ -165,22 +166,56 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
           </div>
         )}
 
-        {bloques.map((bloque, i) => (
-          <p
-            key={i}
-            style={{ margin: '0 0 11px' }}
-            dangerouslySetInnerHTML={{
-              __html: bloque
-                .split('\n')
-                .map((linea) =>
-                  resaltarDatos && props.mostrarResaltadoToggle
-                    ? renderLineaConResaltado(linea, ctx)
-                    : renderLineaHtml(linea)
-                )
-                .join('<br/>'),
-            }}
-          />
-        ))}
+        {bloques.map((bloque, i) => {
+          const parsed = parsearBloqueCuerpo(bloque, align);
+          if (parsed.tipo === 'espacio') {
+            return <div key={i} style={{ height: studioMode ? 22 : 16 }} />;
+          }
+          if (parsed.tipo === 'firmas') {
+            return (
+              <div
+                key={i}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-around',
+                  alignItems: 'flex-end',
+                  gap: 24,
+                  margin: studioMode ? '22px 0 8px' : '16px 0 6px',
+                  textAlign: 'center',
+                }}
+              >
+                {parsed.columnas.map((col, ci) => (
+                  <div
+                    key={ci}
+                    style={{ flex: 1, textAlign: 'center' }}
+                    dangerouslySetInnerHTML={{
+                      __html:
+                        resaltarDatos && props.mostrarResaltadoToggle
+                          ? renderLineaConResaltado(col, ctx)
+                          : renderLineaHtml(col),
+                    }}
+                  />
+                ))}
+              </div>
+            );
+          }
+          return (
+            <p
+              key={i}
+              style={{ margin: '0 0 11px', textAlign: parsed.align }}
+              dangerouslySetInnerHTML={{
+                __html: parsed.contenido
+                  .split('\n')
+                  .map((linea) =>
+                    resaltarDatos && props.mostrarResaltadoToggle
+                      ? renderLineaConResaltado(linea, ctx)
+                      : renderLineaHtml(linea)
+                  )
+                  .join('<br/>'),
+              }}
+            />
+          );
+        })}
       </div>
 
       {/* Bloque inferior 1x2: Sello + Firma y pie con tamaño y posición configurables */}
