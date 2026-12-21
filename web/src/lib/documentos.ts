@@ -628,6 +628,17 @@ export async function imprimirConstanciasA4(
         ? `<div class="ftr-img"><img src="${ftrData}" alt="Pie" /></div>`
         : '';
 
+      const hayFirmas = Boolean(selloData || firmaData || pie.trim());
+      const firmasHtml = hayFirmas
+        ? `<div class="firmas pos-${selloPos}" style="margin-top:${gapFirma}mm">
+          <div class="sello-col">${selloData ? `<img src="${selloData}" alt="Sello" style="${selloImgStyle}" />` : ''}</div>
+          <div class="firma-col">
+            ${firmaData ? `<img src="${firmaData}" alt="Firma" style="${firmaImgStyle}" />` : pie.trim() ? '<div style="height:20mm"></div>' : ''}
+            ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie.trim()).replace(/\r?\n/g, '<br/>')}</div>` : ''}
+          </div>
+        </div>`
+        : '';
+
       return `<section class="hoja" style="font-family:'${escaparHtml(m.fuente)}',sans-serif;font-size:${m.tamano_cuerpo}pt;line-height:${m.interlineado}">
         ${hdrHtml}
         <div class="contenido" style="margin-top:${padTop}mm;text-align:${alignCss}">
@@ -638,13 +649,7 @@ export async function imprimirConstanciasA4(
           }
           ${parasHtml}
         </div>
-        <div class="firmas pos-${selloPos}" style="margin-top:${gapFirma}mm">
-          <div class="sello-col">${selloData ? `<img src="${selloData}" alt="Sello" style="${selloImgStyle}" />` : ''}</div>
-          <div class="firma-col">
-            ${firmaData ? `<img src="${firmaData}" alt="Firma" style="${firmaImgStyle}" />` : '<div style="height:20mm"></div>'}
-            ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie.trim()).replace(/\r?\n/g, '<br/>')}</div>` : ''}
-          </div>
-        </div>
+        ${firmasHtml}
         ${ftrHtml}
       </section>`;
     })
@@ -653,20 +658,20 @@ export async function imprimirConstanciasA4(
   win.document.open();
   win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escaparHtml(tituloVentana)}</title>
   <style>
-    @page { size: A4; margin: 0; }
+    @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: #e5e7eb; }
+    html, body { margin: 0; padding: 0; background: #e5e7eb; }
     .toolbar { position: sticky; top: 0; background: #0f172a; color: #fff; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; font-family: system-ui, sans-serif; font-size: 13px; z-index: 10; }
     .toolbar button { background: #3b82f6; color: #fff; border: 0; padding: 7px 14px; border-radius: 7px; font-weight: 700; cursor: pointer; }
-    .hoja { width: 210mm; min-height: 297mm; margin: 14px auto; background: #fff; color: #111; padding: 16mm 22mm 16mm; display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(0,0,0,.18); page-break-after: always; }
-    .hoja:last-child { page-break-after: auto; }
+    .hoja { width: 210mm; min-height: 297mm; margin: 14px auto; background: #fff; color: #111; padding: 15mm 22mm 14mm; display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(0,0,0,.18); break-after: page; page-break-after: always; }
+    .hoja:last-child { break-after: auto; page-break-after: auto; }
     .hdr-img img { width: 100%; max-height: 36mm; object-fit: contain; display: block; margin: 0 auto; }
     .hdr-txt { text-align: center; border-bottom: 1.5px solid #1e293b; padding-bottom: 6px; }
     .hdr-txt .l1 { font-weight: 700; font-size: 13pt; }
     .hdr-txt .l2 { font-size: 9.5pt; color: #475569; }
     .titulo { text-align: center; margin-bottom: 8mm; }
     .contenido p { margin: 0 0 4.5mm; }
-    .firmas { display: flex; align-items: flex-end; justify-content: space-between; gap: 12mm; }
+    .firmas { display: flex; align-items: flex-end; justify-content: space-between; gap: 12mm; break-inside: avoid; page-break-inside: avoid; }
     .firmas.pos-balanceado .sello-col { width: 48%; display: flex; justify-content: center; }
     .firmas.pos-izquierda .sello-col { width: 45%; display: flex; justify-content: flex-start; }
     .firmas.pos-juntos_derecha { justify-content: flex-end; gap: 10mm; }
@@ -676,12 +681,12 @@ export async function imprimirConstanciasA4(
     .firmas.pos-invertidos .sello-col { width: 48%; display: flex; justify-content: center; }
     .firma-col { width: 48%; text-align: center; }
     .linea-firma { border-top: 1px solid #334155; padding-top: 2mm; font-size: 10.5pt; line-height: 1.32; text-align: center; }
-    .ftr-img { margin-top: auto; padding-top: 6mm; }
-    .ftr-img img { width: 100%; max-height: 22mm; object-fit: contain; display: block; margin: 0 auto; }
+    .ftr-img { margin-top: auto; padding-top: 4mm; break-inside: avoid; page-break-inside: avoid; }
+    .ftr-img img { width: 100%; max-height: 20mm; object-fit: contain; display: block; margin: 0 auto; }
     @media print {
-      body { background: #fff; }
+      html, body { background: #fff; margin: 0; padding: 0; }
       .toolbar { display: none; }
-      .hoja { margin: 0; box-shadow: none; }
+      .hoja { width: 100%; max-width: 210mm; min-height: 98.5vh; margin: 0 auto; padding: 12mm 18mm 10mm; box-shadow: none; }
     }
   </style></head><body>
     <div class="toolbar">

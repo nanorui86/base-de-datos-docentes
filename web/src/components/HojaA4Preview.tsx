@@ -220,6 +220,7 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
 
       {/* Bloque inferior 1x2: Sello + Firma y pie con tamaño y posición configurables */}
       {(() => {
+        if (!props.selloImgUrl && !props.firmaImgUrl && !pie.trim()) return null;
         const selloTam = Number(meta.sello_tamano) || 125;
         const firmaTam = Number(meta.firma_tamano) || 115;
         const selloPos = meta.sello_posicion || 'balanceado';
