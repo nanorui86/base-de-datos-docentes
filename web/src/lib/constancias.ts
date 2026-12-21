@@ -186,6 +186,7 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'dni', etiqueta: 'DNI', ejemplo: '46.111.222' },
     { clave: 'curso', etiqueta: 'Curso / año', ejemplo: '4º' },
     { clave: 'anios_cursados', etiqueta: 'Años cursados', ejemplo: '4 años completos' },
+    { clave: 'anios_restantes', etiqueta: 'Años por cursar', ejemplo: '3º, 4º, 5º, 6º y 7º año' },
     { clave: 'motivo', etiqueta: 'Motivo / detalle', ejemplo: 'cursó estudios y tramita analítico parcial…' },
     { clave: 'alumno', etiqueta: 'Alumno/a (si es familiar)', ejemplo: 'PÉREZ, Tomás' },
     { clave: 'vinculo', etiqueta: 'Vínculo familiar', ejemplo: 'madre del alumno' },
@@ -293,6 +294,7 @@ export function armarContextoGeneral(params: {
   alumno?: string;
   curso?: string;
   aniosCursados?: string;
+  aniosRestantes?: string;
   extras?: Record<string, string>;
   motivo: string;
   fecha: string;
@@ -324,6 +326,7 @@ export function armarContextoGeneral(params: {
     }
   }
   const aniosCursados = (params.aniosCursados ?? extrasLimpios.anios_cursados ?? '').trim();
+  const aniosRestantes = (params.aniosRestantes ?? extrasLimpios.anios_restantes ?? '').trim();
   return {
     ...extrasLimpios,
     persona_completa: persona,
@@ -335,6 +338,7 @@ export function armarContextoGeneral(params: {
     alumno: alumnoClean || nombreClean,
     curso: (params.curso || '').trim(),
     anios_cursados: aniosCursados,
+    anios_restantes: aniosRestantes,
     motivo: params.motivo.trim(),
     escuela: inst?.escuela || 'Escuela Secundaria Hölters',
     cue: inst?.cue || '',

@@ -1602,16 +1602,29 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   <div className={camposExtraGen.length > 1 ? 'form-2' : undefined}>
                     {camposExtraGen.map((clave) => {
                       const esAnios = clave === 'anios_cursados';
+                      const esRestantes = clave === 'anios_restantes';
                       const etiqueta = esAnios
                         ? 'Años cursados'
-                        : clave.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+                        : esRestantes
+                          ? 'Años por cursar / aprobar'
+                          : clave.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+                      const listId = esAnios
+                        ? 'anios-cursados-gen-list'
+                        : esRestantes
+                          ? 'anios-restantes-gen-list'
+                          : undefined;
+                      const placeholder = esAnios
+                        ? 'Ej.: 4 años completos  ó  4'
+                        : esRestantes
+                          ? 'Ej.: 3º, 4º, 5º, 6º y 7º año'
+                          : `Completá ${etiqueta.toLowerCase()}…`;
                       return (
                         <div className="field" key={clave}>
                           <label>{etiqueta}</label>
                           <input
                             type="text"
-                            list={esAnios ? 'anios-cursados-gen-list' : undefined}
-                            placeholder={esAnios ? 'Ej.: 4 años completos  ó  4' : `Completá ${etiqueta.toLowerCase()}…`}
+                            list={listId}
+                            placeholder={placeholder}
                             value={genExtras[clave] || ''}
                             onChange={(e) =>
                               setGenExtras((prev) => ({ ...prev, [clave]: e.target.value }))
@@ -1625,6 +1638,21 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                               <option value="4 años completos" />
                               <option value="5 años completos" />
                               <option value="6 años completos" />
+                            </datalist>
+                          )}
+                          {esRestantes && (
+                            <datalist id="anios-restantes-gen-list">
+                              <option value="2º, 3º, 4º, 5º, 6º y 7º año" />
+                              <option value="3º, 4º, 5º, 6º y 7º año" />
+                              <option value="4º, 5º, 6º y 7º año" />
+                              <option value="5º, 6º y 7º año" />
+                              <option value="6º y 7º año" />
+                              <option value="7º año" />
+                              <option value="2º, 3º, 4º, 5º y 6º año" />
+                              <option value="3º, 4º, 5º y 6º año" />
+                              <option value="4º, 5º y 6º año" />
+                              <option value="5º y 6º año" />
+                              <option value="6º año" />
                             </datalist>
                           )}
                         </div>
