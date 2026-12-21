@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -123,6 +123,28 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
   const [subiendoTipo, setSubiendoTipo] = useState<TipoAsset | null>(null);
 
   const cuerpoRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingCursorRef = useRef<{
+    start: number;
+    end: number;
+    scrollTop: number;
+    paneScrollTop: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const pending = pendingCursorRef.current;
+    const el = cuerpoRef.current;
+    if (!pending || !el) return;
+    pendingCursorRef.current = null;
+    const pane = el.closest('.ed-studio-pane') as HTMLElement | null;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(pending.start, pending.end);
+    el.scrollTop = pending.scrollTop;
+    if (pane) pane.scrollTop = pending.paneScrollTop;
+    requestAnimationFrame(() => {
+      if (cuerpoRef.current) cuerpoRef.current.scrollTop = pending.scrollTop;
+      if (pane) pane.scrollTop = pending.paneScrollTop;
+    });
+  }, [draft?.meta.cuerpo]);
 
   const membretesPropios = useMemo(
     () => props.assets.filter((a) => a.tipo === 'membrete'),
@@ -324,12 +346,15 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
     const before = draft.meta.cuerpo.slice(0, start);
     const after = draft.meta.cuerpo.slice(end);
     const nextText = `${before}${token}${after}`;
+    const pos = start + token.length;
+    const pane = el.closest('.ed-studio-pane') as HTMLElement | null;
+    pendingCursorRef.current = {
+      start: pos,
+      end: pos,
+      scrollTop: el.scrollTop,
+      paneScrollTop: pane?.scrollTop ?? 0,
+    };
     actualizarMeta('cuerpo', nextText);
-    requestAnimationFrame(() => {
-      el.focus();
-      const pos = start + token.length;
-      el.setSelectionRange(pos, pos);
-    });
   }
 
   function envolverSeleccion(marca: '**' | '*' | '__', etiquetaEjemplo: string) {
@@ -346,11 +371,14 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
       reemplazo = sel.slice(marca.length, sel.length - marca.length);
     }
     const nextText = texto.slice(0, start) + reemplazo + texto.slice(end);
+    const pane = el.closest('.ed-studio-pane') as HTMLElement | null;
+    pendingCursorRef.current = {
+      start,
+      end: start + reemplazo.length,
+      scrollTop: el.scrollTop,
+      paneScrollTop: pane?.scrollTop ?? 0,
+    };
     actualizarMeta('cuerpo', nextText);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(start, start + reemplazo.length);
-    });
   }
 
   async function handleGuardarDraft() {
@@ -931,6 +959,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                           className="chip"
                           style={{ padding: '3.5px 9px', fontSize: 11.5 }}
                           title={`Inserta el dato real. Ejemplo: "${c.ejemplo}"`}
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => insertarCampoEnCursor(c.clave)}
                         >
                           + {c.etiqueta}
@@ -946,6 +975,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                         <button
                           type="button"
                           className="fmt-btn"
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => envolverSeleccion('**', 'texto en negrita')}
                           title="Poner en negrita la selección"
                         >
@@ -954,6 +984,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                         <button
                           type="button"
                           className="fmt-btn"
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => envolverSeleccion('*', 'texto en cursiva')}
                           title="Poner en cursiva la selección"
                         >
@@ -962,6 +993,7 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                         <button
                           type="button"
                           className="fmt-btn"
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => envolverSeleccion('__', 'texto subrayado')}
                           title="Subrayar la selección"
                         >
