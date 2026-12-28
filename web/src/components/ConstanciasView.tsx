@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   Download,
   Eye,
   FileText,
@@ -114,6 +115,178 @@ function parsearMotivos(raw: string | undefined, fallback: MotivoRapido[]): Moti
     // usar fallback
   }
   return fallback;
+}
+
+const TRATAMIENTOS_DEFAULT: string[] = [
+  'el/la alumno/a',
+  'el alumno',
+  'la alumna',
+  'el/la egresado/a',
+  'el egresado',
+  'la egresada',
+  'el/la estudiante',
+  'el/la docente',
+  'el Prof.',
+  'la Prof.',
+  'Sra.',
+  'Sr.',
+];
+
+function parsearTratamientos(raw: string | undefined): string[] {
+  if (!raw) return TRATAMIENTOS_DEFAULT;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const vistos = new Set<string>();
+      const validos = parsed
+        .map((x) => String(x || '').trim())
+        .filter((x) => {
+          if (!x) return false;
+          const k = x.toLowerCase();
+          if (vistos.has(k)) return false;
+          vistos.add(k);
+          return true;
+        });
+      if (validos.length) return validos;
+    }
+  } catch {
+    // usar predeterminados
+  }
+  return TRATAMIENTOS_DEFAULT;
+}
+
+function CampoTratamiento(props: {
+  value: string;
+  onChange: (val: string) => void;
+  opciones: string[];
+  onGuardarOpcion: (nuevo: string) => Promise<void>;
+  onQuitarOpcion: (item: string) => Promise<void>;
+  placeholder?: string;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setAbierto(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAbierto(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [abierto]);
+
+  const limpio = props.value.trim();
+  const yaExiste =
+    !limpio || props.opciones.some((o) => o.toLowerCase() === limpio.toLowerCase());
+
+  async function guardarActual() {
+    if (!limpio || yaExiste || guardando) return;
+    setGuardando(true);
+    try {
+      await props.onGuardarOpcion(limpio);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="combo-trat" ref={wrapRef}>
+      <div className="combo-trat-row">
+        <input
+          type="text"
+          placeholder={props.placeholder || 'Escribí o elegí un tratamiento…'}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+          onFocus={() => setAbierto(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && limpio && !yaExiste) {
+              e.preventDefault();
+              void guardarActual();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="combo-trat-toggle"
+          title="Ver opciones de tratamiento"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setAbierto((v) => !v)}
+        >
+          <ChevronDown size={14} />
+        </button>
+      </div>
+
+      {!abierto && !yaExiste && (
+        <button
+          type="button"
+          className="combo-trat-save"
+          disabled={guardando}
+          onClick={() => void guardarActual()}
+          title="Guardar este tratamiento para poder elegirlo en próximas constancias"
+        >
+          <Plus size={11} /> {guardando ? 'Guardando…' : `Guardar «${limpio}»`}
+        </button>
+      )}
+
+      {abierto && (
+        <div className="combo-trat-menu" role="listbox">
+          {!yaExiste && (
+            <button
+              type="button"
+              className="combo-trat-add"
+              disabled={guardando}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                void guardarActual();
+                setAbierto(false);
+              }}
+            >
+              <Plus size={12} /> {guardando ? 'Guardando…' : `Guardar «${limpio}» en la lista`}
+            </button>
+          )}
+          {props.opciones.map((op) => {
+            const activo = op.toLowerCase() === limpio.toLowerCase();
+            return (
+              <div key={op} className={`combo-trat-item ${activo ? 'active' : ''}`}>
+                <button
+                  type="button"
+                  className="combo-trat-opt"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    props.onChange(op);
+                    setAbierto(false);
+                  }}
+                >
+                  {op}
+                </button>
+                {props.opciones.length > 1 && (
+                  <button
+                    type="button"
+                    className="combo-trat-del"
+                    title={`Quitar «${op}» de la lista`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void props.onQuitarOpcion(op)}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function EditorMotivosRapidos(props: {
@@ -551,6 +724,37 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     () => parsearMotivos(props.configApp?.motivos_rapidos_general, MOTIVOS_GEN),
     [props.configApp?.motivos_rapidos_general]
   );
+  const tratamientosOpciones = useMemo(
+    () => parsearTratamientos(props.configApp?.tratamientos_guardados),
+    [props.configApp?.tratamientos_guardados]
+  );
+
+  async function guardarListaTratamientos(nuevaLista: string[], mensaje?: string) {
+    try {
+      await guardarConfigApp('tratamientos_guardados', JSON.stringify(nuevaLista), props.userEmail);
+      await props.onRefresh();
+      if (mensaje) props.onToast(mensaje);
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : 'No se pudo guardar el tratamiento', true);
+    }
+  }
+
+  async function handleAgregarTratamiento(valor: string, silencioso = false) {
+    const limpio = valor.trim();
+    if (!limpio) return;
+    if (tratamientosOpciones.some((o) => o.toLowerCase() === limpio.toLowerCase())) return;
+    const nueva = [...tratamientosOpciones, limpio];
+    await guardarListaTratamientos(
+      nueva,
+      silencioso ? undefined : `Tratamiento «${limpio}» guardado en la lista`
+    );
+  }
+
+  async function handleQuitarTratamiento(item: string) {
+    const nueva = tratamientosOpciones.filter((o) => o.toLowerCase() !== item.toLowerCase());
+    if (!nueva.length) return;
+    await guardarListaTratamientos(nueva, `Quitado «${item}» de la lista`);
+  }
 
   async function handleGuardarMotivos(tipo: 'laboral' | 'general', lista: MotivoRapido[]) {
     if (!lista.length) {
@@ -646,6 +850,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [labBuscar, setLabBuscar] = useState('');
   const [labHistBuscar, setLabHistBuscar] = useState('');
   const [labDocId, setLabDocId] = useState<number>(docsOrdenados[0]?.id || 0);
+  const [labTrat, setLabTrat] = useState('');
   const [labTexto, setLabTexto] = useState(MOTIVOS_LAB[0].txt);
   const [labFecha, setLabFecha] = useState(hoy);
   const [labLoc, setLabLoc] = useState('Villa Ballester');
@@ -690,6 +895,12 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     [props.docentes, labDocId, docsOrdenados]
   );
 
+  useEffect(() => {
+    if (docLabSel) {
+      setLabTrat(docLabSel.tratamiento || 'el/la docente');
+    }
+  }, [docLabSel?.id]);
+
   const instLab = useMemo(() => {
     if (!docLabSel) return props.instituciones[0] || null;
     return props.instituciones.find((i) => i.id === docLabSel.institucion_id) || props.instituciones[0] || null;
@@ -722,7 +933,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const ctxLab = useMemo(() => {
     if (!docLabSel) return {};
     return armarContextoDocente({
-      docente: docLabSel,
+      docente: { ...docLabSel, tratamiento: labTrat },
       institucion: instLab,
       fecha: labFecha,
       textoLaboral: labTexto,
@@ -730,7 +941,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       destinatario: labDest,
       pieFirma: labPie,
     });
-  }, [docLabSel, instLab, labFecha, labTexto, labLoc, labDest, labPie]);
+  }, [docLabSel, labTrat, instLab, labFecha, labTexto, labLoc, labDest, labPie]);
 
   const imgsLab = resolverImagenes(metaLab.membrete, labSello, labFirma);
 
@@ -763,6 +974,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         }
       }
       const formatoHist = modo === 'docx' ? 'docx' : 'pdf';
+      await handleAgregarTratamiento(labTrat, true);
       await registrarConstanciaLaboral({
         docente_id: docLabSel.id,
         docente_nombre: `${docLabSel.apellido}, ${docLabSel.nombre}`,
@@ -905,6 +1117,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         }
       }
       const formatoHist = modo === 'docx' ? 'docx' : 'pdf';
+      await handleAgregarTratamiento(genTrat, true);
       await registrarConstanciaGeneral({
         fecha: genFecha,
         tratamiento: genTrat,
@@ -959,6 +1172,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [jornPlantillaId, setJornPlantillaId] = useState('');
   const [jornSello, setJornSello] = useState(props.instituciones[0]?.sello || '');
   const [jornFirma, setJornFirma] = useState('');
+  const [jornTrat, setJornTrat] = useState('');
   const [jornFmt, setJornFmt] = useState<Partial<FormatoConstancia>>({});
 
   useEffect(() => {
@@ -1001,12 +1215,12 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     const inst =
       props.instituciones.find((i) => i.id === docEjemplo.institucion_id) || props.instituciones[0] || null;
     return armarContextoDocente({
-      docente: docEjemplo,
+      docente: jornTrat.trim() ? { ...docEjemplo, tratamiento: jornTrat.trim() } : docEjemplo,
       institucion: inst,
       evento: evAbierto,
       fecha: evAbierto.fecha,
     });
-  }, [evAbierto, asistDelEv, props.docentes, docsOrdenados, props.instituciones]);
+  }, [evAbierto, asistDelEv, props.docentes, docsOrdenados, props.instituciones, jornTrat]);
 
   async function handleCrearEvento(e: FormEvent) {
     e.preventDefault();
@@ -1048,9 +1262,10 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         const paginas = elegidos.map((d) => {
           const inst =
             props.instituciones.find((i) => i.id === d.institucion_id) || props.instituciones[0] || null;
+          const docConTrat = jornTrat.trim() ? { ...d, tratamiento: jornTrat.trim() } : d;
           return {
             meta: metaJorn,
-            ctx: armarContextoDocente({ docente: d, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
+            ctx: armarContextoDocente({ docente: docConTrat, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
             ...imgs,
           };
         });
@@ -1061,14 +1276,16 @@ export function ConstanciasView(props: ConstanciasViewProps) {
           return elegidos.map((d) => {
             const inst =
               props.instituciones.find((i) => i.id === d.institucion_id) || props.instituciones[0] || null;
+            const docConTrat = jornTrat.trim() ? { ...d, tratamiento: jornTrat.trim() } : d;
             return {
               meta: metaJorn,
-              ctx: armarContextoDocente({ docente: d, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
+              ctx: armarContextoDocente({ docente: docConTrat, institucion: inst, evento: evAbierto, fecha: evAbierto.fecha }),
               ...imgs,
             };
           });
         }, nombreLote);
       }
+      if (jornTrat.trim()) await handleAgregarTratamiento(jornTrat, true);
       await marcarConstanciasJornadaEmitidas(evAbierto.id, elegidos.map((d) => d.id));
       setJornSelEmit(new Set());
       props.onToast(
@@ -1216,6 +1433,18 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     </span>
                   </div>
                 )}
+
+                <div className="field">
+                  <label>Tratamiento</label>
+                  <CampoTratamiento
+                    value={labTrat}
+                    onChange={setLabTrat}
+                    opciones={tratamientosOpciones}
+                    onGuardarOpcion={(v) => handleAgregarTratamiento(v)}
+                    onQuitarOpcion={handleQuitarTratamiento}
+                    placeholder="el Prof., la Prof., el/la docente…"
+                  />
+                </div>
 
                 <div className="field">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
@@ -1515,22 +1744,14 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                 <div className="form-3">
                   <div className="field">
                     <label>Tratamiento</label>
-                    <input
-                      type="text"
-                      list="tratamientos-gen-list"
-                      placeholder="el/la alumno/a, Sra., Sr.…"
+                    <CampoTratamiento
                       value={genTrat}
-                      onChange={(e) => setGenTrat(e.target.value)}
+                      onChange={setGenTrat}
+                      opciones={tratamientosOpciones}
+                      onGuardarOpcion={(v) => handleAgregarTratamiento(v)}
+                      onQuitarOpcion={handleQuitarTratamiento}
+                      placeholder="el/la alumno/a, el egresado, Sra.…"
                     />
-                    <datalist id="tratamientos-gen-list">
-                      <option value="el alumno" />
-                      <option value="la alumna" />
-                      <option value="el/la alumno/a" />
-                      <option value="el estudiante" />
-                      <option value="la estudiante" />
-                      <option value="Sra." />
-                      <option value="Sr." />
-                    </datalist>
                     {!modeloGenUsaTratamiento && (
                       <span className="hint" style={{ fontSize: 10.5, lineHeight: 1.3 }}>
                         Este modelo no usa «Tratamiento» (si lo querés mostrar, insertá «+ Tratamiento» en el modelo).
@@ -2185,6 +2406,18 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                             ))}
                           </select>
                         </div>
+                      </div>
+
+                      <div className="field">
+                        <label>Tratamiento común (opcional — dejalo vacío para usar el de cada docente)</label>
+                        <CampoTratamiento
+                          value={jornTrat}
+                          onChange={setJornTrat}
+                          opciones={tratamientosOpciones}
+                          onGuardarOpcion={(v) => handleAgregarTratamiento(v)}
+                          onQuitarOpcion={handleQuitarTratamiento}
+                          placeholder="Según ficha de cada docente (o elegí/escribí uno para todos)…"
+                        />
                       </div>
 
                       <PanelAjusteFormato
