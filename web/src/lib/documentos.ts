@@ -1728,9 +1728,22 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
   const lineCont = new Map<number, number>();
   const alignCont = new Map<string, number>();
 
-  const pNodes = Array.from(body.childNodes).filter(
-    (n): n is Element => n.nodeType === 1 && (n as Element).localName === 'p'
-  );
+  // Recorrer párrafos del cuerpo (incluyendo tablas y controles de contenido, evitando mc:Fallback y eliminaciones)
+  const pNodes: Element[] = [];
+  const recolectarParrafos = (node: Element) => {
+    for (const ch of Array.from(node.childNodes)) {
+      if (ch.nodeType !== 1) continue;
+      const el = ch as Element;
+      const ln = el.localName;
+      if (ln === 'Fallback' || ln === 'del') continue;
+      if (ln === 'p') {
+        pNodes.push(el);
+      } else if (ln === 'tbl' || ln === 'tr' || ln === 'tc' || ln === 'sdt' || ln === 'sdtContent') {
+        recolectarParrafos(el);
+      }
+    }
+  };
+  recolectarParrafos(body);
 
   let vaciosPendientes = 0;
 
@@ -1755,7 +1768,22 @@ export async function importarModeloDesdeDocx(file: File): Promise<ModeloImporta
       lineCont.set(lineVal, (lineCont.get(lineVal) || 0) + 1);
     }
 
-    const rNodes = Array.from(p.getElementsByTagNameNS(nsW, 'r'));
+    // Extraer solo runs activos (evitar duplicar texto de mc:Fallback o texto borrado w:del)
+    const rNodes: Element[] = [];
+    const recolectarRuns = (node: Element) => {
+      for (const ch of Array.from(node.childNodes)) {
+        if (ch.nodeType !== 1) continue;
+        const el = ch as Element;
+        const ln = el.localName;
+        if (ln === 'Fallback' || ln === 'del' || ln === 'pPr') continue;
+        if (ln === 'r') {
+          rNodes.push(el);
+        } else {
+          recolectarRuns(el);
+        }
+      }
+    };
+    recolectarRuns(p);
     interface Seg {
       t: string;
       b: boolean;

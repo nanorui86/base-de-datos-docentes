@@ -168,6 +168,8 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
         curso: '4º año',
         aniosCursados: '4 años completos',
         aniosRestantes: '3º, 4º, 5º, 6º y 7º año',
+        modalidad: 'Bachiller en Cs. Sociales',
+        promedio: '9.06',
         motivo: 'asistió a la reunión informativa de padres convocada por Dirección en el horario de 08:30 a 09:45 hs',
         fecha: hoy,
         localidad: 'Villa Ballester',

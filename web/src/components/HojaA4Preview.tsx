@@ -42,7 +42,9 @@ function renderLineaConResaltado(lineaRaw: string, ctx: Record<string, string>):
           if (!m) return escaparHtml(parte);
           const clave = m[1];
           const val = ctx[clave] !== undefined ? ctx[clave] : '';
-          if (!val) return '';
+          if (!val) {
+            return `<span class="var-hl" title="Dato automático: ${escaparHtml(clave)}">[${escaparHtml(clave)}]</span>`;
+          }
           const inner = renderLineaHtml(val);
           return `<span class="var-hl" title="Dato automático: ${escaparHtml(clave)}">${inner}</span>`;
         })

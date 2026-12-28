@@ -65,6 +65,41 @@ export function fechaDiaMesAnio(iso: string): string {
   return `${dia} de ${mes} de ${anio}`;
 }
 
+/** Convierte un promedio numérico (ej. "9.06", "8,50", "10") a palabras en español ("nueve con cero seis"). */
+export function numeroHasta99EnLetras(n: number): string {
+  if (!Number.isFinite(n) || n < 0 || n > 99) return String(n);
+  if (n === 0) return 'cero';
+  if (n < 30) return UNIDADES_ANIO[n] || String(n);
+  const d = Math.floor(n / 10);
+  const r = n % 10;
+  return r ? `${DECENAS[d]} y ${UNIDADES_ANIO[r]}` : DECENAS[d];
+}
+
+export function promedioEnLetras(valor: string | number | null | undefined): string {
+  const raw = String(valor ?? '').trim();
+  if (!raw) return '';
+  const m = raw.match(/^(\d{1,2})(?:[.,](\d{1,2}))?$/);
+  if (!m) return '';
+  const entero = Number(m[1]);
+  const enteroTxt = numeroHasta99EnLetras(entero);
+  const decStr = m[2];
+  if (!decStr) return enteroTxt;
+  const decNum = Number(decStr);
+  if (decNum === 0) return enteroTxt;
+  if (decStr.length === 2 && decStr.startsWith('0')) {
+    return `${enteroTxt} con cero ${numeroHasta99EnLetras(decNum)}`;
+  }
+  return `${enteroTxt} con ${numeroHasta99EnLetras(decNum)}`;
+}
+
+export function formatearPromedioConLetras(valor: string | number | null | undefined): string {
+  const raw = String(valor ?? '').trim();
+  if (!raw) return '';
+  if (raw.includes('(')) return raw;
+  const letras = promedioEnLetras(raw);
+  return letras ? `${raw} (${letras})` : raw;
+}
+
 export function tratamientoConArticulo(tratamiento: string | null | undefined): string {
   const t = String(tratamiento || '').trim();
   if (!t) return 'el/la docente';
@@ -187,6 +222,8 @@ export const CAMPOS_POR_USO: Record<UsoPlantilla, CampoInsertable[]> = {
     { clave: 'curso', etiqueta: 'Curso / año', ejemplo: '4º' },
     { clave: 'anios_cursados', etiqueta: 'Años cursados', ejemplo: '4 años completos' },
     { clave: 'anios_restantes', etiqueta: 'Años por cursar', ejemplo: '3º, 4º, 5º, 6º y 7º año' },
+    { clave: 'modalidad', etiqueta: 'Modalidad', ejemplo: 'Bachiller en Cs. Sociales' },
+    { clave: 'promedio', etiqueta: 'Promedio (número y letras)', ejemplo: '9.06 (nueve con cero seis)' },
     { clave: 'motivo', etiqueta: 'Motivo / detalle', ejemplo: 'cursó estudios y tramita analítico parcial…' },
     { clave: 'alumno', etiqueta: 'Alumno/a (si es familiar)', ejemplo: 'PÉREZ, Tomás' },
     { clave: 'vinculo', etiqueta: 'Vínculo familiar', ejemplo: 'madre del alumno' },
@@ -295,6 +332,8 @@ export function armarContextoGeneral(params: {
   curso?: string;
   aniosCursados?: string;
   aniosRestantes?: string;
+  modalidad?: string;
+  promedio?: string;
   extras?: Record<string, string>;
   motivo: string;
   fecha: string;
@@ -327,6 +366,10 @@ export function armarContextoGeneral(params: {
   }
   const aniosCursados = (params.aniosCursados ?? extrasLimpios.anios_cursados ?? '').trim();
   const aniosRestantes = (params.aniosRestantes ?? extrasLimpios.anios_restantes ?? '').trim();
+  const modalidad = (params.modalidad ?? extrasLimpios.modalidad ?? '').trim();
+  const promedioRaw = (params.promedio ?? extrasLimpios.promedio ?? '').trim();
+  const promedioFmt = formatearPromedioConLetras(promedioRaw);
+  const promedioLetras = promedioEnLetras(promedioRaw);
   return {
     ...extrasLimpios,
     persona_completa: persona,
@@ -339,6 +382,10 @@ export function armarContextoGeneral(params: {
     curso: (params.curso || '').trim(),
     anios_cursados: aniosCursados,
     anios_restantes: aniosRestantes,
+    modalidad,
+    promedio: promedioFmt,
+    promedio_numero: promedioRaw,
+    promedio_en_letras: promedioLetras,
     motivo: params.motivo.trim(),
     escuela: inst?.escuela || 'Escuela Secundaria Hölters',
     cue: inst?.cue || '',
@@ -384,6 +431,8 @@ const CLAVES_BASE_GENERAL = new Set([
   'localidad',
   'destinatario',
   'pie_firma',
+  'promedio_numero',
+  'promedio_en_letras',
 ]);
 
 /** Devuelve los marcadores adicionales (como anios_cursados u otros propios) presentes en el cuerpo de un modelo general. */
@@ -423,7 +472,7 @@ export interface RunEstilo {
 /** Parsea **negrita**, *cursiva* y __subrayado__ en runs limpios (compartido por vista previa A4 y Word .docx). */
 export function parsearEstilosLinea(linea: string): RunEstilo[] {
   const runs: RunEstilo[] = [];
-  const re = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*)/g;
+  const re = /(\*\*(?:(?!\*\*).)+\*\*|__(?:(?!__).)+__|\*[^*]+\*)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = re.exec(linea)) !== null) {

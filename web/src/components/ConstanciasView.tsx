@@ -32,6 +32,7 @@ import {
   armarContextoGeneral,
   combinarFormatoMeta,
   extraerCamposExtraGeneral,
+  formatearPromedioConLetras,
   resolverMeta,
 } from '../lib/constancias';
 import {
@@ -1603,33 +1604,55 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                     {camposExtraGen.map((clave) => {
                       const esAnios = clave === 'anios_cursados';
                       const esRestantes = clave === 'anios_restantes';
+                      const esModalidad = clave === 'modalidad';
+                      const esPromedio = clave === 'promedio';
                       const etiqueta = esAnios
                         ? 'Años cursados'
                         : esRestantes
                           ? 'Años por cursar / aprobar'
-                          : clave.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+                          : esModalidad
+                            ? 'Modalidad'
+                            : esPromedio
+                              ? 'Promedio general (en números)'
+                              : clave.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
                       const listId = esAnios
                         ? 'anios-cursados-gen-list'
                         : esRestantes
                           ? 'anios-restantes-gen-list'
-                          : undefined;
+                          : esModalidad
+                            ? 'modalidades-gen-list'
+                            : undefined;
                       const placeholder = esAnios
                         ? 'Ej.: 4 años completos  ó  4'
                         : esRestantes
                           ? 'Ej.: 3º, 4º, 5º, 6º y 7º año'
-                          : `Completá ${etiqueta.toLowerCase()}…`;
+                          : esModalidad
+                            ? 'Elegí o escribí la modalidad…'
+                            : esPromedio
+                              ? 'Ej.: 9.06  ó  8,75'
+                              : `Completá ${etiqueta.toLowerCase()}…`;
+                      const valorActual = genExtras[clave] || '';
+                      const previewPromedio = esPromedio && valorActual.trim()
+                        ? formatearPromedioConLetras(valorActual)
+                        : '';
                       return (
                         <div className="field" key={clave}>
                           <label>{etiqueta}</label>
                           <input
                             type="text"
+                            inputMode={esPromedio ? 'decimal' : undefined}
                             list={listId}
                             placeholder={placeholder}
-                            value={genExtras[clave] || ''}
+                            value={valorActual}
                             onChange={(e) =>
                               setGenExtras((prev) => ({ ...prev, [clave]: e.target.value }))
                             }
                           />
+                          {previewPromedio && (
+                            <span className="hint" style={{ fontSize: 11 }}>
+                              Saldrá: <strong>{previewPromedio}</strong>
+                            </span>
+                          )}
                           {esAnios && (
                             <datalist id="anios-cursados-gen-list">
                               <option value="1 año completo" />
@@ -1653,6 +1676,14 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                               <option value="4º, 5º y 6º año" />
                               <option value="5º y 6º año" />
                               <option value="6º año" />
+                            </datalist>
+                          )}
+                          {esModalidad && (
+                            <datalist id="modalidades-gen-list">
+                              <option value="Bachiller en Cs. Naturales" />
+                              <option value="Bachiller en Cs. Sociales" />
+                              <option value="Bachiller en Economía y Administración" />
+                              <option value="Técnico en Electrónica" />
                             </datalist>
                           )}
                         </div>
