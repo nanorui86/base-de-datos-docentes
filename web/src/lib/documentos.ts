@@ -753,11 +753,16 @@ function ajustarCajaProporcional(
   return { w, h };
 }
 
-interface PalabraPdf {
+interface FragmentoPdf {
   texto: string;
   negrita?: boolean;
   cursiva?: boolean;
   subrayado?: boolean;
+  width: number;
+}
+
+interface PalabraPdf {
+  fragmentos: FragmentoPdf[];
   width: number;
 }
 
@@ -784,22 +789,39 @@ function dibujarBloqueEstilizadoPdf(
     const sublinea = sanitizarPdfTexto(sublineas[sIdx]);
     const runs = parsearEstilosLinea(sublinea);
     const palabras: PalabraPdf[] = [];
+    let actualPal: PalabraPdf | null = null;
 
+    // Agrupar fragmentos contiguos sin espacio (ej. "**NOMBRE**,") como una sola palabra indivisible
     for (const r of runs) {
       const style = pdfFontStyle(r.negrita, r.cursiva);
       doc.setFont(family, style);
       const partes = r.texto.split(/(\s+)/);
       for (const p of partes) {
-        if (!p || /^\s+$/.test(p)) continue;
-        palabras.push({
+        if (!p) continue;
+        if (/^\s+$/.test(p)) {
+          if (actualPal) {
+            palabras.push(actualPal);
+            actualPal = null;
+          }
+          continue;
+        }
+        const w = doc.getTextWidth(p);
+        const frag: FragmentoPdf = {
           texto: p,
           negrita: r.negrita,
           cursiva: r.cursiva,
           subrayado: r.subrayado,
-          width: doc.getTextWidth(p),
-        });
+          width: w,
+        };
+        if (!actualPal) {
+          actualPal = { fragmentos: [frag], width: w };
+        } else {
+          actualPal.fragmentos.push(frag);
+          actualPal.width += w;
+        }
       }
     }
+    if (actualPal) palabras.push(actualPal);
 
     if (!palabras.length) {
       y += lineHeightMm;
@@ -846,12 +868,16 @@ function dibujarBloqueEstilizadoPdf(
 
       for (let wi = 0; wi < ln.length; wi++) {
         const w = ln[wi];
-        doc.setFont(family, pdfFontStyle(w.negrita, w.cursiva));
-        doc.text(w.texto, curX, y);
-        if (w.subrayado) {
-          doc.setDrawColor(17, 24, 39);
-          doc.setLineWidth(0.25);
-          doc.line(curX, y + 0.7, curX + w.width, y + 0.7);
+        let segX = curX;
+        for (const frag of w.fragmentos) {
+          doc.setFont(family, pdfFontStyle(frag.negrita, frag.cursiva));
+          doc.text(frag.texto, segX, y);
+          if (frag.subrayado) {
+            doc.setDrawColor(17, 24, 39);
+            doc.setLineWidth(0.25);
+            doc.line(segX, y + 0.7, segX + frag.width, y + 0.7);
+          }
+          segX += frag.width;
         }
         curX += w.width + gap;
       }
@@ -884,8 +910,8 @@ async function construirConstanciasPdf(paginas: PaginaConstanciaPdf[]): Promise<
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = 210;
   const pageH = 297;
-  const marginX = 22;
-  const contentW = pageW - marginX * 2; // 166 mm
+  const marginX = 18;
+  const contentW = pageW - marginX * 2; // 174 mm (alineado con vista previa A4 e impresión)
 
   paginas.forEach((p, idx) => {
     if (idx > 0) doc.addPage('a4', 'portrait');
@@ -955,9 +981,14 @@ async function construirConstanciasPdf(paginas: PaginaConstanciaPdf[]): Promise<
     }
 
     // 4. Cuerpo (párrafos con negrita, cursiva, subrayado y alineación real)
-    const tamCuerpo = Number(m.tamano_cuerpo) || 12;
+    // Calibri es ~6% más estrecha que Helvetica en PDF estándar; compensamos para calcar saltos de línea
+    const tamCuerpoRaw = Number(m.tamano_cuerpo) || 12;
+    const tamCuerpo =
+      family === 'helvetica' && (m.fuente || '').toLowerCase() === 'calibri'
+        ? Number((tamCuerpoRaw * 0.94).toFixed(2))
+        : tamCuerpoRaw;
     const inter = Number(m.interlineado) || 1.35;
-    const lineHeightMm = tamCuerpo * 0.3528 * inter;
+    const lineHeightMm = tamCuerpoRaw * 0.3528 * inter;
     const alignPdf: 'justify' | 'left' | 'center' =
       m.alineacion === 'izquierda' ? 'left' : m.alineacion === 'centrado' ? 'center' : 'justify';
 

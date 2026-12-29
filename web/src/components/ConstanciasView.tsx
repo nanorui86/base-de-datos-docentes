@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Loader2,
   Pencil,
   Plus,
   Printer,
@@ -708,7 +709,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [editMotivosLab, setEditMotivosLab] = useState(false);
   const [editMotivosGen, setEditMotivosGen] = useState(false);
   const [guardandoMotivos, setGuardandoMotivos] = useState(false);
-  const [emitiendo, setEmitiendo] = useState(false);
+  const [accionEnCurso, setAccionEnCurso] = useState<null | 'pdf' | 'drive' | 'imprimir' | 'docx'>(null);
+  const emitiendo = accionEnCurso !== null;
   const [ultimoDrive, setUltimoDrive] = useState<{
     nombre: string;
     url: string;
@@ -954,7 +956,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
 
   async function emitirLaboral(modo: 'pdf' | 'imprimir' | 'docx' | 'drive') {
     if (!docLabSel || emitiendo) return;
-    setEmitiendo(true);
+    setAccionEnCurso(modo);
     try {
       const nombre = `Constancia - ${nombreArchivoSeguro(`${docLabSel.apellido}, ${docLabSel.nombre}`)}`;
       if (modo === 'imprimir') {
@@ -1015,7 +1017,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error generando constancia', true);
     } finally {
-      setEmitiendo(false);
+      setAccionEnCurso(null);
     }
   }
 
@@ -1108,7 +1110,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       props.onToast('Escribí el nombre y apellido de la persona o alumno/a.', true);
       return;
     }
-    setEmitiendo(true);
+    setAccionEnCurso(modo);
     try {
       const nombre = `Constancia - ${nombreArchivoSeguro(nombrePrincipal)}`;
       if (modo === 'imprimir') {
@@ -1172,7 +1174,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error generando constancia', true);
     } finally {
-      setEmitiendo(false);
+      setAccionEnCurso(null);
     }
   }
 
@@ -1278,7 +1280,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       props.onToast('Seleccioná al menos un docente presente pendiente.', true);
       return;
     }
-    setEmitiendo(true);
+    setAccionEnCurso(modo);
     try {
       const elegidos = props.docentes.filter((d) => jornSelEmit.has(d.id));
       const nombreLote = `Constancias - ${nombreArchivoSeguro(evAbierto.titulo)} (${elegidos.length})`;
@@ -1335,7 +1337,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : 'Error generando constancias', true);
     } finally {
-      setEmitiendo(false);
+      setAccionEnCurso(null);
     }
   }
 
@@ -1366,8 +1368,19 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const emitidasEvCount = asistDelEv.filter((a) => a.emitida).length;
   const pendientesEvCount = asistDelEv.length - emitidasEvCount;
 
+  const textoAccionEnCurso =
+    accionEnCurso === 'drive'
+      ? 'Guardando constancia PDF en Google Drive… Por favor esperá unos segundos.'
+      : accionEnCurso === 'pdf'
+        ? 'Generando archivo PDF…'
+        : accionEnCurso === 'imprimir'
+          ? 'Preparando vista de impresión…'
+          : accionEnCurso === 'docx'
+            ? 'Generando documento Word (.docx)…'
+            : '';
+
   return (
-    <div className="c-studio">
+    <div className={`c-studio ${emitiendo ? 'is-busy' : ''}`}>
       {/* ── BARRA SUPERIOR COMPACTA Y FIJA ──────────────────────────────── */}
       <div className="c-studio-top">
         <div className="c-mode-seg" role="tablist" aria-label="Tipo de constancia">
@@ -1416,7 +1429,14 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         </div>
       </div>
 
-      {ultimoDrive && (
+      {accionEnCurso && (
+        <div className="busy-banner" role="status" aria-live="polite">
+          <Loader2 size={16} className="spin" />
+          <span>{textoAccionEnCurso}</span>
+        </div>
+      )}
+
+      {ultimoDrive && !accionEnCurso && (
         <div
           className="banner banner-info"
           style={{
@@ -1765,7 +1785,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onClick={() => emitirLaboral('pdf')}
                   title="Descargar archivo PDF directo a tu PC"
                 >
-                  <Download size={13} /> {emitiendo ? 'Generando…' : 'Descargar PDF'}
+                  {accionEnCurso === 'pdf' ? <Loader2 size={13} className="spin" /> : <Download size={13} />}{' '}
+                  {accionEnCurso === 'pdf' ? 'Generando PDF…' : 'Descargar PDF'}
                 </button>
                 <button
                   type="button"
@@ -1774,7 +1795,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onClick={() => emitirLaboral('drive')}
                   title="Guardar el PDF en la carpeta de Constancias en Google Drive"
                 >
-                  <CloudUpload size={13} /> Guardar en Drive
+                  {accionEnCurso === 'drive' ? <Loader2 size={13} className="spin" /> : <CloudUpload size={13} />}{' '}
+                  {accionEnCurso === 'drive' ? 'Guardando…' : 'Guardar en Drive'}
                 </button>
                 <button
                   type="button"
@@ -1783,7 +1805,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onClick={() => emitirLaboral('imprimir')}
                   title="Abrir vista de impresión directa"
                 >
-                  <Printer size={13} /> Imprimir
+                  {accionEnCurso === 'imprimir' ? <Loader2 size={13} className="spin" /> : <Printer size={13} />}{' '}
+                  {accionEnCurso === 'imprimir' ? 'Preparando…' : 'Imprimir'}
                 </button>
                 <button
                   type="button"
@@ -1791,7 +1814,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   disabled={!docLabSel || emitiendo}
                   onClick={() => emitirLaboral('docx')}
                 >
-                  <Download size={13} /> Word
+                  {accionEnCurso === 'docx' ? <Loader2 size={13} className="spin" /> : <Download size={13} />}{' '}
+                  {accionEnCurso === 'docx' ? 'Generando…' : 'Word'}
                 </button>
                 <button
                   type="button"
@@ -2211,7 +2235,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onClick={() => emitirGeneral('pdf')}
                   title="Descargar archivo PDF directo a tu PC"
                 >
-                  <Download size={13} /> {emitiendo ? 'Generando…' : 'Descargar PDF'}
+                  {accionEnCurso === 'pdf' ? <Loader2 size={13} className="spin" /> : <Download size={13} />}{' '}
+                  {accionEnCurso === 'pdf' ? 'Generando PDF…' : 'Descargar PDF'}
                 </button>
                 <button
                   type="button"
@@ -2220,7 +2245,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onClick={() => emitirGeneral('drive')}
                   title="Guardar el PDF en la carpeta de Constancias en Google Drive"
                 >
-                  <CloudUpload size={13} /> Guardar en Drive
+                  {accionEnCurso === 'drive' ? <Loader2 size={13} className="spin" /> : <CloudUpload size={13} />}{' '}
+                  {accionEnCurso === 'drive' ? 'Guardando…' : 'Guardar en Drive'}
                 </button>
                 <button
                   type="button"
@@ -2229,7 +2255,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   onClick={() => emitirGeneral('imprimir')}
                   title="Abrir vista de impresión directa"
                 >
-                  <Printer size={13} /> Imprimir
+                  {accionEnCurso === 'imprimir' ? <Loader2 size={13} className="spin" /> : <Printer size={13} />}{' '}
+                  {accionEnCurso === 'imprimir' ? 'Preparando…' : 'Imprimir'}
                 </button>
                 <button
                   type="button"
@@ -2237,7 +2264,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   disabled={emitiendo}
                   onClick={() => emitirGeneral('docx')}
                 >
-                  <Download size={13} /> Word
+                  {accionEnCurso === 'docx' ? <Loader2 size={13} className="spin" /> : <Download size={13} />}{' '}
+                  {accionEnCurso === 'docx' ? 'Generando…' : 'Word'}
                 </button>
                 <button
                   type="button"
@@ -2570,7 +2598,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       disabled={!jornSelEmit.size || emitiendo}
                       onClick={() => handleEmitirLoteJornada('pdf')}
                     >
-                      <Download size={14} /> {emitiendo ? 'Generando…' : `Descargar PDF (${jornSelEmit.size})`}
+                      {accionEnCurso === 'pdf' ? <Loader2 size={14} className="spin" /> : <Download size={14} />}{' '}
+                      {accionEnCurso === 'pdf' ? 'Generando PDF…' : `Descargar PDF (${jornSelEmit.size})`}
                     </button>
                     <button
                       type="button"
@@ -2579,7 +2608,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       onClick={() => handleEmitirLoteJornada('drive')}
                       title="Guardar el PDF del lote en Google Drive"
                     >
-                      <CloudUpload size={14} /> Guardar en Drive
+                      {accionEnCurso === 'drive' ? <Loader2 size={14} className="spin" /> : <CloudUpload size={14} />}{' '}
+                      {accionEnCurso === 'drive' ? 'Guardando en Drive…' : 'Guardar en Drive'}
                     </button>
                     <button
                       type="button"
@@ -2587,7 +2617,8 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       disabled={!jornSelEmit.size || emitiendo}
                       onClick={() => handleEmitirLoteJornada('imprimir')}
                     >
-                      <Printer size={14} /> Imprimir ({jornSelEmit.size})
+                      {accionEnCurso === 'imprimir' ? <Loader2 size={14} className="spin" /> : <Printer size={14} />}{' '}
+                      {accionEnCurso === 'imprimir' ? 'Preparando…' : `Imprimir (${jornSelEmit.size})`}
                     </button>
                   </div>
                 </div>
