@@ -481,7 +481,13 @@ function PanelAjusteFormato(props: {
   const selloTamActual = Number(fmt.sello_tamano ?? metaBase.sello_tamano ?? 125);
   const firmaTamActual = Number(fmt.firma_tamano ?? metaBase.firma_tamano ?? 115);
   const selloPosActual = fmt.sello_posicion ?? metaBase.sello_posicion ?? 'balanceado';
-  const selloDespActual = Number(fmt.sello_desplazamiento ?? metaBase.sello_desplazamiento ?? 0);
+  const hayPosManual =
+    (Number(fmt.sello_desplazamiento ?? metaBase.sello_desplazamiento ?? 0) !== 0) ||
+    (Number(fmt.sello_desplazamiento_y ?? metaBase.sello_desplazamiento_y ?? 0) !== 0) ||
+    (Number(fmt.firma_desplazamiento_x ?? metaBase.firma_desplazamiento_x ?? 0) !== 0) ||
+    (Number(fmt.firma_desplazamiento_y ?? metaBase.firma_desplazamiento_y ?? 0) !== 0) ||
+    selloTamActual !== 125 ||
+    firmaTamActual !== 115;
 
   function setCampo<K extends keyof FormatoConstancia>(clave: K, valor: FormatoConstancia[K] | undefined) {
     const next: Partial<FormatoConstancia> = { ...fmt };
@@ -629,9 +635,34 @@ function PanelAjusteFormato(props: {
       </div>
 
       <div className="stack-sm" style={{ paddingTop: 10, borderTop: '1px solid var(--border-soft)' }}>
-        <strong style={{ fontSize: 12 }}>Sello y firma (ubicación y tamaño)</strong>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <strong style={{ fontSize: 12 }}>Sello y firma (ubicación con el mouse)</strong>
+          {hayPosManual && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ padding: '1px 6px', fontSize: 11 }}
+              onClick={() =>
+                onChange({
+                  ...fmt,
+                  sello_desplazamiento: 0,
+                  sello_desplazamiento_y: 0,
+                  firma_desplazamiento_x: 0,
+                  firma_desplazamiento_y: 0,
+                  sello_tamano: 125,
+                  firma_tamano: 115,
+                })
+              }
+            >
+              <RotateCcw size={11} /> Restablecer
+            </button>
+          )}
+        </div>
+        <span className="hint" style={{ fontSize: 11, lineHeight: 1.35 }}>
+          Arrastrá el <strong>sello</strong> o la <strong>firma</strong> directamente en la hoja A4 para ubicarlos donde quieras. Desde su esquina azul podés agrandarlos o achicarlos.
+        </span>
         <div className="field">
-          <label>Ubicación en la hoja</label>
+          <label>Posición inicial rápida</label>
           <div className="seg-ctrl c4">
             {([
               ['balanceado', 'Más al centro'],
@@ -643,63 +674,21 @@ function PanelAjusteFormato(props: {
                 key={val}
                 type="button"
                 className={`seg-btn ${selloPosActual === val ? 'on' : ''}`}
-                onClick={() => setCampo('sello_posicion', val)}
+                onClick={() =>
+                  onChange({
+                    ...fmt,
+                    sello_posicion: val,
+                    sello_desplazamiento: 0,
+                    sello_desplazamiento_y: 0,
+                    firma_desplazamiento_x: 0,
+                    firma_desplazamiento_y: 0,
+                  })
+                }
               >
                 {lbl}
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="form-2">
-          <div className="field">
-            <label>Tamaño del sello ({selloTamActual}%)</label>
-            <input
-              type="range"
-              min={60}
-              max={180}
-              step={5}
-              value={selloTamActual}
-              onChange={(e) => setCampo('sello_tamano', Number(e.target.value))}
-            />
-          </div>
-          <div className="field">
-            <label>Tamaño de la firma ({firmaTamActual}%)</label>
-            <input
-              type="range"
-              min={60}
-              max={180}
-              step={5}
-              value={firmaTamActual}
-              onChange={(e) => setCampo('firma_tamano', Number(e.target.value))}
-            />
-          </div>
-        </div>
-
-        <div className="field">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <label style={{ margin: 0 }}>
-              Correr sello izq. ↔ der. ({selloDespActual > 0 ? `+${selloDespActual}` : selloDespActual} mm)
-            </label>
-            {selloDespActual !== 0 && (
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                style={{ padding: '1px 6px', fontSize: 11 }}
-                onClick={() => setCampo('sello_desplazamiento', 0)}
-              >
-                Centrar (0)
-              </button>
-            )}
-          </div>
-          <input
-            type="range"
-            min={-20}
-            max={40}
-            step={2}
-            value={selloDespActual}
-            onChange={(e) => setCampo('sello_desplazamiento', Number(e.target.value))}
-          />
         </div>
       </div>
     </div>
@@ -1669,6 +1658,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
             ctx={ctxLab}
             {...imgsLab}
             etiqueta="Hoja A4"
+            onAjustarFormato={(patch) => setLabFmt((prev) => ({ ...prev, ...patch }))}
             toolbarExtra={
               <div className="row" style={{ gap: 6 }}>
                 <button
@@ -2105,6 +2095,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
             ctx={ctxGen}
             {...imgsGen}
             etiqueta="Hoja A4"
+            onAjustarFormato={(patch) => setGenFmt((prev) => ({ ...prev, ...patch }))}
             toolbarExtra={
               <div className="row" style={{ gap: 6 }}>
                 <button
@@ -2439,6 +2430,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       ctx={ctxJornPreview}
                       {...imgsJorn}
                       etiqueta="Vista previa del certificado de jornada"
+                      onAjustarFormato={(patch) => setJornFmt((prev) => ({ ...prev, ...patch }))}
                     />
                   </div>
                 )}

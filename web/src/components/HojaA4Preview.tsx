@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { PlantillaMeta } from '../types';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import type { FormatoConstancia, PlantillaMeta } from '../types';
 import {
   escaparHtml,
   parsearBloqueCuerpo,
@@ -22,6 +22,8 @@ interface HojaA4PreviewProps {
   mostrarResaltadoToggle?: boolean;
   /** Controles extra en la barra superior de la vista previa (ej. selectores de sello/firma) */
   toolbarExtra?: ReactNode;
+  /** Si se pasa, habilita arrastrar y redimensionar el sello y la firma directamente con el mouse */
+  onAjustarFormato?: (patch: Partial<FormatoConstancia>) => void;
 }
 
 const POS_PX = { pegado: 10, normal: 28, medio: 52, centrado: 84 } as const;
@@ -62,7 +64,75 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
   const [zoom, setZoom] = useState<'fit' | '100'>('fit');
   const [resaltarDatos, setResaltarDatos] = useState(Boolean(props.mostrarResaltadoToggle));
   const [scale, setScale] = useState(1);
+  const [dragActivo, setDragActivo] = useState<string | null>(null);
+  const [dragInfo, setDragInfo] = useState('');
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  const pxPerMm = (studioMode ? A4_W : 480) / 210;
+  const escalaEfectiva = studioMode ? scale : 1;
+
+  function iniciarInteraccion(
+    modo: 'move-sello' | 'resize-sello' | 'move-firma' | 'resize-firma',
+    e: ReactPointerEvent
+  ) {
+    if (!props.onAjustarFormato) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const iniSelloX = Number(meta.sello_desplazamiento) || 0;
+    const iniSelloY = Number(meta.sello_desplazamiento_y) || 0;
+    const iniFirmaX = Number(meta.firma_desplazamiento_x) || 0;
+    const iniFirmaY = Number(meta.firma_desplazamiento_y) || 0;
+    const iniSelloTam = Number(meta.sello_tamano) || 125;
+    const iniFirmaTam = Number(meta.firma_tamano) || 115;
+
+    setDragActivo(modo);
+
+    const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+    const onMove = (ev: PointerEvent) => {
+      const dxSheet = (ev.clientX - startX) / escalaEfectiva;
+      const dySheet = (ev.clientY - startY) / escalaEfectiva;
+      const dxMm = Math.round(dxSheet / pxPerMm);
+      const dyMm = Math.round(dySheet / pxPerMm);
+
+      if (modo === 'move-sello') {
+        const nx = clamp(iniSelloX + dxMm, -90, 120);
+        const ny = clamp(iniSelloY + dyMm, -170, 80);
+        props.onAjustarFormato?.({ sello_desplazamiento: nx, sello_desplazamiento_y: ny });
+        setDragInfo(`Sello: ${nx >= 0 ? `+${nx}` : nx} mm · ${ny >= 0 ? `+${ny}` : ny} mm`);
+      } else if (modo === 'move-firma') {
+        const nx = clamp(iniFirmaX + dxMm, -120, 90);
+        const ny = clamp(iniFirmaY + dyMm, -170, 80);
+        props.onAjustarFormato?.({ firma_desplazamiento_x: nx, firma_desplazamiento_y: ny });
+        setDragInfo(`Firma: ${nx >= 0 ? `+${nx}` : nx} mm · ${ny >= 0 ? `+${ny}` : ny} mm`);
+      } else if (modo === 'resize-sello') {
+        const delta = Math.round((Math.max(dxSheet, dySheet) / 104) * 100);
+        const nt = clamp(iniSelloTam + delta, 50, 220);
+        props.onAjustarFormato?.({ sello_tamano: nt });
+        setDragInfo(`Tamaño sello: ${nt}%`);
+      } else if (modo === 'resize-firma') {
+        const delta = Math.round((Math.max(dxSheet, dySheet) / 122) * 100);
+        const nt = clamp(iniFirmaTam + delta, 50, 220);
+        props.onAjustarFormato?.({ firma_tamano: nt });
+        setDragInfo(`Tamaño firma: ${nt}%`);
+      }
+    };
+
+    const onUp = () => {
+      setDragActivo(null);
+      setDragInfo('');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
 
   useEffect(() => {
     if (!studioMode) return;
@@ -220,19 +290,26 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
         })}
       </div>
 
-      {/* Bloque inferior 1x2: Sello + Firma y pie con tamaño y posición configurables */}
+      {/* Bloque inferior 1x2: Sello + Firma y pie con edición directa por mouse */}
       {(() => {
         if (!props.selloImgUrl && !props.firmaImgUrl && !pie.trim()) return null;
+        const editable = Boolean(props.onAjustarFormato);
         const selloTam = Number(meta.sello_tamano) || 125;
         const firmaTam = Number(meta.firma_tamano) || 115;
         const selloPos = meta.sello_posicion || 'balanceado';
-        const selloDesp = Number(meta.sello_desplazamiento) || 0;
+        const selloDespX = Number(meta.sello_desplazamiento) || 0;
+        const selloDespY = Number(meta.sello_desplazamiento_y) || 0;
+        const firmaDespX = Number(meta.firma_desplazamiento_x) || 0;
+        const firmaDespY = Number(meta.firma_desplazamiento_y) || 0;
         const factorEsc = studioMode ? 1 : 0.88;
         const selloMaxW = Math.round(104 * (selloTam / 100) * factorEsc);
         const selloMaxH = Math.round(82 * (selloTam / 100) * factorEsc);
         const firmaMaxW = Math.round(122 * (firmaTam / 100) * factorEsc);
         const firmaMaxH = Math.round(58 * (firmaTam / 100) * factorEsc);
-        const offsetPx = Math.round(selloDesp * (studioMode ? 2.86 : 2.3));
+        const selloTx = Math.round(selloDespX * pxPerMm);
+        const selloTy = Math.round(selloDespY * pxPerMm);
+        const firmaTx = Math.round(firmaDespX * pxPerMm);
+        const firmaTy = Math.round(firmaDespY * pxPerMm);
 
         const esJuntosDer = selloPos === 'juntos_derecha';
         const esInvertidos = selloPos === 'invertidos';
@@ -243,6 +320,20 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
           : esJuntosDer
             ? 'right'
             : 'center';
+
+        const selloImg = props.selloImgUrl ? (
+          <img
+            src={props.selloImgUrl}
+            alt="Sello de la escuela"
+            draggable={false}
+            style={{
+              maxWidth: selloMaxW,
+              maxHeight: selloMaxH,
+              objectFit: 'contain',
+              display: 'block',
+            }}
+          />
+        ) : null;
 
         const selloCol = (
           <div
@@ -259,28 +350,44 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
               alignItems: 'flex-end',
             }}
           >
-            {props.selloImgUrl && (
-              <img
-                src={props.selloImgUrl}
-                alt="Sello de la escuela"
-                style={{
-                  maxWidth: selloMaxW,
-                  maxHeight: selloMaxH,
-                  objectFit: 'contain',
-                  transform: offsetPx ? `translateX(${offsetPx}px)` : undefined,
-                  transition: 'transform .1s ease',
-                }}
-              />
-            )}
+            {selloImg &&
+              (editable ? (
+                <div
+                  className={`drag-box ${dragActivo?.endsWith('sello') ? 'dragging' : ''}`}
+                  style={{
+                    transform: selloTx || selloTy ? `translate(${selloTx}px, ${selloTy}px)` : undefined,
+                  }}
+                  title="Arrastrá el sello para ubicarlo en la hoja"
+                  onPointerDown={(e) => iniciarInteraccion('move-sello', e)}
+                >
+                  <span className="drag-tag">Sello · arrastrá</span>
+                  {selloImg}
+                  <span
+                    className="drag-resize"
+                    title="Arrastrá para agrandar o achicar el sello"
+                    onPointerDown={(e) => iniciarInteraccion('resize-sello', e)}
+                  />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    transform: selloTx || selloTy ? `translate(${selloTx}px, ${selloTy}px)` : undefined,
+                  }}
+                >
+                  {selloImg}
+                </div>
+              ))}
           </div>
         );
 
-        const firmaCol = (
-          <div style={{ width: esJuntosDer ? '46%' : '48%', textAlign: 'center' }}>
+        const hayFirmaOPie = Boolean(props.firmaImgUrl || pie.trim());
+        const firmaInner = (
+          <>
             {props.firmaImgUrl ? (
               <img
                 src={props.firmaImgUrl}
                 alt="Firma"
+                draggable={false}
                 style={{
                   maxWidth: firmaMaxW,
                   maxHeight: firmaMaxH,
@@ -306,6 +413,41 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
                 {pie.trim()}
               </div>
             )}
+          </>
+        );
+
+        const firmaCol = (
+          <div style={{ width: esJuntosDer ? '46%' : '48%', textAlign: 'center' }}>
+            {hayFirmaOPie &&
+              (editable ? (
+                <div
+                  className={`drag-box ${dragActivo?.endsWith('firma') ? 'dragging' : ''}`}
+                  style={{
+                    display: 'block',
+                    transform: firmaTx || firmaTy ? `translate(${firmaTx}px, ${firmaTy}px)` : undefined,
+                  }}
+                  title="Arrastrá la firma para ubicarla en la hoja"
+                  onPointerDown={(e) => iniciarInteraccion('move-firma', e)}
+                >
+                  <span className="drag-tag">Firma · arrastrá</span>
+                  {firmaInner}
+                  {props.firmaImgUrl && (
+                    <span
+                      className="drag-resize"
+                      title="Arrastrá para agrandar o achicar la firma"
+                      onPointerDown={(e) => iniciarInteraccion('resize-firma', e)}
+                    />
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    transform: firmaTx || firmaTy ? `translate(${firmaTx}px, ${firmaTy}px)` : undefined,
+                  }}
+                >
+                  {firmaInner}
+                </div>
+              ))}
           </div>
         );
 
@@ -341,6 +483,13 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
 
   if (studioMode) {
     const scaledMarginBottom = zoom === 'fit' ? -Math.round(A4_H * (1 - scale)) : 0;
+    const hayMovibles = Boolean(props.onAjustarFormato && (props.selloImgUrl || props.firmaImgUrl || pie.trim()));
+    const hayDesplazamiento = Boolean(
+      (Number(meta.sello_desplazamiento) || 0) !== 0 ||
+        (Number(meta.sello_desplazamiento_y) || 0) !== 0 ||
+        (Number(meta.firma_desplazamiento_x) || 0) !== 0 ||
+        (Number(meta.firma_desplazamiento_y) || 0) !== 0
+    );
     return (
       <div className="ed-studio-preview">
         <div className="ed-preview-bar">
@@ -355,6 +504,33 @@ export function HojaA4Preview(props: HojaA4PreviewProps) {
                 />
                 Resaltar datos
               </label>
+            )}
+            {dragInfo ? (
+              <span className="drag-hint-pill" style={{ color: 'var(--primary)', fontWeight: 700 }}>
+                {dragInfo}
+              </span>
+            ) : hayMovibles ? (
+              <span className="drag-hint-pill" title="Hacé clic y arrastrá el sello o la firma sobre la hoja; desde la esquina cambiás el tamaño">
+                Arrastrá sello/firma
+              </span>
+            ) : null}
+            {hayMovibles && hayDesplazamiento && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                style={{ padding: '2px 7px', fontSize: 11 }}
+                onClick={() =>
+                  props.onAjustarFormato?.({
+                    sello_desplazamiento: 0,
+                    sello_desplazamiento_y: 0,
+                    firma_desplazamiento_x: 0,
+                    firma_desplazamiento_y: 0,
+                  })
+                }
+                title="Volver el sello y la firma a su ubicación centrada"
+              >
+                Centrar
+              </button>
             )}
             {props.toolbarExtra}
           </div>

@@ -580,13 +580,17 @@ export async function imprimirConstanciasA4(
       const selloTam = Number(m.sello_tamano) || 125;
       const firmaTam = Number(m.firma_tamano) || 115;
       const selloPos = m.sello_posicion || 'balanceado';
-      const selloDesp = Number(m.sello_desplazamiento) || 0;
+      const selloDespX = Number(m.sello_desplazamiento) || 0;
+      const selloDespY = Number(m.sello_desplazamiento_y) || 0;
+      const firmaDespX = Number(m.firma_desplazamiento_x) || 0;
+      const firmaDespY = Number(m.firma_desplazamiento_y) || 0;
       const selloMaxW = Math.round(38 * (selloTam / 100));
       const selloMaxH = Math.round(32 * (selloTam / 100));
       const firmaMaxW = Math.round(46 * (firmaTam / 100));
       const firmaMaxH = Math.round(22 * (firmaTam / 100));
-      const selloImgStyle = `max-width:${selloMaxW}mm;max-height:${selloMaxH}mm;object-fit:contain;${selloDesp ? `transform:translateX(${selloDesp}mm);` : ''}`;
+      const selloImgStyle = `max-width:${selloMaxW}mm;max-height:${selloMaxH}mm;object-fit:contain;${selloDespX || selloDespY ? `transform:translate(${selloDespX}mm,${selloDespY}mm);` : ''}`;
       const firmaImgStyle = `max-width:${firmaMaxW}mm;max-height:${firmaMaxH}mm;object-fit:contain;display:block;margin:0 auto 2mm;`;
+      const firmaColStyle = firmaDespX || firmaDespY ? ` style="transform:translate(${firmaDespX}mm,${firmaDespY}mm)"` : '';
 
       const hdrData = imgSrc(p.headerImgUrl);
       const ftrData = imgSrc(p.footerImgUrl);
@@ -632,7 +636,7 @@ export async function imprimirConstanciasA4(
       const firmasHtml = hayFirmas
         ? `<div class="firmas pos-${selloPos}" style="margin-top:${gapFirma}mm">
           <div class="sello-col">${selloData ? `<img src="${selloData}" alt="Sello" style="${selloImgStyle}" />` : ''}</div>
-          <div class="firma-col">
+          <div class="firma-col"${firmaColStyle}>
             ${firmaData ? `<img src="${firmaData}" alt="Firma" style="${firmaImgStyle}" />` : pie.trim() ? '<div style="height:20mm"></div>' : ''}
             ${pie.trim() ? `<div class="linea-firma">${escaparHtml(pie.trim()).replace(/\r?\n/g, '<br/>')}</div>` : ''}
           </div>
@@ -997,7 +1001,10 @@ export async function generarConstanciasPdf(
     const selloTam = Number(m.sello_tamano) || 125;
     const firmaTam = Number(m.firma_tamano) || 115;
     const selloPos = m.sello_posicion || 'balanceado';
-    const selloDesp = Number(m.sello_desplazamiento) || 0;
+    const selloDespX = Number(m.sello_desplazamiento) || 0;
+    const selloDespY = Number(m.sello_desplazamiento_y) || 0;
+    const firmaDespX = Number(m.firma_desplazamiento_x) || 0;
+    const firmaDespY = Number(m.firma_desplazamiento_y) || 0;
 
     const selloImg = p.selloImgUrl ? cacheImg.get(p.selloImgUrl) : undefined;
     const firmaImg = p.firmaImgUrl ? cacheImg.get(p.firmaImgUrl) : undefined;
@@ -1039,11 +1046,12 @@ export async function generarConstanciasPdf(
       firmaCenterX = marginX + colW / 2;
       selloX = marginX + contentW - colW + (colW - selloBox.w) / 2;
     }
-    selloX += selloDesp;
+    selloX += selloDespX;
+    firmaCenterX += firmaDespX;
 
-    // Dibujar sello alineado al fondo del bloque
+    // Dibujar sello alineado al fondo del bloque (+ desplazamiento vertical del mouse)
     if (selloImg && selloBox.w > 0) {
-      const selloY = yBottom - selloBox.h;
+      const selloY = yBottom - selloBox.h + selloDespY;
       doc.addImage(
         selloImg.dataUrl,
         selloImg.type === 'jpg' ? 'JPEG' : 'PNG',
@@ -1056,8 +1064,8 @@ export async function generarConstanciasPdf(
       );
     }
 
-    // Dibujar firma + línea + pie multilínea centrado alineado al fondo del bloque
-    const firmaBlockTop = yBottom - firmaTotalH;
+    // Dibujar firma + línea + pie multilínea centrado (+ desplazamiento vertical del mouse)
+    const firmaBlockTop = yBottom - firmaTotalH + firmaDespY;
     if (firmaImg && firmaBox.w > 0) {
       doc.addImage(
         firmaImg.dataUrl,

@@ -93,6 +93,9 @@ export interface FormatoConstancia {
   firma_tamano: number;
   sello_posicion: 'balanceado' | 'izquierda' | 'juntos_derecha' | 'invertidos';
   sello_desplazamiento: number;
+  sello_desplazamiento_y: number;
+  firma_desplazamiento_x: number;
+  firma_desplazamiento_y: number;
 }
 
 export interface PlantillaMeta extends Partial<FormatoConstancia> {

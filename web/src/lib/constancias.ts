@@ -130,6 +130,9 @@ export const FORMATO_DEFECTO: FormatoConstancia = {
   firma_tamano: 115,
   sello_posicion: 'balanceado',
   sello_desplazamiento: 0,
+  sello_desplazamiento_y: 0,
+  firma_desplazamiento_x: 0,
+  firma_desplazamiento_y: 0,
 };
 
 export const PRESETS_OFICIALES: Record<UsoPlantilla, Required<PlantillaMeta>> = {

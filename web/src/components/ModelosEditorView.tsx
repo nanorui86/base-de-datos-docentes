@@ -1290,9 +1290,46 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                   </div>
 
                   <div className="stack-sm" style={{ paddingTop: 10, borderTop: '1px solid var(--border-soft)' }}>
-                    <strong style={{ fontSize: 12.5 }}>Sello y firma (ubicación y tamaño por defecto)</strong>
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: 12.5 }}>Sello y firma (ubicación con el mouse)</strong>
+                      {((draft.meta.sello_desplazamiento ?? 0) !== 0 ||
+                        (draft.meta.sello_desplazamiento_y ?? 0) !== 0 ||
+                        (draft.meta.firma_desplazamiento_x ?? 0) !== 0 ||
+                        (draft.meta.firma_desplazamiento_y ?? 0) !== 0 ||
+                        (draft.meta.sello_tamano ?? 125) !== 125 ||
+                        (draft.meta.firma_tamano ?? 115) !== 115) && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          style={{ padding: '1px 6px', fontSize: 11 }}
+                          onClick={() =>
+                            setDraft((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    meta: {
+                                      ...prev.meta,
+                                      sello_desplazamiento: 0,
+                                      sello_desplazamiento_y: 0,
+                                      firma_desplazamiento_x: 0,
+                                      firma_desplazamiento_y: 0,
+                                      sello_tamano: 125,
+                                      firma_tamano: 115,
+                                    },
+                                  }
+                                : prev
+                            )
+                          }
+                        >
+                          <RotateCcw size={11} /> Restablecer
+                        </button>
+                      )}
+                    </div>
+                    <span className="hint" style={{ fontSize: 11.5, lineHeight: 1.35 }}>
+                      Elegí un sello o firma arriba en la vista previa y <strong>arrastralos directamente con el mouse</strong> sobre la hoja A4 (desde la esquina azul cambiás el tamaño).
+                    </span>
                     <div className="field">
-                      <label>Ubicación en la hoja</label>
+                      <label>Posición inicial rápida</label>
                       <div className="seg-ctrl c4">
                         {([
                           ['balanceado', 'Más al centro'],
@@ -1304,63 +1341,28 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
                             key={val}
                             type="button"
                             className={`seg-btn ${(draft.meta.sello_posicion || 'balanceado') === val ? 'on' : ''}`}
-                            onClick={() => actualizarMeta('sello_posicion', val)}
+                            onClick={() =>
+                              setDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      meta: {
+                                        ...prev.meta,
+                                        sello_posicion: val,
+                                        sello_desplazamiento: 0,
+                                        sello_desplazamiento_y: 0,
+                                        firma_desplazamiento_x: 0,
+                                        firma_desplazamiento_y: 0,
+                                      },
+                                    }
+                                  : prev
+                              )
+                            }
                           >
                             {lbl}
                           </button>
                         ))}
                       </div>
-                    </div>
-
-                    <div className="form-2">
-                      <div className="field">
-                        <label>Tamaño del sello ({draft.meta.sello_tamano ?? 125}%)</label>
-                        <input
-                          type="range"
-                          min={60}
-                          max={180}
-                          step={5}
-                          value={draft.meta.sello_tamano ?? 125}
-                          onChange={(e) => actualizarMeta('sello_tamano', Number(e.target.value))}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>Tamaño de la firma ({draft.meta.firma_tamano ?? 115}%)</label>
-                        <input
-                          type="range"
-                          min={60}
-                          max={180}
-                          step={5}
-                          value={draft.meta.firma_tamano ?? 115}
-                          onChange={(e) => actualizarMeta('firma_tamano', Number(e.target.value))}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="field">
-                      <div className="row" style={{ justifyContent: 'space-between' }}>
-                        <label style={{ margin: 0 }}>
-                          Correr sello izq. ↔ der. ({(draft.meta.sello_desplazamiento ?? 0) > 0 ? `+${draft.meta.sello_desplazamiento}` : (draft.meta.sello_desplazamiento ?? 0)} mm)
-                        </label>
-                        {(draft.meta.sello_desplazamiento ?? 0) !== 0 && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-ghost"
-                            style={{ padding: '1px 6px', fontSize: 11 }}
-                            onClick={() => actualizarMeta('sello_desplazamiento', 0)}
-                          >
-                            Centrar (0)
-                          </button>
-                        )}
-                      </div>
-                      <input
-                        type="range"
-                        min={-20}
-                        max={40}
-                        step={2}
-                        value={draft.meta.sello_desplazamiento ?? 0}
-                        onChange={(e) => actualizarMeta('sello_desplazamiento', Number(e.target.value))}
-                      />
                     </div>
                   </div>
                 </div>
@@ -1373,6 +1375,9 @@ export function ModelosEditorView(props: ModelosEditorViewProps) {
               mostrarResaltadoToggle
               meta={draft.meta}
               ctx={ctxPreview}
+              onAjustarFormato={(patch) =>
+                setDraft((prev) => (prev ? { ...prev, meta: { ...prev.meta, ...patch } } : prev))
+              }
               headerImgUrl={draftMemImgs.header}
               footerImgUrl={draftMemImgs.footer}
               selloImgUrl={previewSelloAsset ? props.assetUrls[previewSelloAsset.storage_path] : undefined}
