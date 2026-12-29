@@ -862,11 +862,8 @@ function dibujarBloqueEstilizadoPdf(
   return y;
 }
 
-export async function generarConstanciasPdf(
-  paginas: PaginaConstanciaPdf[],
-  nombreArchivo: string
-): Promise<void> {
-  if (!paginas.length) return;
+async function construirConstanciasPdf(paginas: PaginaConstanciaPdf[]): Promise<jsPDF | null> {
+  if (!paginas.length) return null;
 
   // Descargar todas las imágenes únicas en paralelo (con conversión automática PNG/JPG)
   const urlsUnicas = new Set<string>();
@@ -1112,10 +1109,29 @@ export async function generarConstanciasPdf(
     }
   });
 
+  return doc;
+}
+
+export async function generarConstanciasPdf(
+  paginas: PaginaConstanciaPdf[],
+  nombreArchivo: string
+): Promise<void> {
+  const doc = await construirConstanciasPdf(paginas);
+  if (!doc) return;
   const finalName = nombreArchivo.toLowerCase().endsWith('.pdf')
     ? nombreArchivo
     : `${nombreArchivo}.pdf`;
   doc.save(finalName);
+}
+
+export async function generarConstanciasPdfBase64(
+  paginas: PaginaConstanciaPdf[]
+): Promise<string> {
+  const doc = await construirConstanciasPdf(paginas);
+  if (!doc) throw new Error('No hay páginas para generar el PDF.');
+  const dataUri = doc.output('datauristring');
+  const idx = dataUri.indexOf(',');
+  return idx >= 0 ? dataUri.slice(idx + 1) : dataUri;
 }
 
 // ── LIBROS DE ASISTENCIA (.DOCX CON DIAGONALES XML EXACTAS) ────────────────

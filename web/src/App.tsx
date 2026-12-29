@@ -32,7 +32,7 @@ import type { DatosCompletos } from './types';
 type Seccion = 'docentes' | 'horas' | 'constancias' | 'anio' | 'modelos' | 'config';
 type Tema = 'calido' | 'claro' | 'oscuro';
 
-const APP_VERSION = 'v3.6.0 · Web Supabase';
+const APP_VERSION = 'v3.7.0 · Web Supabase';
 const URL_TRAYECTORIAS = 'https://trayectorias-hoelters.secundaria.workers.dev';
 const URL_TITULOS = 'https://titulos-hoelters.secundaria.workers.dev';
 
@@ -629,6 +629,7 @@ export function App() {
                   camposExtra={datos.camposExtra}
                   assets={datos.assets}
                   usuarios={datos.usuarios}
+                  configApp={datos.configApp}
                   userEmail={userEmail}
                   onRefresh={recargar}
                   onToast={onToast}

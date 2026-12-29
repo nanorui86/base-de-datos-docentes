@@ -784,6 +784,51 @@ export async function toggleUsuarioHabilitado(email: string, activo: boolean) {
   if (error) throw error;
 }
 
+export const DEFAULT_DRIVE_FOLDER_ID = '1mAMBHaPfPD6Vjuge_cxqutID4k7uyZJ7';
+
+export interface ResultadoDrive {
+  fileId: string;
+  url: string;
+  nombre: string;
+  carpeta: string;
+}
+
+export async function guardarConstanciaEnDrive(params: {
+  nombreArchivo: string;
+  pdfBase64: string;
+  anio: string;
+  categoria: string;
+}): Promise<ResultadoDrive> {
+  const { data: ses } = await supabase.auth.getSession();
+  const token = ses.session?.access_token;
+  if (!token) {
+    throw new Error('Tu sesión venció. Volvé a ingresar para guardar en Drive.');
+  }
+  const res = await fetch('/api/guardar-drive', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json().catch(() => null)) as
+    | ({ ok: true } & ResultadoDrive)
+    | { ok: false; error?: string }
+    | null;
+  if (!res.ok || !data || !data.ok) {
+    throw new Error(
+      (data && 'error' in data && data.error) || `No se pudo guardar en Google Drive (HTTP ${res.status}).`
+    );
+  }
+  return {
+    fileId: data.fileId,
+    url: data.url,
+    nombre: data.nombre,
+    carpeta: data.carpeta,
+  };
+}
+
 export async function guardarConfigApp(clave: string, valor: string, userEmail: string) {
   const { error } = await supabase.from('config_app').upsert(
     {

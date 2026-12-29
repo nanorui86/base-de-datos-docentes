@@ -3,7 +3,9 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  CloudUpload,
   Download,
+  ExternalLink,
   Eye,
   FileText,
   Pencil,
@@ -17,12 +19,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_DRIVE_FOLDER_ID,
   crearEvento,
   eliminarConstanciaGeneral,
   eliminarConstanciaLaboral,
   eliminarEvento,
   guardarAsistentesEvento,
   guardarConfigApp,
+  guardarConstanciaEnDrive,
   marcarConstanciasJornadaEmitidas,
   obtenerAssetUrl,
   registrarConstanciaGeneral,
@@ -40,6 +44,7 @@ import {
   descargarBlob,
   generarConstanciaDocx,
   generarConstanciasPdf,
+  generarConstanciasPdfBase64,
   imprimirConstanciasA4,
   nombreArchivoSeguro,
 } from '../lib/documentos';
@@ -704,6 +709,11 @@ export function ConstanciasView(props: ConstanciasViewProps) {
   const [editMotivosGen, setEditMotivosGen] = useState(false);
   const [guardandoMotivos, setGuardandoMotivos] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
+  const [ultimoDrive, setUltimoDrive] = useState<{
+    nombre: string;
+    url: string;
+    carpeta: string;
+  } | null>(null);
 
   const motivosLab = useMemo(
     () => parsearMotivos(props.configApp?.motivos_rapidos_laboral, MOTIVOS_LAB),
@@ -938,7 +948,11 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     setUndoLab((prev) => [...prev.slice(-30), labTexto]);
   }
 
-  async function emitirLaboral(modo: 'pdf' | 'imprimir' | 'docx') {
+  const driveFolderUrl = `https://drive.google.com/drive/folders/${
+    (props.configApp?.drive_folder_id || '').trim() || DEFAULT_DRIVE_FOLDER_ID
+  }`;
+
+  async function emitirLaboral(modo: 'pdf' | 'imprimir' | 'docx' | 'drive') {
     if (!docLabSel || emitiendo) return;
     setEmitiendo(true);
     try {
@@ -952,6 +966,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         const imgs = await resolverImagenesFrescas(metaLab.membrete, labSello, labFirma);
         if (modo === 'pdf') {
           await generarConstanciasPdf([{ meta: metaLab, ctx: ctxLab, ...imgs }], `${nombre}.pdf`);
+        } else if (modo === 'drive') {
+          const pdfBase64 = await generarConstanciasPdfBase64([{ meta: metaLab, ctx: ctxLab, ...imgs }]);
+          const resDrive = await guardarConstanciaEnDrive({
+            nombreArchivo: `${nombre}.pdf`,
+            pdfBase64,
+            anio: (labFecha || hoy).slice(0, 4),
+            categoria: 'Docentes',
+          });
+          setUltimoDrive({ nombre: resDrive.nombre, url: resDrive.url, carpeta: resDrive.carpeta });
         } else {
           const blob = await generarConstanciaDocx({
             meta: metaLab,
@@ -962,7 +985,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
           descargarBlob(blob, `${nombre}.docx`);
         }
       }
-      const formatoHist = modo === 'docx' ? 'docx' : 'pdf';
+      const formatoHist = modo === 'docx' ? 'docx' : modo === 'drive' ? 'drive' : 'pdf';
       await handleAgregarTratamiento(labTrat, true);
       await registrarConstanciaLaboral({
         docente_id: docLabSel.id,
@@ -982,9 +1005,11 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       props.onToast(
         modo === 'pdf'
           ? 'PDF descargado y guardado en historial'
-          : modo === 'imprimir'
-            ? 'Constancia lista para imprimir y guardada en historial'
-            : 'Word (.docx) descargado y guardado en historial'
+          : modo === 'drive'
+            ? 'Constancia guardada en Google Drive y en historial'
+            : modo === 'imprimir'
+              ? 'Constancia lista para imprimir y guardada en historial'
+              : 'Word (.docx) descargado y guardado en historial'
       );
       await props.onRefresh();
     } catch (err) {
@@ -1076,7 +1101,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
 
   const imgsGen = resolverImagenes(metaGen.membrete, genSello, genFirma);
 
-  async function emitirGeneral(modo: 'pdf' | 'imprimir' | 'docx') {
+  async function emitirGeneral(modo: 'pdf' | 'imprimir' | 'docx' | 'drive') {
     if (emitiendo) return;
     const nombrePrincipal = genNombre.trim() || genAlum.trim();
     if (!nombrePrincipal) {
@@ -1095,6 +1120,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
         const imgs = await resolverImagenesFrescas(metaGen.membrete, genSello, genFirma);
         if (modo === 'pdf') {
           await generarConstanciasPdf([{ meta: metaGen, ctx: ctxGen, ...imgs }], `${nombre}.pdf`);
+        } else if (modo === 'drive') {
+          const pdfBase64 = await generarConstanciasPdfBase64([{ meta: metaGen, ctx: ctxGen, ...imgs }]);
+          const resDrive = await guardarConstanciaEnDrive({
+            nombreArchivo: `${nombre}.pdf`,
+            pdfBase64,
+            anio: (genFecha || hoy).slice(0, 4),
+            categoria: 'Alumnos y generales',
+          });
+          setUltimoDrive({ nombre: resDrive.nombre, url: resDrive.url, carpeta: resDrive.carpeta });
         } else {
           const blob = await generarConstanciaDocx({
             meta: metaGen,
@@ -1105,7 +1139,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
           descargarBlob(blob, `${nombre}.docx`);
         }
       }
-      const formatoHist = modo === 'docx' ? 'docx' : 'pdf';
+      const formatoHist = modo === 'docx' ? 'docx' : modo === 'drive' ? 'drive' : 'pdf';
       await handleAgregarTratamiento(genTrat, true);
       await registrarConstanciaGeneral({
         fecha: genFecha,
@@ -1128,9 +1162,11 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       props.onToast(
         modo === 'pdf'
           ? 'PDF descargado y guardado en historial'
-          : modo === 'imprimir'
-            ? 'Constancia lista para imprimir'
-            : 'Word (.docx) descargado'
+          : modo === 'drive'
+            ? 'Constancia guardada en Google Drive y en historial'
+            : modo === 'imprimir'
+              ? 'Constancia lista para imprimir'
+              : 'Word (.docx) descargado'
       );
       await props.onRefresh();
     } catch (err) {
@@ -1236,7 +1272,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     await props.onRefresh();
   }
 
-  async function handleEmitirLoteJornada(modo: 'pdf' | 'imprimir') {
+  async function handleEmitirLoteJornada(modo: 'pdf' | 'imprimir' | 'drive') {
     if (emitiendo) return;
     if (!evAbierto || !jornSelEmit.size) {
       props.onToast('Seleccioná al menos un docente presente pendiente.', true);
@@ -1246,7 +1282,7 @@ export function ConstanciasView(props: ConstanciasViewProps) {
     try {
       const elegidos = props.docentes.filter((d) => jornSelEmit.has(d.id));
       const nombreLote = `Constancias - ${nombreArchivoSeguro(evAbierto.titulo)} (${elegidos.length})`;
-      if (modo === 'pdf') {
+      if (modo === 'pdf' || modo === 'drive') {
         const imgs = await resolverImagenesFrescas(metaJorn.membrete, jornSello, jornFirma);
         const paginas = elegidos.map((d) => {
           const inst =
@@ -1258,7 +1294,18 @@ export function ConstanciasView(props: ConstanciasViewProps) {
             ...imgs,
           };
         });
-        await generarConstanciasPdf(paginas, `${nombreLote}.pdf`);
+        if (modo === 'pdf') {
+          await generarConstanciasPdf(paginas, `${nombreLote}.pdf`);
+        } else {
+          const pdfBase64 = await generarConstanciasPdfBase64(paginas);
+          const resDrive = await guardarConstanciaEnDrive({
+            nombreArchivo: `${nombreLote}.pdf`,
+            pdfBase64,
+            anio: (evAbierto.fecha || hoy).slice(0, 4),
+            categoria: 'Jornadas',
+          });
+          setUltimoDrive({ nombre: resDrive.nombre, url: resDrive.url, carpeta: resDrive.carpeta });
+        }
       } else {
         await imprimirConstanciasA4(async () => {
           const imgs = await resolverImagenesFrescas(metaJorn.membrete, jornSello, jornFirma);
@@ -1280,7 +1327,9 @@ export function ConstanciasView(props: ConstanciasViewProps) {
       props.onToast(
         modo === 'pdf'
           ? `PDF con ${elegidos.length} constancia(s) descargado y marcado como emitido`
-          : `${elegidos.length} constancia(s) de jornada listas para imprimir y marcadas como emitidas`
+          : modo === 'drive'
+            ? `PDF con ${elegidos.length} constancia(s) guardado en Google Drive`
+            : `${elegidos.length} constancia(s) de jornada listas para imprimir y marcadas como emitidas`
       );
       await props.onRefresh();
     } catch (err) {
@@ -1346,15 +1395,63 @@ export function ConstanciasView(props: ConstanciasViewProps) {
           </button>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-sm ml-auto"
-          onClick={props.onIrModelos}
-          title="Editar plantillas base, membretes, sellos y firmas"
-        >
-          <Settings size={13} /> Editar modelos y membretes
-        </button>
+        <div className="row ml-auto" style={{ gap: 6 }}>
+          <a
+            href={driveFolderUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-sm btn-ghost"
+            title="Abrir la carpeta de Constancias en Google Drive"
+          >
+            <ExternalLink size={13} /> Carpeta Drive
+          </a>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={props.onIrModelos}
+            title="Editar plantillas base, membretes, sellos y firmas"
+          >
+            <Settings size={13} /> Editar modelos y membretes
+          </button>
+        </div>
       </div>
+
+      {ultimoDrive && (
+        <div
+          className="banner banner-info"
+          style={{
+            margin: '8px 14px 0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexShrink: 0,
+          }}
+        >
+          <span>
+            <strong>Guardado en Google Drive:</strong> {ultimoDrive.nombre}{' '}
+            <span style={{ opacity: 0.85 }}>({ultimoDrive.carpeta})</span>
+          </span>
+          <div className="row" style={{ gap: 6 }}>
+            <a
+              href={ultimoDrive.url}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-sm btn-primary"
+            >
+              <ExternalLink size={12} /> Abrir en Drive
+            </a>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => setUltimoDrive(null)}
+              title="Cerrar aviso"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ══ MODO 1: DE UN DOCENTE (LABORAL) ═══════════════════════════════ */}
       {tab === 'laboral' && (
@@ -1669,6 +1766,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   title="Descargar archivo PDF directo a tu PC"
                 >
                   <Download size={13} /> {emitiendo ? 'Generando…' : 'Descargar PDF'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!docLabSel || emitiendo}
+                  onClick={() => emitirLaboral('drive')}
+                  title="Guardar el PDF en la carpeta de Constancias en Google Drive"
+                >
+                  <CloudUpload size={13} /> Guardar en Drive
                 </button>
                 <button
                   type="button"
@@ -2111,6 +2217,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                   type="button"
                   className="btn btn-sm"
                   disabled={emitiendo}
+                  onClick={() => emitirGeneral('drive')}
+                  title="Guardar el PDF en la carpeta de Constancias en Google Drive"
+                >
+                  <CloudUpload size={13} /> Guardar en Drive
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={emitiendo}
                   onClick={() => emitirGeneral('imprimir')}
                   title="Abrir vista de impresión directa"
                 >
@@ -2456,6 +2571,15 @@ export function ConstanciasView(props: ConstanciasViewProps) {
                       onClick={() => handleEmitirLoteJornada('pdf')}
                     >
                       <Download size={14} /> {emitiendo ? 'Generando…' : `Descargar PDF (${jornSelEmit.size})`}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!jornSelEmit.size || emitiendo}
+                      onClick={() => handleEmitirLoteJornada('drive')}
+                      title="Guardar el PDF del lote en Google Drive"
+                    >
+                      <CloudUpload size={14} /> Guardar en Drive
                     </button>
                     <button
                       type="button"

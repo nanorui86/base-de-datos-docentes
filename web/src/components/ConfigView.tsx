@@ -3,6 +3,7 @@ import {
   Building2,
   Check,
   ExternalLink,
+  HardDrive,
   ListPlus,
   Plus,
   ShieldCheck,
@@ -10,10 +11,12 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  DEFAULT_DRIVE_FOLDER_ID,
   agregarCampoExtra,
   agregarPeriodoHistorico,
   crearDocente,
   eliminarCampoExtra,
+  guardarConfigApp,
   guardarInstitucion,
   guardarUsuarioHabilitado,
   toggleUsuarioHabilitado,
@@ -36,6 +39,7 @@ interface ConfigViewProps {
   camposExtra: CampoExtraRow[];
   assets: AssetRow[];
   usuarios: UsuarioHabilitadoRow[];
+  configApp: Record<string, string>;
   userEmail: string;
   onRefresh: () => Promise<void>;
   onToast: (msg: string, isError?: boolean) => void;
@@ -59,7 +63,15 @@ const INST_VACIA: Partial<InstitucionRow> = {
 };
 
 export function ConfigView(props: ConfigViewProps) {
-  const [tab, setTab] = useState<'escuelas' | 'importar' | 'campos' | 'usuarios'>('escuelas');
+  const [tab, setTab] = useState<'escuelas' | 'importar' | 'campos' | 'drive' | 'usuarios'>('escuelas');
+
+  // Google Drive (guardar constancias en Workspace)
+  const [driveFolder, setDriveFolder] = useState(
+    props.configApp?.drive_folder_id || DEFAULT_DRIVE_FOLDER_ID
+  );
+  const [driveScriptUrl, setDriveScriptUrl] = useState(props.configApp?.drive_script_url || '');
+  const [driveScriptToken, setDriveScriptToken] = useState(props.configApp?.drive_script_token || '');
+  const [savingDrive, setSavingDrive] = useState(false);
 
   // Escuelas
   const [editInst, setEditInst] = useState<Partial<InstitucionRow> | null>(null);
@@ -226,6 +238,28 @@ export function ConfigView(props: ConfigViewProps) {
     }
   }
 
+  async function handleGuardarDrive(e: FormEvent) {
+    e.preventDefault();
+    const rawFolder = driveFolder.trim();
+    const mFolder = rawFolder.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    const folderIdLimpio = (mFolder ? mFolder[1] : rawFolder) || DEFAULT_DRIVE_FOLDER_ID;
+    setSavingDrive(true);
+    try {
+      await Promise.all([
+        guardarConfigApp('drive_folder_id', folderIdLimpio, props.userEmail),
+        guardarConfigApp('drive_script_url', driveScriptUrl.trim(), props.userEmail),
+        guardarConfigApp('drive_script_token', driveScriptToken.trim(), props.userEmail),
+      ]);
+      setDriveFolder(folderIdLimpio);
+      await props.onRefresh();
+      props.onToast('Configuración de Google Drive guardada');
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : 'No se pudo guardar la configuración de Drive', true);
+    } finally {
+      setSavingDrive(false);
+    }
+  }
+
   return (
     <div className="stack">
       <div>
@@ -256,6 +290,13 @@ export function ConfigView(props: ConfigViewProps) {
           onClick={() => setTab('campos')}
         >
           <ListPlus size={14} /> Campos extra ({props.camposExtra.length})
+        </button>
+        <button
+          type="button"
+          className={`chip ${tab === 'drive' ? 'active' : ''}`}
+          onClick={() => setTab('drive')}
+        >
+          <HardDrive size={14} /> Google Drive
         </button>
         <button
           type="button"
@@ -547,6 +588,90 @@ export function ConfigView(props: ConfigViewProps) {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ══ GOOGLE DRIVE (GUARDADO DE CONSTANCIAS EN WORKSPACE) ═══════════ */}
+      {tab === 'drive' && (
+        <div className="stack">
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h3>Guardar constancias en Google Drive</h3>
+                <div className="sub">
+                  Al tocar «Guardar en Drive» en Constancias, el PDF se archiva automáticamente en tu Google Workspace ordenado por año y categoría, sin usar espacio de Supabase.
+                </div>
+              </div>
+              <span
+                className={`badge ${
+                  props.configApp?.drive_script_url && props.configApp?.drive_script_token
+                    ? 'b-ok'
+                    : 'b-warn'
+                }`}
+              >
+                {props.configApp?.drive_script_url && props.configApp?.drive_script_token
+                  ? 'Conectado'
+                  : 'Pendiente de conectar'}
+              </span>
+            </div>
+            <form className="card-body stack-md" onSubmit={handleGuardarDrive}>
+              <div className="field">
+                <label>Carpeta de destino en Google Drive (ID o link completo)</label>
+                <div className="row" style={{ gap: 8 }}>
+                  <input
+                    type="text"
+                    style={{ flex: 1 }}
+                    value={driveFolder}
+                    onChange={(e) => setDriveFolder(e.target.value)}
+                    placeholder={DEFAULT_DRIVE_FOLDER_ID}
+                  />
+                  <a
+                    className="btn"
+                    href={`https://drive.google.com/drive/folders/${
+                      (driveFolder.match(/\/folders\/([a-zA-Z0-9_-]+)/)?.[1] || driveFolder).trim() ||
+                      DEFAULT_DRIVE_FOLDER_ID
+                    }`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Abrir carpeta <ExternalLink size={13} />
+                  </a>
+                </div>
+                <span className="hint">
+                  Dentro de esta carpeta se crean automáticamente subcarpetas por año y tipo (ej. <code>2026 / Alumnos y generales</code>, <code>2026 / Docentes</code>).
+                </span>
+              </div>
+
+              <div className="field">
+                <label>URL de la aplicación web de Apps Script</label>
+                <input
+                  type="url"
+                  value={driveScriptUrl}
+                  onChange={(e) => setDriveScriptUrl(e.target.value)}
+                  placeholder="https://script.google.com/macros/s/…/exec"
+                />
+              </div>
+
+              <div className="field">
+                <label>Clave secreta del conector (generada por Apps Script)</label>
+                <input
+                  type="password"
+                  value={driveScriptToken}
+                  onChange={(e) => setDriveScriptToken(e.target.value)}
+                  placeholder="hltr_…"
+                />
+                <span className="hint">
+                  Se guarda protegida en Supabase (solo accesible para usuarios habilitados de Secretaría).
+                </span>
+              </div>
+
+              <div className="row" style={{ justifyContent: 'flex-end' }}>
+                <button type="submit" className="btn btn-primary" disabled={savingDrive}>
+                  <Check size={14} /> {savingDrive ? 'Guardando…' : 'Guardar configuración de Drive'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
