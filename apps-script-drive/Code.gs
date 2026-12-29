@@ -51,8 +51,12 @@ function nombreUnicoEnCarpeta_(folder, nombreBase) {
     .trim();
   if (!/\.pdf$/i.test(limpio)) limpio += '.pdf';
   if (!folder.getFilesByName(limpio).hasNext()) return limpio;
-  var sello = Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'HH-mm-ss');
-  return limpio.replace(/\.pdf$/i, ' (' + sello + ').pdf');
+  var sinExt = limpio.replace(/\.pdf$/i, '');
+  for (var n = 2; n <= 99; n++) {
+    var cand = sinExt + ' (' + n + ').pdf';
+    if (!folder.getFilesByName(cand).hasNext()) return cand;
+  }
+  return sinExt + ' (' + Date.now() + ').pdf';
 }
 
 function doGet() {
